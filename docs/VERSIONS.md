@@ -1,0 +1,40 @@
+# VERSIONS.md — verified toolchain versions
+
+Checked per `CLAUDE.md` §0 before starting M1. Re-check (do not rely on memory) at the start of any session where these might be stale, and update this file.
+
+| Tool | Verified version | Source | Checked |
+|---|---|---|---|
+| JUCE | **9.0.7** (tag `9.0.7`) | https://github.com/juce-framework/JUCE/releases/latest | 2026-12-14 |
+| CMake (latest stable) | 4.5.1 | https://github.com/Kitware/CMake/releases/latest | 2026-12-14 |
+| CMake (minimum required by JUCE) | 3.22 | JUCE `README.md` at tag `9.0.7` | 2026-12-14 |
+| pluginval | v1.0.4 | https://github.com/Tracktion/pluginval/releases/latest | 2026-12-14 |
+| VST3 SDK | Bundled with JUCE 9.0.7 (no separate copy added) | JUCE repository | 2026-12-14 |
+
+## CMake policy for this project
+
+We pin CMake's `cmake_minimum_required` to **3.22** (JUCE's stated floor) so the project builds on whatever recent CMake a developer or CI runner has, rather than forcing everyone onto 4.5.1. `macos-latest` and `windows-latest` GitHub Actions runner images both ship CMake well above 3.22, so no explicit CMake install step is needed in CI for now; if a runner image ever regresses below 3.22, add an explicit install step then.
+
+## JUCE pin
+
+`CMakeLists.txt` uses `FetchContent` to pull JUCE at tag `9.0.7` exactly (not a floating branch), so builds are reproducible. Bump this tag deliberately in a future milestone, re-reading `BREAKING_CHANGES.md` for the new tag first.
+
+### JUCE 9.x breaking changes reviewed (tags 9.0.0–9.0.7)
+
+Read `BREAKING_CHANGES.md` at tag `9.0.7`. Nothing in the 9.x line affects APVTS, `juce::dsp`, the VST3/AU wrappers, or `FetchContent` usage. Relevant notes for this project:
+
+- **Linux:** `libxi-dev` is now required to build JUCE (unless `JUCE_USE_XINPUT=0`). OpenGL on Linux now uses EGL, so `libegl-dev` is needed if OpenGL is used. We don't currently target Linux plugin builds, but Linux may be used for local dev/CI tooling, so this is noted for later.
+- **Windows:** multi-touch is now off by default; not relevant until/unless we add touch UI.
+- **9.0.5:** Projucer's default macOS/iOS deployment targets rose to macOS 12.0 / iOS 15.0. We don't use the Projucer (CMake-only), but we set our own macOS deployment target explicitly in `CMakeLists.txt` regardless.
+- Nothing requires any code changes for M1.
+
+## VST3 SDK license
+
+We use the VST3 SDK bundled inside the JUCE 9.0.7 checkout — no second copy is added. Steinberg's VST3 SDK is dual-licensed (GPLv3, or Steinberg's proprietary VST3 license via Steinberg's licensing portal); JUCE's own VST3 wrapper code is MIT. Per `CLAUDE.md` §1.1 we keep all our own dependencies MIT/BSD/ISC/Apache/zlib — this doesn't change VST3 SDK terms, which are Steinberg's and apply however the plugin is built. **No action needed to build and test privately**; before any commercial VST3 distribution, confirm the chosen Steinberg licensing path (this is listed in `CLAUDE.md`'s Open Questions / JUCE license tier item and needs Shayne's confirmation, not an engineering decision).
+
+## JUCE license tier — NOT YET CONFIRMED
+
+Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/personal license tier has not been confirmed with Shayne. Development and private testing proceed under this assumption with no issue (JUCE's free "JUCE 9" personal tier covers private, non-commercial building and testing). **Do not release, sell, or distribute YoVox publicly until Shayne confirms the license tier** at https://juce.com/juce-licensing — flagged again at M9 (release engineering).
+
+## GitHub Actions
+
+CI uses `macos-latest` and `windows-latest` runner images (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.

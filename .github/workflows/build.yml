@@ -1,0 +1,88 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    env:
+      # Pinned exact versions (see docs/VERSIONS.md). Bump both together,
+      # deliberately, after re-checking docs/VERSIONS.md.
+      PLUGINVAL_VERSION: "v1.0.4"
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Configures the build: picks the Release build type and, on macOS,
+      # CMakeLists.txt itself sets CMAKE_OSX_ARCHITECTURES to build a
+      # universal (Apple Silicon + Intel) binary.
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      # Builds every plugin format requested in CMakeLists.txt's juce_add_plugin
+      # call (VST3, AU on macOS, Standalone) via the "_All" target that JUCE's
+      # CMake API generates automatically, plus the test executable.
+      - name: Build plugin and tests
+        run: cmake --build build --config Release --target YoVox_All YoVoxTests --parallel
+
+      - name: Run unit tests
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      # pluginval scans a VST3/AU bundle, so point it at the whole Release
+      # output folder rather than listing each format by name.
+      - name: Download pluginval (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl -sL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_macOS.zip"
+          unzip -q pluginval.zip -d pluginval_dir
+
+      - name: Download pluginval (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_Windows.zip"
+          unzip -q pluginval.zip -d pluginval_dir
+
+      - name: Run pluginval on VST3 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          xattr -cr pluginval_dir/pluginval.app
+          pluginval_dir/pluginval.app/Contents/MacOS/pluginval \
+            --strictness-level 5 \
+            --validate "build/YoVox_artefacts/Release/VST3/YoVox.vst3"
+
+      - name: Run pluginval on AU (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          pluginval_dir/pluginval.app/Contents/MacOS/pluginval \
+            --strictness-level 5 \
+            --validate "build/YoVox_artefacts/Release/AU/YoVox.component"
+
+      - name: Run pluginval on VST3 (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          pluginval_dir/pluginval.exe \
+            --strictness-level 5 \
+            --validate "build/YoVox_artefacts/Release/VST3/YoVox.vst3"
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: YoVox-${{ matrix.os }}
+          path: |
+            build/YoVox_artefacts/Release/VST3/**
+            build/YoVox_artefacts/Release/AU/**
+            build/YoVox_artefacts/Release/Standalone/**
+          if-no-files-found: warn

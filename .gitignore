@@ -1,0 +1,15 @@
+# Build output
+build/
+build-*/
+out/
+cmake-build-*/
+
+# IDE
+.vs/
+.vscode/
+*.xcodeproj
+.idea/
+
+# OS cruft
+.DS_Store
+Thumbs.db

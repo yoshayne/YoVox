@@ -1,0 +1,66 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_dsp/juce_dsp.h>
+
+#include "Parameters.h"
+
+// M1 scope: audio pass-through with input trim, output gain, and a plugin
+// bypass. Later milestones add the signal chain described in CLAUDE.md
+// Section 1 (PITCH -> TONE -> COMP -> DE-ESS -> SATURATE -> SPACE) between
+// the input trim and output gain stages, plus constant-latency reporting
+// once a module actually adds latency (SPEC_DSP.md Section 5).
+class YoVoxAudioProcessor final : public juce::AudioProcessor
+{
+public:
+    YoVoxAudioProcessor();
+    ~YoVoxAudioProcessor() override = default;
+
+    //==============================================================================
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override;
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    using juce::AudioProcessor::processBlock; // we only ever run as a float processor
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    //==============================================================================
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    //==============================================================================
+    // Hardcoded rather than JucePlugin_Name: that macro only exists in the
+    // plugin-wrapper targets (juce_add_plugin), not in the YoVoxTests console
+    // app that also compiles this file against the same JUCE modules.
+    const juce::String getName() const override { return "YoVox"; }
+
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    //==============================================================================
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    //==============================================================================
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+
+private:
+    // Cached raw parameter pointers (SPEC_DSP.md Section 7: read APVTS
+    // parameters through cached std::atomic<float>* pointers, never by name,
+    // inside processBlock).
+    std::atomic<float>* inTrimDbParam  = nullptr;
+    std::atomic<float>* outGainDbParam = nullptr;
+    std::atomic<float>* bypassParam    = nullptr;
+
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessor)
+};

@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(YoVox VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
+if (APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build a universal (Apple Silicon + Intel) binary" FORCE)
+endif()
+
+# Pull JUCE at an exact, verified tag (see docs/VERSIONS.md) so builds are reproducible.
+include(FetchContent)
+FetchContent_Declare(
+    JUCE
+    GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+    GIT_TAG        9.0.7
+    GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(JUCE)
+
+juce_add_plugin(YoVox
+    VERSION                    "0.1.0"
+    COMPANY_NAME                "R.O. Media Studios"
+    BUNDLE_ID                   "com.romediastudios.yovox"
+    PLUGIN_MANUFACTURER_CODE    Roms
+    PLUGIN_CODE                 Yvx1
+    FORMATS                     VST3 AU Standalone
+    PRODUCT_NAME                "YoVox"
+    IS_SYNTH                    FALSE
+    NEEDS_MIDI_INPUT            FALSE
+    NEEDS_MIDI_OUTPUT           FALSE
+    IS_MIDI_EFFECT              FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS TRUE
+    COPY_PLUGIN_AFTER_BUILD     TRUE
+    VST3_CATEGORIES             Fx Pitch Shift
+    AU_MAIN_TYPE                kAudioUnitType_Effect
+)
+
+target_sources(YoVox
+    PRIVATE
+        source/PluginProcessor.cpp
+        source/PluginEditor.cpp
+)
+
+target_compile_definitions(YoVox
+    PUBLIC
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        JUCE_VST3_CAN_REPLACE_VST2=0
+        JUCE_DISPLAY_SPLASH_SCREEN=0
+        JUCE_STRICT_REFCOUNTEDPOINTER=1
+)
+
+target_link_libraries(YoVox
+    PRIVATE
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+
+# --- Tests ------------------------------------------------------------------
+enable_testing()
+add_subdirectory(tests)

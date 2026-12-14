@@ -1,0 +1,13 @@
+# DSP_NOTES.md — decisions made along the way
+
+Per `CLAUDE.md` §8: decisions that didn't need to go back to Shayne, recorded here instead.
+
+## M1
+
+- **Plugin identity codes.** `PLUGIN_MANUFACTURER_CODE = Roms` (R.O. Media Studios), `PLUGIN_CODE = Yvx1` (YoVox). These are permanent once shipped (VST3/AU use them to identify the plugin) — don't change them later without a good reason.
+- **Bundle ID.** `com.romediastudios.yovox`, a placeholder pending the trademark-clearance question already tracked in `CLAUDE.md`'s Open Questions. Easy to change later; not load-bearing for anything else in M1.
+- **M1's "bypass" parameter.** A single top-level `bypass` APVTS bool parameter gives a bit-exact pass-through for testing (`CLAUDE.md` §6's bypass null test needs this). This is separate from the per-module bypass parameters (`pitchOn`, `toneOn`, etc.) that `SPEC_DSP.md` §1 defines — those arrive with their respective modules starting M2/M3. Once the full chain exists, whether this top-level `bypass` stays, gets removed, or becomes "bypass everything" is a decision for a later milestone, not M1.
+- **Gain parameter smoothing.** 20 ms `juce::SmoothedValue` (multiplicative) on both `inTrim` and `outGain`, per `SPEC_DSP.md` §2's "about 20–50 ms" smoothing guidance for continuously changed parameters (that guidance is written for macros specifically, but the same reasoning — no zipper noise — applies here).
+- **No `JuceHeader.h`.** `PluginProcessor.h`/`PluginEditor.h` include JUCE module headers directly (`<juce_audio_processors/juce_audio_processors.h>` etc.) instead of the CMake-generated `JuceHeader.h`. This keeps the same source files buildable both inside the real plugin target and inside the headless `YoVoxTests` console app without fighting over which target "owns" the generated header.
+- **`getName()` returns a literal `"YoVox"`,** not the `JucePlugin_Name` macro — that macro only exists in plugin-wrapper targets (`juce_add_plugin`), and this file also compiles into the `YoVoxTests` console app, which doesn't define it.
+- **Local validation before committing M1:** since this session has no Mac or Windows machine, the plugin was also configured and built on Linux (Debug, VST3 + Standalone formats; AU is skipped automatically — JUCE only builds it on Apple) purely as a C++-correctness check, and run through `pluginval` v1.0.4 at strictness 5 under a virtual display (Linux CI isn't part of our matrix; this was a one-off local sanity check, not something added to `.github/workflows/build.yml`). Everything passed. This does **not** replace the real Mac/Windows CI runs or testing inside Ableton — see `docs/TEST_LOG.md`.

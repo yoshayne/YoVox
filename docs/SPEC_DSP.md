@@ -1,0 +1,149 @@
+# SPEC_DSP.md — YoVox parameters, macros, and DSP
+
+Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of truth, non-destructive macros, constant latency) apply to everything here. Parameter IDs are stable once shipped; if state structure must change later, bump `stateVersion` and write migration code.
+
+---
+
+## 1. Parameters
+
+### 1.1 Global
+`inTrim` (-24..+24 dB), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn`, `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
+
+### 1.2 Pitch
+`pitchOn`, `key` (C..B), `scale` (Chromatic, Major, Minor, Dorian, Pentatonic Major/Minor, Blues, Custom), `noteMask[12]`, `retuneSpeed` (0 ms hard/robotic .. 400 ms very natural), `amount` (0..100%), `flexTune` (0..100), `humanize` (0..100), `voiceRange` (Low/Normal/High), `latencyMode` (Low/High-Quality), `refTuning` (A = 415..466 Hz, default 440). `formantShift` is v1.1.
+
+### 1.3 Tone EQ (v1 scope)
+- `eqHpOn`, `eqHpFreq` (20..300 Hz), `eqHpSlope` (12 or 24 dB/oct)
+- `eqLpOn`, `eqLpFreq` (2..20 kHz), `eqLpSlope` (12 or 24 dB/oct)
+- For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (20..20k Hz), `eqB{n}Gain` (±12 dB), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
+- Defaults: B1 LowShelf 120 Hz, B2 Bell 350 Hz, B3 Bell 2.5 kHz, B4 Bell 5.5 kHz, B5 HighShelf 10 kHz, all 0 dB.
+- Quick sliders: Low = `eqB1Gain`, Low Mid = `eqB2Gain`, High Mid = `eqB3Gain`, Air = `eqB5Gain` (views, not separate parameters). Band 4 is Studio-only.
+- Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
+
+### 1.4 Compressor
+`compOn`, `compThresh`, `compRatio` (1:1..20:1), `compAttack` (0.1..100 ms), `compRelease` (10..1000 ms), `compAutoRelease`, `compKnee` (0..12 dB), `compMakeup`, `compMix`, `scHPF`. Macro parameter: `quickCompIntensity`.
+
+### 1.5 De-esser
+`deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
+
+### 1.6 Saturation
+`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality.
+
+### 1.7 Space
+`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong.
+
+Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`). All audio parameters are automatable.
+
+---
+
+## 2. The five macro parameters
+
+| ID | Range | Neutral (exact user values) | Default |
+|---|---|---|---|
+| `macroCleanHype` | 0..100% | 50% | 50% |
+| `macroNaturalHardTune` | 0..100% | 50% | 50% |
+| `macroDryWetSpace` | 0..100% | 50% | 50% |
+| `quickCompIntensity` | 0..100% | 100% = full Studio settings | 65% |
+| `quickDeEssIntensity` | 0..100% | 100% = full Studio range | 40% |
+
+**Application order inside the engine:** user parameter value → Easy macro offsets (§3) → module intensity scaling (§4) → clamp to the parameter's valid range → smoothing. Smooth every macro change (`juce::SmoothedValue`, about 20–50 ms). The UI always displays the user's own values.
+
+Macro values and mapping constants live in `Parameters.h` as named constants so they can be tuned by ear in M7/M8 without touching DSP code.
+
+---
+
+## 3. Easy macro mapping (starting values; tune by ear)
+
+Offsets are linear from the neutral 50% to each end. At exactly 50% every offset is 0 (or multiplier 1). Results are clamped to each parameter's range.
+
+### Clean ↔ Hype (0% Clean, 100% Hype)
+| Target | At 0% | At 100% |
+|---|---|---|
+| `compThresh` | +4 dB | -6 dB |
+| `compRatio` | -1.0 | +1.5 |
+| `eqB4Gain` (presence) | -1 dB | +2 dB |
+| `eqB5Gain` (air) | -2 dB | +3 dB |
+| `satDrive` (0..100 scale) | -10 points | +20 points |
+| `dsThresh` | +2 dB | -3 dB |
+
+### Natural ↔ Hard-Tune (0% Natural, 100% Hard)
+| Target | At 0% | At 100% |
+|---|---|---|
+| `retuneSpeed` | +60 ms | -30 ms (clamped to 0) |
+| `amount` | -15 points | +15 points |
+| `flexTune` | +15 points | -20 points |
+| `humanize` | +15 points | -15 points |
+
+### Dry ↔ Wet Space (0% Dry, 100% Wet)
+- Below 50%: `revMix` and `dlyMix` are multiplied by `macro / 50` (at 0% both are fully dry).
+- Above 50%: `revMix` +25 points and `dlyMix` +15 points at 100%, and `revDecay` ×1.25 at 100%.
+
+---
+
+## 4. Module intensity macros
+
+- **`quickCompIntensity` (I = value / 100):** effective ratio = `1 + (ratio − 1) × I`; effective makeup = `makeup × I`; threshold, attack, release, knee unchanged. At 0% the compressor applies no gain change; at 100% the full Studio settings apply. Defaults for the Studio values must be a good general vocal compressor (for example threshold -18 dB, ratio 4:1, attack 10 ms, release 80 ms) so Quick Mode sounds right with no Studio edits.
+- **`quickDeEssIntensity` (I = value / 100):** effective range = `dsRange × I`; threshold, frequency, and mode unchanged. At 0% no reduction; at 100% the full Studio range.
+
+Both are smooth, bounded, and cannot cause abrupt jumps or unsafe gain changes.
+
+---
+
+## 5. Latency policy (constant latency)
+
+- Report one latency per `latencyMode` via `setLatencySamples()`. Total = pitch engine + compressor lookahead (if enabled) + oversampling + limiter lookahead, computed once in `prepareToPlay`.
+- Every module is delay-matched internally so that bypassing it, moving a macro, or switching Quick/Studio never changes timing or the reported latency. The dry path used by `mix` is delayed by the same total.
+- When `latencyMode` changes, update the reported latency and notify the host (`updateHostDisplay` with latency-changed details). Record in `docs/TEST_LOG.md` how Ableton, Reaper, and one more host react. Treat this switch as a rare event, not an automation target.
+- Measure latency with an impulse test; log measured values in `docs/TEST_LOG.md`. Initial targets: Low ≈ 15 ms or less, High-Quality ≈ 30 ms or less. Do not advertise unmeasured numbers. Zero latency is not possible for this detection approach.
+
+---
+
+## 6. DSP specifications
+
+### 6.1 Pitch detection (`PitchDetector`)
+- **YIN** (de Cheveigné & Kawahara, 2002) first; keep the interface swappable for MPM.
+- Detect on a mono sum. Frame about 1024–2048 samples at 48 kHz, hop 128–256. Optionally downsample to about 12 kHz for the detector.
+- Cumulative-mean-normalised difference, absolute threshold about 0.10–0.15, parabolic interpolation.
+- Publish per hop: `f0`, confidence (0..1), voiced/unvoiced, analysis sample position.
+- Robustness: median filter (3–5 frames) on f0, octave-jump rejection, hysteresis on voicing, brief hold of the last good pitch for display continuity only. Never apply correction to unvoiced audio.
+- Unvoiced sounds (breaths, S, T) pass through uncorrected and are displayed as `UNVOICED`/`NO PITCH`.
+- `voiceRange`: Low 60–400 Hz, Normal 80–800 Hz, High 150–1200 Hz (starting values).
+- Define and test the confidence threshold and hysteresis. Display smoothing must not change detector decisions.
+
+### 6.2 Correction logic (`PitchCorrector`)
+- f0 → fractional MIDI note: `69 + 12 * log2(f0 / refTuning)`.
+- Nearest allowed note from key/scale/noteMask, with hysteresis near midpoints to prevent flipping.
+- Correction in cents = `(target − detected) × amount`.
+- Retune speed: one-pole or critically damped smoothing of the correction curve; time constant follows `retuneSpeed`; 0 ms is as fast as the engine permits.
+- Flex-Tune: reduce or skip correction when deviation exceeds its threshold so vibrato and intentional slides survive.
+- Humanize: lengthen effective retune time on sustained notes.
+- Publish (lock-free) detected pitch, nearest target note, cents deviation, correction amount, corrected pitch, confidence, voiced/unvoiced.
+
+### 6.3 Pitch shifting
+- Primary engine: **TD-PSOLA** driven by detector pitch marks. Grain about two periods, Hann-windowed, overlap-add at the target period. Largely preserves formants for correction-sized shifts (roughly ±3–4 semitones).
+- Voiced frames only; crossfade to/from pass-through at voicing boundaries.
+- Same pitch map applied to both channels of a stereo input.
+
+### 6.4 Tone EQ
+RBJ-cookbook biquads for high-pass, low-pass, bell, low shelf, high shelf; 24 dB/oct slopes use two cascaded sections. Smooth coefficient changes. The EQ graph curve is computed from the same coefficients the audio uses. Analyzer: the audio thread pushes samples (pre-EQ or post-EQ) into a lock-free FIFO; the message thread runs the FFT and display smoothing. Linear-phase mode is v1.1.
+
+### 6.5 Compressor
+Feed-forward, log-domain gain computer; soft knee; peak/RMS blend detector; dual-stage auto-release (fast + slow); sidechain high-pass; parallel `compMix`; optional lookahead (0–5 ms; counted in constant latency). Publish a gain-reduction value for the UI via an atomic.
+
+### 6.6 De-esser
+Band-pass detector (4th-order) around `dsFreq`. Split mode compresses only the sibilant band and sums it back; Wideband mode ducks the full signal. Limit ratio/range so it never lisps. Publish activity and reduction data for the UI.
+
+### 6.7 Saturation
+Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a simple tape-style LF-emphasis/HF-roll-off pair. Wrap in `juce::dsp::Oversampling` (2×–4×); DC blocker after asymmetric shapers; oversampling latency counted in the constant latency.
+
+### 6.8 Space
+Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.
+
+### 6.9 Output
+Output gain and optional brickwall safety limiter with short lookahead (counted in constant latency). Publish input, output, and gain-reduction meters via lock-free paths.
+
+---
+
+## 7. Real-time audio rules (non-negotiable)
+
+In `processBlock` and anything it calls: no memory allocation, locks/mutexes, file or network I/O, `std::vector` resizing, exceptions, or logging. Preallocate everything in `prepareToPlay`. Use `juce::SmoothedValue` for continuously changed parameters. Use `juce::ScopedNoDenormals`. Read APVTS parameters through cached `std::atomic<float>*` pointers. Communicate with the UI only through lock-free structures (atomics, `juce::AbstractFifo`). Never run analysis or visualization DSP in the audio callback beyond pushing samples/data into those structures. Support 44.1–192 kHz, any block size including 1 and very large, mono and stereo, and clean handling of sample-rate and block-size changes.

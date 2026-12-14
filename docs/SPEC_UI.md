@@ -1,0 +1,119 @@
+# SPEC_UI.md — YoVox interface specification
+
+Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 apply to everything here.
+
+---
+
+## 1. Design direction
+
+**Quiet luxury meets professional audio engineering:** near-black charcoal and graphite surfaces, restrained champagne-gold accents (`#D4A85A`), subtle silver details, soft inner shadows, thin highlights, rounded but disciplined panels, clean sans-serif type.
+
+Avoid neon-heavy treatments, excessive glow, lens flares, decorative energy effects, clutter. Gold means selection, active controls, important values, or signal activity, not decoration. The pitch display may be a polished circular instrument, but keep its interior calm and legible. The interface must be original and must not imitate any commercial plugin.
+
+**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M8 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
+
+Typography: body and value text at least ~14 px at the default window size; high contrast between labels and background; consistent knob style (dark metal knob, restrained gold value arc). Window is resizable (offer 100% / 125% / 150% presets).
+
+---
+
+## 2. Two modes, one engine
+
+Persistent **Quick / Studio** toggle. Quick is the default for new users. Switching changes presentation only: parameter values, automation, DSP state, and audio output stay identical (bit-identical test in `CLAUDE.md` §6).
+
+### 2.1 Control mapping rule
+
+Quick controls are either **views** (the same APVTS parameter as the Studio control) or one of the **five macro parameters** (`SPEC_DSP.md` §2). There are no hidden duplicate parameters.
+
+| Quick control | What it is |
+|---|---|
+| Pitch: Key, Scale, Retune, Correction, Flex Tune, Humanize | Views of `key`, `scale`, `retuneSpeed`, `amount`, `flexTune`, `humanize` |
+| Tone: Low, Low Mid, High Mid, Air | Views of the **gain** of EQ Bands 1, 2, 3, 5 |
+| Comp: Compression | Macro parameter `quickCompIntensity` |
+| De-Ess: Sibilance | Macro parameter `quickDeEssIntensity` |
+| Saturate: Drive, Type | Views of `satDrive`, `satType` |
+| Space: Reverb/Delay toggle, Decay, Pre-Delay, Mix | Views of the reverb or delay parameters for the selected side |
+| Easy Controls | Macro parameters `macroCleanHype`, `macroNaturalHardTune`, `macroDryWetSpace` |
+
+If Studio changes a band's frequency or type, its Quick slider still controls that band's gain and shows a small "customized" dot.
+
+### 2.2 Quick Mode
+
+The fast vocal-finishing workspace. The full chain strip stays visible. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
+
+- **Pitch:** compact orb with note/target readout, Key and Scale selectors, scale-aware keyboard, Retune/Correction/Flex/Humanize.
+- **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
+- **Comp:** one large Compression knob plus gain-reduction meter.
+- **De-Ess:** one large Sibilance knob plus a small activity/reduction display.
+- **Saturate:** Drive knob plus type selector (Tape, Tube, Soft Clip).
+- **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay.
+- **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
+
+### 2.3 Studio Mode
+
+The detailed workspace. The chain strip stays at the top; the selected module fills the main work area; the other modules appear as compact Quick-style cards in a bottom row (see `mockup-studio-eq.png`). Everything stays in one window.
+
+- **Pitch Studio:** full live pitch visualization (§3), detailed controls, note mask, voice range, latency mode, correction behavior.
+- **Tone Studio (v1 scope):** large frequency graph with draggable band nodes; band popup (type: Bell/Low Shelf/High Shelf, Freq, Gain, Q, bypass; Slope shown only for shelf bands); HP and LP toggles with frequency and 12/24 dB/oct slope; Add Band up to five bands; real-time spectrum analyzer with Analyzer on/off and Pre/Post source; display range selector (12/18/24 dB, display only). **Not in v1:** per-band solo, notch type, Stereo/mid-side dropdown (hide the dropdown from the mockup), EQ-specific A/B (use the global A/B).
+- **Comp Studio:** threshold, ratio, attack, release, auto-release, knee, makeup, parallel mix, sidechain HPF, gain-reduction meter.
+- **De-Ess Studio:** frequency, threshold, range, Wideband/Split, spectrum display with the active band highlighted.
+- **Saturate Studio:** type, drive, tone, mix, oversampling status or quality if exposed.
+- **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong.
+
+Studio provides precise numeric readouts and double-click value entry where practical. All meaningful controls are host-automatable.
+
+---
+
+## 3. Studio live pitch visualization (required feature)
+
+Driven by the real detector and correction engine, never simulated. For each valid analysis hop, show:
+
+1. **Detected note** (with octave where useful).
+2. **Nearest target note** from the selected key, scale, and custom note mask.
+3. **Pitch deviation** from the target in cents, signed (for example `+18 cents`).
+4. **Correction in real time:** amount applied and resulting corrected pitch; clearly distinguish detected from corrected.
+5. **Voicing state:** explicit `VOICED` / `UNVOICED`. Breaths, `S`, `T` are shown as unvoiced / no stable note, never given a fabricated pitch. The detector is not a phoneme recognizer; do not claim to identify consonants.
+
+**Graph:** subdued line for original/detected pitch, primary bright line for corrected pitch, stepped target-note bands from the active scale and mask, legend (`Original`, `Corrected`, `Target`), numeric readouts beside it, and a confidence/voicing indicator. When unvoiced or below the confidence threshold, show `UNVOICED` or `NO PITCH`, fade/hold briefly for readability, and pass audio through uncorrected. UI smoothing and hold never affect the audio path.
+
+**Keyboard:** lights only the notes allowed by the active key/scale/mask; the current target note is brightest. Never light notes outside the scale.
+
+**Threading:** the audio thread publishes compact pitch frames via a lock-free queue or atomics; the message thread renders them. The UI never blocks audio or runs DSP.
+
+---
+
+## 4. Main window layout
+
+- **Top bar:** YoVox wordmark, preset selector with previous/next, Save, A/B, Undo, Redo, Settings, and a real **latency readout** (milliseconds, from the actual reported latency).
+- **Left column:** Quick/Studio toggle and preset categories (Clean, Radio, Hype, Natural, Hard Tune, Dream, Favorites).
+- **Chain strip (one shared component in both modes):** tabs for Pitch, Tone, Comp, De-Ess, Saturate, Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
+- **Main area:** the selected module workspace (Studio) or the Quick layout.
+- **Right meter area:** IN and OUT level meters with dB scale and peak hold. Do not duplicate these meters elsewhere.
+- **Bottom bar:** global Mix slider, Output Gain knob, Limiter toggle, YoVox branding.
+
+All important controls stay legible at the target size and when resized.
+
+---
+
+## 5. Gold-tick macro indicator (M8 polish)
+
+When a macro offsets a control, draw a subtle gold tick on that control's arc at the *effective* value while the knob itself shows the user's value. This makes macro activity visible without changing the user's settings.
+
+---
+
+## 6. Presets
+
+Factory and user presets store all parameters, macro positions, and `uiMode`. About 30 original factory presets by M8 across the categories in §4. Names and content must be original.
+
+---
+
+## 7. Reference mockups
+
+- `docs/ui/mockup-quick.png` — Quick Mode layout (pitch orb, Easy Controls, five module cards, chain strip, meters).
+- `docs/ui/mockup-studio-eq.png` — Studio Mode, Tone (EQ) workspace: tab strip with bypass icons, large EQ graph with draggable nodes and analyzer, band popup, compact module cards at the bottom, Mix / Output Gain / Limiter bar, latency readout.
+
+**These are visual references, not pixel specs. All numbers shown are placeholders.** Known mockup issues to correct in the real build:
+
+- Quick mockup: the pitch readout shows G# at +18 cents with target G in G Major. G# is not in G Major and the target would be A. The real display derives everything from the engine.
+- Studio EQ mockup: the Band 3 popup reads +5.5 dB while its node sits near +9 dB; real nodes and readouts come from the same parameter. The popup covers part of the frequency axis; position popups so they do not hide axis labels. The `Stereo` dropdown, per-band `A/B`, and Slope on Bell bands are not in v1 (see §2.3).
+- The two mockups place the chain strip differently; use the Studio placement (top of the work area) in both modes.
+- **Pitch Studio** (the live pitch graph screen) has not been mocked up yet. Until it is, follow §3 and the visual language of the Quick pitch orb.
