@@ -45,12 +45,14 @@ jobs:
           curl -sL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_macOS.zip"
           unzip -q pluginval.zip -d pluginval_dir
 
+      # Windows runners' bash doesn't have `unzip`, so this step uses
+      # PowerShell instead, which always has Expand-Archive built in.
       - name: Download pluginval (Windows)
         if: runner.os == 'Windows'
-        shell: bash
+        shell: pwsh
         run: |
-          curl -sL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/${{ env.PLUGINVAL_VERSION }}/pluginval_Windows.zip"
-          unzip -q pluginval.zip -d pluginval_dir
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval_dir
 
       - name: Run pluginval on VST3 (macOS)
         if: runner.os == 'macOS'
