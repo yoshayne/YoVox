@@ -12,8 +12,11 @@ target_sources(YoVoxTests
     PRIVATE
         TestMain.cpp
         ProcessorTests.cpp
+        MacroEngineTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
+        ../source/dsp/MacroEngine.cpp
+        ../source/ui/ChainStrip.cpp
 )
 
 target_include_directories(YoVoxTests

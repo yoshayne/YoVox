@@ -163,4 +163,3 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 - Mac-only first, or Mac + Windows launch together?
 - MIDI target-note input in v1 or v1.1?
 - Pitch Studio screen mockup (the live pitch graph screen) is not yet designed.
-- Quick Mode as default on first launch (recommended: yes).

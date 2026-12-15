@@ -161,4 +161,108 @@ public:
     }
 };
 
+// M2 acceptance tests (CLAUDE.md Section 4's M2 row): state save/restore
+// round-trips every parameter plus the uiMode presentation property, and
+// toggling uiMode leaves processBlock's audio output bit-identical (ground
+// rule 5: "UI mode is presentation only").
+class ProcessorTestsM2 final : public juce::UnitTest
+{
+public:
+    ProcessorTestsM2() : juce::UnitTest ("YoVoxAudioProcessor - M2", "YoVox") {}
+
+    void runTest() override
+    {
+        beginTest ("State save/restore round-trips all parameters and uiMode");
+        {
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (48000.0, 512);
+
+            setFloatParam (processor, Params::inTrim, 7.5f);
+            setFloatParam (processor, Params::outGain, -3.25f);
+            setBoolParam (processor, Params::bypass, true);
+            setFloatParam (processor, Params::macroCleanHype, 80.0f);
+            setFloatParam (processor, Params::macroNaturalHardTune, 20.0f);
+            setFloatParam (processor, Params::macroDryWetSpace, 65.0f);
+            setFloatParam (processor, Params::quickCompIntensity, 90.0f);
+            setFloatParam (processor, Params::quickDeEssIntensity, 10.0f);
+
+            for (int i = 0; i < Params::numModuleSlots; ++i)
+                setBoolParam (processor, Params::moduleOnParamIds[static_cast<size_t> (i)], i % 2 == 0);
+
+            processor.setStudioMode (true);
+
+            juce::MemoryBlock savedState;
+            processor.getStateInformation (savedState);
+
+            YoVoxAudioProcessor restored;
+            restored.prepareToPlay (48000.0, 512);
+            restored.setStateInformation (savedState.getData(), (int) savedState.getSize());
+
+            auto expectFloatMatches = [this, &processor, &restored] (const juce::String& id)
+            {
+                auto* original = dynamic_cast<juce::AudioParameterFloat*> (processor.apvts.getParameter (id));
+                auto* copy     = dynamic_cast<juce::AudioParameterFloat*> (restored.apvts.getParameter (id));
+                jassert (original != nullptr && copy != nullptr);
+                expectWithinAbsoluteError (copy->get(), original->get(), 1.0e-6f, id);
+            };
+
+            auto expectBoolMatches = [this, &processor, &restored] (const juce::String& id)
+            {
+                auto* original = dynamic_cast<juce::AudioParameterBool*> (processor.apvts.getParameter (id));
+                auto* copy     = dynamic_cast<juce::AudioParameterBool*> (restored.apvts.getParameter (id));
+                jassert (original != nullptr && copy != nullptr);
+                expectEquals ((int) copy->get(), (int) original->get(), id);
+            };
+
+            expectFloatMatches (Params::inTrim);
+            expectFloatMatches (Params::outGain);
+            expectBoolMatches (Params::bypass);
+            expectFloatMatches (Params::macroCleanHype);
+            expectFloatMatches (Params::macroNaturalHardTune);
+            expectFloatMatches (Params::macroDryWetSpace);
+            expectFloatMatches (Params::quickCompIntensity);
+            expectFloatMatches (Params::quickDeEssIntensity);
+
+            for (int i = 0; i < Params::numModuleSlots; ++i)
+                expectBoolMatches (Params::moduleOnParamIds[static_cast<size_t> (i)]);
+
+            expect (restored.isStudioMode(), "uiMode did not round-trip through save/restore");
+        }
+
+        beginTest ("Toggling uiMode leaves processBlock output bit-identical");
+        {
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (48000.0, 512);
+
+            setFloatParam (processor, Params::inTrim, 4.0f);
+            setFloatParam (processor, Params::outGain, -2.0f);
+
+            juce::MidiBuffer midi;
+
+            // Run a few blocks so the gain smoothing settles before comparing.
+            for (int block = 0; block < 4; ++block)
+            {
+                juce::AudioBuffer<float> warmup (2, 512);
+                fillConstant (warmup, 0.4f);
+                processor.processBlock (warmup, midi);
+            }
+
+            processor.setStudioMode (false);
+            juce::AudioBuffer<float> quickBuffer (2, 512);
+            fillConstant (quickBuffer, 0.4f);
+            processor.processBlock (quickBuffer, midi);
+
+            processor.setStudioMode (true);
+            juce::AudioBuffer<float> studioBuffer (2, 512);
+            fillConstant (studioBuffer, 0.4f);
+            processor.processBlock (studioBuffer, midi);
+
+            for (int ch = 0; ch < quickBuffer.getNumChannels(); ++ch)
+                for (int i = 0; i < quickBuffer.getNumSamples(); ++i)
+                    expectEquals (studioBuffer.getSample (ch, i), quickBuffer.getSample (ch, i));
+        }
+    }
+};
+
 static ProcessorTests processorTests;
+static ProcessorTestsM2 processorTestsM2;

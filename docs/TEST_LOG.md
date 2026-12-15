@@ -14,3 +14,12 @@ Per `CLAUDE.md` §6: logged here each milestone.
   2. `CMAKE_OSX_DEPLOYMENT_TARGET` was being set *after* `project()` in `CMakeLists.txt`, which CMake silently ignores (the cache variable already exists by then, defaulted to the CI runner's installed SDK version). The plugin built and passed CI but could not actually run on Shayne's Big Sur machine. Fixed by moving the `set()` call before `project()`; see `docs/DSP_NOTES.md`. Added a CI step that inspects the compiled binary with `otool -l` and fails the build if the baked-in minimum macOS version is ever wrong again, since a build that merely *compiles* successfully isn't enough evidence on its own — this bug shipped once already despite a fully green CI run.
 
 **M1 status: done.** Tagged `v0.1.0`.
+
+## M2 — stable parameter IDs, APVTS, Quick/Studio shell, state round-trip, MacroEngine skeleton
+
+- **Reported latency:** still 0 samples — no module adds latency yet.
+- **CPU:** not meaningfully different from M1 — the new macro/module-bypass parameters aren't read in `processBlock` yet (see `docs/DSP_NOTES.md`), and the editor additions (`ChainStrip`, mode toggle, inert preset skeleton) are UI-thread only.
+- **Local build (Linux, not part of CI), first pass:** configured and built with CMake + Ninja, GCC 13.3.0, JUCE 9.0.7 (Release). Ran `YoVoxTests` — now 13 tests total (the original 5 M1 `ProcessorTests`, 2 new M2 `ProcessorTests` covering full-state save/restore round-trip — every parameter plus `uiMode` — and uiMode-toggle bit-identical audio, and 6 new `MacroEngineTests` covering the neutral-identity requirement plus SPEC_DSP.md boundary/midpoint values for every macro) — all passed, exit code 0. Ran `pluginval` v1.0.4 at `--strictness-level 5` against the built `.vst3` under Xvfb — **SUCCESS**, including automation and editor-open checks against the new Quick/Studio editor.
+- **Second pass, from a clean copy of the working tree (not just the one just built in place):** configured, built, and ran via `ctest` from scratch — build succeeded, `ctest` reported 100% passed (1/1, the `YoVoxTests` binary) — same discipline as M1's "verify from a fresh clone before committing."
+- **CI (real Mac + Windows, GitHub Actions):** pending push — see commit for the run link once green.
+- **Manual Ableton test:** not yet done — per `CLAUDE.md`'s working style, stopping here for Shayne to test (see the M2 checklist in the reply to this milestone).

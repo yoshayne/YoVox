@@ -49,6 +49,16 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // uiMode (Quick/Studio): presentation state only, not an APVTS parameter
+    // (see Parameters.h's uiModeProperty comment and SPEC_DSP.md 1.1). It's a
+    // plain property on apvts.state, so getStateInformation/setStateInformation
+    // already save and restore it as part of the same ValueTree - no extra
+    // code needed there. Always read/write through apvts.state directly
+    // (never cache the ValueTree elsewhere) so this keeps working correctly
+    // across setStateInformation's apvts.replaceState() call.
+    bool isStudioMode() const { return (bool) apvts.state.getProperty (Params::uiModeProperty, Params::defaultIsStudioMode); }
+    void setStudioMode (bool studioMode) { apvts.state.setProperty (Params::uiModeProperty, studioMode, nullptr); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
