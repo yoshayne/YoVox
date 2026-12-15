@@ -17,8 +17,17 @@
 //
 // Shifter design (textbook TD-PSOLA, Moulines & Charpentier 1990; see
 // docs/DSP_NOTES.md "M4 shifter rewrite"):
-//   * Analysis marks are placed one detected period apart on the input
-//     timeline and kept in a small ring.
+//   * Analysis marks are placed one *local* period apart on the input
+//     timeline and kept in a small ring. At every mark the period of the
+//     cycle that just ended is measured directly (normalised
+//     cross-correlation, searched near the YIN estimate), so the shifter
+//     follows the voice cycle by cycle instead of lagging tens of
+//     milliseconds behind like the block-rate detector. YIN still decides
+//     voicing and which note to aim for.
+//   * Each mark stores its own retune-smoothed correction, so a grain is
+//     shifted by exactly the correction measured for the cycle it came
+//     from. At Retune 0 ms the synthesis period is the target note's period
+//     whatever the input does: the flat, robotic hard-tune sound.
 //   * Synthesis marks are placed one *corrected* period apart. Each one
 //     takes the analysis mark nearest to it, cuts a complete, symmetric
 //     Hann-windowed grain of about two periods around that mark, and
@@ -80,6 +89,11 @@ public:
 
 private:
     static constexpr int maxChannels = 2;
+
+    // Retune knob mapping: the one-pole time constant is the knob value
+    // divided by this, so the knob reads roughly as the time a correction
+    // takes to complete. Larger = heavier/faster correction at any setting.
+    static constexpr double retuneTimeConstantDivisor = 5.0;
     static constexpr int maxMarks = 128;
 
     int ringIndex (juce::int64 absolutePosition) const noexcept
@@ -87,18 +101,38 @@ private:
         return (int) (((absolutePosition % capacity) + capacity) % capacity);
     }
 
+    struct Mark
+    {
+        double position = 0.0;        // fractional sample position on the input timeline
+        double period = 0.0;          // local period measured here = spacing to the next mark
+        float correctionCents = 0.0f; // retune-smoothed correction for this cycle
+        bool finalised = false;       // period/correction measured around this mark (one cycle later)
+    };
+
     // Analysis-mark ring helpers. Index 0 is the oldest stored mark,
     // markCount - 1 the newest.
-    double getMark (int index) const noexcept
+    const Mark& getMark (int index) const noexcept
     {
-        return markPositions[(size_t) ((markWriteIndex - markCount + index + maxMarks) % maxMarks)];
+        return marks[(size_t) ((markWriteIndex - markCount + index + maxMarks) % maxMarks)];
     }
 
-    void pushMark (double position) noexcept;
+    // Called when the next mark is due: measures the cycle that just ended,
+    // which is centred on the newest mark, finalises that mark with it, and
+    // adds the next (provisional) mark one measured period later.
+    void advanceMarks (juce::int64 now, int activeChannels);
     void clearMarks() noexcept;
 
+    // Period of the cycle that just ended at `now`, measured directly from
+    // the input near coarsePeriod (the YIN estimate). Returns coarsePeriod
+    // (and drops the lock) if the best normalised correlation is below
+    // minimumScore.
+    double measureLocalPeriod (juce::int64 now, int activeChannels, double coarsePeriod, double minimumScore);
+
+    // Quantiser with midpoint hysteresis; updates lastTargetMidi.
+    void chooseTargetNote (float detectedMidi);
+
     // Places as many pending synthesis grains as are ready at time `now`.
-    void runSynthesis (juce::int64 now, int currentLatency, int activeChannels, float ratio);
+    void runSynthesis (juce::int64 now, int currentLatency, int activeChannels);
 
     double sampleRate = 48000.0;
     int maxPeriodSamples = 800;
@@ -121,20 +155,22 @@ private:
     std::array<bool, 12> noteMask {};
     float amountPercent = 100.0f;
     float refTuningHz = 440.0f;
-    float lastRetuneSpeedMs = -1.0f; // forces the smoother's ramp time to be set on the first call
+    float retuneSpeedMs = Params::retuneSpeedDefaultMs;
 
     bool hasLastTarget = false;
     int lastTargetMidi = 69;
 
-    // Analysis (input-driven) marking.
-    float analysisPhase = 0.0f;
-    float analysisPeriod = 800.0f; // current detected period, in samples
-    // Fractional sample positions: a voice's period is almost never a
-    // whole number of samples, and snapping grains to whole samples jitters
-    // the high harmonics (measured in PitchShiftQualityTests).
-    std::array<double, maxMarks> markPositions {};
+    // Analysis (input-driven) marking. Positions are fractional: a voice's
+    // period is almost never a whole number of samples, and snapping grains
+    // to whole samples jitters the high harmonics (PitchShiftQualityTests).
+    std::array<Mark, maxMarks> marks {};
     int markWriteIndex = 0;
     int markCount = 0;
+    double nextMarkPosition = 0.0;
+    double lastLocalPeriod = 0.0;      // 0 = no reliable local measurement yet
+    float lastSmoothedCents = 0.0f;    // carried across gaps so notes glide at slow Retune
+    std::vector<float> monoScratch;    // preallocated workspace for measureLocalPeriod
+    std::vector<double> lagScores;
 
     // Synthesis (output-driven) marking, on the same absolute timeline.
     bool synthesisActive = false;
@@ -142,8 +178,6 @@ private:
 
     float detectedF0Hz = 0.0f;
     bool detectedVoiced = false;
-
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> correctionCentsSmoother;
 
     std::atomic<float> publishedTargetF0Hz { 0.0f };
     std::atomic<float> publishedCentsDeviation { 0.0f };

@@ -66,5 +66,16 @@ Per `CLAUDE.md` §6: logged here each milestone.
 - **CPU (first real numbers, this Linux container, 48 kHz stereo, Release):** Pitch off 0.1%, Pitch on 13.4% of one core, of which the YIN detector is ~12% and the new shifter ~1.2-1.5%. The detector is the cost to cut in M5 (SPEC_DSP 6.1 allows downsampling to ~12 kHz for detection).
 - **Local checks for the rewrite:** all unit tests (now including 8 audio-quality/CPU tests) passed, exit code 0; pluginval v1.0.4 strictness 5 on the new VST3 under Xvfb: **SUCCESS**; clean-copy rebuild from a fresh copy of the working tree + `ctest`: 100% passed.
 - **CI for the shifter rewrite:** green on both platforms, including the new audio-quality tests. Run: https://github.com/yoshayne/YoVox/actions/runs/49474337763 (Windows ~9 min, macOS ~37 min).
+- **Third Ableton attempt (Shayne): "works kinda", but not robotic at Retune 0 ms / Correction 100%.** Shayne wants heavy correction without having to push Retune to zero. Cause measured and fixed (per-cycle tracking; see `docs/DSP_NOTES.md`). New tests, all passing:
 
-**M4 status: shifter rewritten after the second Ableton test; CI green. Awaiting Shayne's third Ableton test before starting M5.**
+  | Test | Before | After |
+  |---|---|---|
+  | +-40 c vibrato on A3, residual wobble at Retune 0 ms (Low and HQ) | 29.4 c RMS | 0.1 c RMS |
+  | same, Retune 20 ms | 38.1 c RMS | 2.2 c RMS |
+  | same, Retune 50 ms | 38.1 c RMS | 7.3 c RMS |
+  | C4 -> E4 jump, hard tune, time to settle on E4 | ~50 ms | within the first 20 ms measuring window |
+  | breath-like noise right after a note | n/a | passes bit-exact (uncorrected) |
+
+  All earlier quality results unchanged (pitch on target, harmonics within 1.1 dB, 53 dB clean; zero-correction error 4.5e-8). pluginval strictness 5: **SUCCESS**. CPU: Pitch on ~13.6% of one core, of which detector ~11%, shifter+tracker ~2.4%.
+
+**M4 status: heavy/robotic correction fixed after the third Ableton test. Shayne asked to continue straight into M5.**

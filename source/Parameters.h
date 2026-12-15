@@ -174,6 +174,7 @@ namespace Params
     constexpr float retuneSpeedMinMs     = 0.0f;
     constexpr float retuneSpeedMaxMs     = 400.0f;
     constexpr float retuneSpeedDefaultMs = 20.0f;
+    constexpr float retuneSpeedKnobCentreMs = 50.0f; // value at the knob's half-way point
 
     constexpr float amountDefaultPercent = 100.0f;
 
@@ -294,7 +295,12 @@ namespace Params
 
         params.push_back (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { retuneSpeed, currentStateVersion }, "Retune Speed",
-            juce::NormalisableRange<float> (retuneSpeedMinMs, retuneSpeedMaxMs, 0.1f), retuneSpeedDefaultMs,
+            // Skewed so the heavy end gets most of the knob's travel: the
+            // lower half covers 0-50 ms (Shayne, 2026-12-15: "heavy without
+            // having to push it to zero").
+            [] { juce::NormalisableRange<float> r (retuneSpeedMinMs, retuneSpeedMaxMs, 0.1f);
+                 r.setSkewForCentre (retuneSpeedKnobCentreMs);
+                 return r; }(), retuneSpeedDefaultMs,
             juce::AudioParameterFloatAttributes()
                 .withLabel ("ms")
                 .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 0); })));

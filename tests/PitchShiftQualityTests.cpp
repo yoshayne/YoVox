@@ -190,6 +190,152 @@ namespace
 
     float centsBetween (float f, float reference) { return 1200.0f * std::log2 (f / reference); }
 
+    // Harmonic tone whose pitch wobbles +-vibratoCents around centreF0Hz at
+    // vibratoHz (a sung vibrato), same harmonic recipe as makeHarmonicTone.
+    std::vector<float> makeVibratoTone (float centreF0Hz, float vibratoCents, float vibratoHz, int numSamples)
+    {
+        std::vector<float> signal ((size_t) numSamples, 0.0f);
+        double phase = 0.0;
+
+        for (int n = 0; n < numSamples; ++n)
+        {
+            const double t = (double) n / sampleRate;
+            const double cents = vibratoCents * std::sin (juce::MathConstants<double>::twoPi * vibratoHz * t);
+            const double f0 = centreF0Hz * std::pow (2.0, cents / 1200.0);
+            const int numHarmonics = (int) (8000.0 / f0);
+
+            float sample = 0.0f;
+            for (int k = 1; k <= numHarmonics; ++k)
+                sample += testHarmonicAmplitude (k) * (float) std::sin ((double) k * phase);
+
+            signal[(size_t) n] = 0.12f * sample;
+            phase += juce::MathConstants<double>::twoPi * f0 / sampleRate;
+            if (phase > juce::MathConstants<double>::twoPi)
+                phase -= juce::MathConstants<double>::twoPi;
+        }
+
+        return signal;
+    }
+
+    // Short-time pitch track (cents relative to referenceHz), one value per
+    // 5 ms, each from a 20 ms window: normalised cross-correlation searched
+    // within +-25% of the reference period, refined by parabolic fit. Fast
+    // enough to see a 5.5 Hz vibrato clearly; independent of PitchDetector.
+    std::vector<float> trackPitchCents (const std::vector<float>& segment, float referenceHz)
+    {
+        const int window = (int) (0.02 * sampleRate);
+        const int hop = (int) (0.005 * sampleRate);
+        const double referencePeriod = sampleRate / (double) referenceHz;
+        const int minLag = (int) std::floor (referencePeriod * 0.75);
+        const int maxLag = (int) std::ceil (referencePeriod * 1.25);
+
+        std::vector<float> track;
+        std::vector<double> score ((size_t) maxLag + 2, 0.0);
+
+        for (int start = 0; start + window + maxLag + 1 < (int) segment.size(); start += hop)
+        {
+            int bestLag = minLag;
+            for (int lag = minLag - 1; lag <= maxLag + 1; ++lag)
+            {
+                double cross = 0.0, energyA = 0.0, energyB = 0.0;
+                for (int n = 0; n < window; ++n)
+                {
+                    const double a = segment[(size_t) (start + n)];
+                    const double b = segment[(size_t) (start + n + lag)];
+                    cross += a * b;
+                    energyA += a * a;
+                    energyB += b * b;
+                }
+                score[(size_t) lag] = cross / std::sqrt (energyA * energyB + 1.0e-20);
+                if (lag >= minLag && lag <= maxLag && score[(size_t) lag] > score[(size_t) bestLag])
+                    bestLag = lag;
+            }
+
+            const double y0 = score[(size_t) bestLag - 1], y1 = score[(size_t) bestLag], y2 = score[(size_t) bestLag + 1];
+            const double denominator = y0 - 2.0 * y1 + y2;
+            const double refinedLag = bestLag + (std::abs (denominator) > 1.0e-12 ? 0.5 * (y0 - y2) / denominator : 0.0);
+            track.push_back ((float) (1200.0 * std::log2 ((sampleRate / refinedLag) / (double) referenceHz)));
+        }
+
+        return track;
+    }
+
+    float rms (const std::vector<float>& values)
+    {
+        double sum = 0.0;
+        for (auto v : values)
+            sum += (double) v * (double) v;
+        return values.empty() ? 0.0f : (float) std::sqrt (sum / (double) values.size());
+    }
+
+    // Runs a +-40 cent, 5.5 Hz vibrato on A3 through the processor and
+    // returns how much pitch wobble is left in the output (RMS cents around
+    // A3, over the steady 1.0-3.0 s stretch).
+    float residualWobbleCents (Params::LatencyMode mode, float retuneMs, float& inputWobbleCents)
+    {
+        YoVoxAudioProcessor processor;
+        setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
+        processor.prepareToPlay (sampleRate, blockSize);
+        setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Chromatic));
+        setFloatParam (processor, Params::amount, 100.0f);
+        setFloatParam (processor, Params::retuneSpeed, retuneMs);
+
+        const auto input = makeVibratoTone (220.0f, 40.0f, 5.5f, (int) (3.2 * sampleRate));
+        const auto output = runThroughProcessor (processor, input);
+
+        inputWobbleCents = rms (trackPitchCents (slice (input, (size_t) sampleRate, (size_t) (2.0 * sampleRate)), 220.0f));
+        return rms (trackPitchCents (slice (output, (size_t) sampleRate, (size_t) (2.0 * sampleRate)), 220.0f));
+    }
+
+    // Sings C4 (+30 cents) then jumps straight to E4 (-30 cents) at 1.5 s
+    // and returns how long the hard-tuned output takes to settle within
+    // 10 cents of E4, in milliseconds.
+    float noteChangeSettleMs (Params::LatencyMode mode)
+    {
+        YoVoxAudioProcessor processor;
+        setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
+        processor.prepareToPlay (sampleRate, blockSize);
+        setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Major));
+        setFloatParam (processor, Params::amount, 100.0f);
+        setFloatParam (processor, Params::retuneSpeed, 0.0f);
+
+        const float c4 = 261.6256f, e4 = 329.6276f;
+        const int total = (int) (2.5 * sampleRate);
+        const int stepAt = (int) (1.5 * sampleRate);
+        std::vector<float> input ((size_t) total, 0.0f);
+        double phase = 0.0;
+
+        for (int n = 0; n < total; ++n)
+        {
+            const double f0 = n < stepAt ? c4 * std::pow (2.0, 30.0 / 1200.0) : e4 * std::pow (2.0, -30.0 / 1200.0);
+            float sample = 0.0f;
+            for (int k = 1; (double) k * f0 < 8000.0; ++k)
+                sample += testHarmonicAmplitude (k) * (float) std::sin ((double) k * phase);
+            input[(size_t) n] = 0.12f * sample;
+            phase += juce::MathConstants<double>::twoPi * f0 / sampleRate;
+            if (phase > juce::MathConstants<double>::twoPi)
+                phase -= juce::MathConstants<double>::twoPi;
+        }
+
+        auto output = runThroughProcessor (processor, input);
+        const int latency = processor.getLatencySamples();
+        output.erase (output.begin(), output.begin() + latency); // line the output up with the input
+
+        // Pitch track around E4 from the step onwards (each value covers the
+        // 20 ms after its start), so a value at t is fully past the step.
+        const auto afterStep = slice (output, (size_t) stepAt, (size_t) (0.4 * sampleRate));
+        const auto track = trackPitchCents (afterStep, e4);
+        for (size_t i = 0; i < track.size(); ++i)
+        {
+            bool settled = true;
+            for (size_t j = i; j < juce::jmin (track.size(), i + 8); ++j)
+                settled = settled && std::abs (track[j]) < 10.0f;
+            if (settled)
+                return (float) i * 5.0f + 20.0f; // hop 5 ms, plus the 20 ms window
+        }
+        return 9999.0f;
+    }
+
     struct QualityResult
     {
         float outputF0 = 0.0f;
@@ -381,6 +527,63 @@ public:
             expect (std::abs (r.worstHarmonicDeltaDb) < 3.0f, "harmonic levels changed - the tone of the voice is not preserved");
             expect (std::abs (r.levelDeltaDb) < 1.0f, "output level changed");
             expect (r.harmonicToResidualDb > c.minCleanDb, "too much energy off the harmonics (buzz, rattle or noise)");
+        }
+
+        beginTest ("Hard tuning flattens vibrato (the robotic sound): little pitch wobble survives at low Retune values");
+        {
+            // Upper limits of RMS wobble left (cents) for each Retune value.
+            struct WobbleCase { float retuneMs; float maxWobbleCents; };
+            const WobbleCase wobbleCases[] = { { 0.0f, 3.0f }, { 20.0f, 4.0f }, { 50.0f, 8.0f } };
+
+            for (auto mode : { Params::LatencyMode::Low, Params::LatencyMode::HighQuality })
+            {
+                for (const auto& w : wobbleCases)
+                {
+                    float inputWobble = 0.0f;
+                    const float outputWobble = residualWobbleCents (mode, w.retuneMs, inputWobble);
+                    logMessage (juce::String::formatted ("  %s, Retune %.0f ms: vibrato %.1f cents RMS in, %.1f cents RMS out",
+                                                          mode == Params::LatencyMode::Low ? "Low" : "High-Quality",
+                                                          w.retuneMs, inputWobble, outputWobble));
+                    expect (outputWobble < w.maxWobbleCents, "too much of the vibrato survives - correction is not heavy enough");
+                }
+            }
+        }
+
+        beginTest ("Hard tuning jumps to a new note quickly");
+        {
+            for (auto mode : { Params::LatencyMode::Low, Params::LatencyMode::HighQuality })
+            {
+                const float settleMs = noteChangeSettleMs (mode);
+                logMessage (juce::String::formatted ("  %s: C4 -> E4 jump settled on E4 within %.0f ms (includes the 20 ms measuring window)",
+                                                      mode == Params::LatencyMode::Low ? "Low" : "High-Quality", settleMs));
+                expect (settleMs <= 40.0f, "the corrected pitch lags too long behind a note change");
+            }
+        }
+
+        beginTest ("Breath-like noise right after a sung note passes through uncorrected");
+        {
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (sampleRate, blockSize);
+            setFloatParam (processor, Params::retuneSpeed, 0.0f);
+
+            const int toneSamples = (int) (1.0 * sampleRate);
+            const int noiseSamples = (int) (0.6 * sampleRate);
+            auto input = makeHarmonicTone (225.0f, toneSamples);
+            juce::Random random (7);
+            for (int n = 0; n < noiseSamples; ++n)
+                input.push_back (0.05f * (random.nextFloat() * 2.0f - 1.0f));
+
+            const auto output = runThroughProcessor (processor, input);
+            const auto latency = (size_t) processor.getLatencySamples();
+
+            // From 100 ms into the noise, output must be the untouched,
+            // delayed input (the shifter's last grains have faded by then).
+            float worstError = 0.0f;
+            for (size_t i = (size_t) toneSamples + (size_t) (0.1 * sampleRate) + latency; i < output.size(); ++i)
+                worstError = juce::jmax (worstError, std::abs (output[i] - input[i - latency]));
+
+            logMessage (juce::String::formatted ("  worst |output - delayed input| during noise = %.2e", worstError));
+            expect (worstError < 1.0e-4f, "noise after a note was pitch-shifted");
         }
 
         beginTest ("With zero correction the shifted output equals the delayed input (Mix cannot comb-filter)");

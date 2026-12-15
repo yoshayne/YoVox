@@ -2,6 +2,8 @@
 
 #include <cmath>
 #include <limits>
+#include <tuple>
+#include <utility>
 
 namespace
 {
@@ -35,10 +37,13 @@ void PitchCorrector::prepare (double newSampleRate)
         channelAccumulator.assign ((size_t) capacity, 0.0f);
     weightAccumulator.assign ((size_t) capacity, 0.0f);
 
+    // Local-period search window (one period) plus the longest lag searched.
+    monoScratch.assign ((size_t) (3 * maxPeriodSamples + 8), 0.0f);
+    lagScores.assign ((size_t) (2 * maxPeriodSamples + 8), 0.0);
+
     totalSamplesWritten = 0;
-    analysisPhase = 0.0f;
-    analysisPeriod = (float) maxPeriodSamples;
     clearMarks();
+    lastSmoothedCents = 0.0f;
     synthesisActive = false;
     nextSynthesisPosition = 0.0;
 
@@ -46,10 +51,6 @@ void PitchCorrector::prepare (double newSampleRate)
     lastTargetMidi = 69;
     detectedF0Hz = 0.0f;
     detectedVoiced = false;
-
-    lastRetuneSpeedMs = -1.0f;
-    correctionCentsSmoother.reset (sampleRate, Params::retuneSpeedDefaultMs / 1000.0);
-    correctionCentsSmoother.setCurrentAndTargetValue (0.0f);
 
     publishedTargetF0Hz.store (0.0f);
     publishedCentsDeviation.store (0.0f);
@@ -70,15 +71,7 @@ void PitchCorrector::setQuantiserParams (int newKeyIndex, int newScaleIndex, con
     noteMask = newNoteMask;
     amountPercent = newAmountPercent;
     refTuningHz = newRefTuningHz;
-
-    // Only touch the smoother's ramp length when the knob actually moved -
-    // reset() snaps its current value to the target, so calling it every
-    // block would defeat the smoothing it's there to provide.
-    if (! juce::exactlyEqual (newRetuneSpeedMs, lastRetuneSpeedMs))
-    {
-        correctionCentsSmoother.reset (sampleRate, (double) juce::jmax (0.0f, newRetuneSpeedMs) / 1000.0);
-        lastRetuneSpeedMs = newRetuneSpeedMs;
-    }
+    retuneSpeedMs = juce::jmax (0.0f, newRetuneSpeedMs);
 }
 
 void PitchCorrector::setDetectedPitch (float f0Hz, bool voiced)
@@ -96,6 +89,24 @@ void PitchCorrector::setDetectedPitch (float f0Hz, bool voiced)
     }
 
     const float detectedMidi = 69.0f + 12.0f * std::log2 (f0Hz / refTuningHz);
+
+    // While cycles are being marked, advanceMarks() chooses the note per
+    // cycle; this block-rate estimate only seeds it at a voiced onset.
+    if (markCount == 0)
+        chooseTargetNote (detectedMidi);
+
+    const int targetMidi = lastTargetMidi;
+
+    // Display values (block rate); the correction itself is per cycle.
+    const float targetF0 = refTuningHz * std::pow (2.0f, ((float) targetMidi - 69.0f) / 12.0f);
+    const float centsDeviation = (detectedMidi - (float) targetMidi) * 100.0f;
+
+    publishedTargetF0Hz.store (targetF0);
+    publishedCentsDeviation.store (centsDeviation);
+}
+
+void PitchCorrector::chooseTargetNote (float detectedMidi)
+{
     const int candidateMidi = findNearestAllowedMidiNote (detectedMidi, keyIndex, scaleIndex, noteMask);
 
     int targetMidi = candidateMidi;
@@ -103,7 +114,7 @@ void PitchCorrector::setDetectedPitch (float f0Hz, bool voiced)
     {
         // Hysteresis: keep the previous target unless the new candidate is
         // clearly closer, so a pitch sitting on a scale-degree midpoint
-        // doesn't flip-flop every analysis frame (SPEC_DSP.md 6.2).
+        // doesn't flip-flop every cycle (SPEC_DSP.md 6.2).
         const float distanceToLast = std::abs (detectedMidi - (float) lastTargetMidi);
         const float distanceToCandidate = std::abs (detectedMidi - (float) candidateMidi);
         if (distanceToCandidate + 0.15f >= distanceToLast)
@@ -112,15 +123,6 @@ void PitchCorrector::setDetectedPitch (float f0Hz, bool voiced)
 
     lastTargetMidi = targetMidi;
     hasLastTarget = true;
-
-    const float targetF0 = refTuningHz * std::pow (2.0f, ((float) targetMidi - 69.0f) / 12.0f);
-    const float centsDeviation = (detectedMidi - (float) targetMidi) * 100.0f;
-    const float rawCorrectionCents = -centsDeviation * (amountPercent / 100.0f);
-
-    correctionCentsSmoother.setTargetValue (rawCorrectionCents);
-
-    publishedTargetF0Hz.store (targetF0);
-    publishedCentsDeviation.store (centsDeviation);
 }
 
 int PitchCorrector::findNearestAllowedMidiNote (float detectedMidi, int keyIndex, int scaleIndex,
@@ -145,20 +147,164 @@ int PitchCorrector::findNearestAllowedMidiNote (float detectedMidi, int keyIndex
     return centreMidi; // unreachable in practice - every scale has at least one allowed note
 }
 
-void PitchCorrector::pushMark (double position) noexcept
+double PitchCorrector::measureLocalPeriod (juce::int64 now, int activeChannels, double coarsePeriod, double minimumScore)
 {
-    markPositions[(size_t) markWriteIndex] = position;
+    const int maxSearchLag = (int) lagScores.size() - 2;
+    const int window = juce::jlimit (16, maxPeriodSamples,
+                                     (int) std::lround (lastLocalPeriod > 0.0 ? lastLocalPeriod : coarsePeriod));
+    const int needed = window + maxSearchLag + 2;
+
+    if (needed > (int) monoScratch.size() || needed >= inputHistory.getCapacity() || (juce::int64) needed > now + 1)
+    {
+        lastLocalPeriod = 0.0;
+        return coarsePeriod;
+    }
+
+    // Mono sum, newest sample first (index = delay back from now).
+    for (int d = 0; d < needed; ++d)
+    {
+        float sum = 0.0f;
+        for (int ch = 0; ch < activeChannels; ++ch)
+            sum += inputHistory.readDelayed (ch, d);
+        monoScratch[(size_t) d] = sum;
+    }
+
+    double recentEnergy = 0.0;
+    for (int d = 0; d < window; ++d)
+        recentEnergy += (double) monoScratch[(size_t) d] * (double) monoScratch[(size_t) d];
+
+    if (recentEnergy < 1.0e-10)
+    {
+        lastLocalPeriod = 0.0;
+        return coarsePeriod;
+    }
+
+    // Normalised cross-correlation between the last `window` samples and
+    // the same length one candidate period earlier, over lags [lo, hi].
+    // Returns the best lag; scores land in lagScores for refinement.
+    auto search = [&] (double lowPeriod, double highPeriod)
+    {
+        const int lo = juce::jmax (3, (int) std::floor (lowPeriod));
+        const int hi = juce::jmin (maxSearchLag, (int) std::ceil (highPeriod));
+        int best = lo;
+
+        for (int lag = lo - 1; lag <= hi + 1; ++lag)
+        {
+            double cross = 0.0, earlierEnergy = 0.0;
+            for (int d = 0; d < window; ++d)
+            {
+                const double earlier = monoScratch[(size_t) (d + lag)];
+                cross += (double) monoScratch[(size_t) d] * earlier;
+                earlierEnergy += earlier * earlier;
+            }
+
+            lagScores[(size_t) lag] = cross / std::sqrt (recentEnergy * earlierEnergy + 1.0e-20);
+            if (lag >= lo && lag <= hi && lagScores[(size_t) lag] > lagScores[(size_t) best])
+                best = lag;
+        }
+
+        const bool atEdge = best == lo || best == hi;
+        return std::make_pair (best, atEdge ? 0.0 : lagScores[(size_t) best]);
+    };
+
+    // 1. Cheap: follow the last cycle's own measurement while it still
+    //    roughly agrees with YIN (vibrato, small drifts).
+    // 2. Otherwise (note change, onset, lost track) search wide enough for
+    //    a jump of about +-6 semitones, without reaching an octave error.
+    const bool tracking = lastLocalPeriod > 0.0 && std::abs (lastLocalPeriod / coarsePeriod - 1.0) < 0.12;
+    auto [bestLag, bestScore] = tracking ? search (lastLocalPeriod * 0.94, lastLocalPeriod * 1.06)
+                                         : std::make_pair (0, 0.0);
+
+    if (bestScore < minimumScore)
+    {
+        const double centre = lastLocalPeriod > 0.0 ? lastLocalPeriod : coarsePeriod;
+        std::tie (bestLag, bestScore) = search (centre * 0.7, centre * 1.42);
+    }
+
+    if (bestScore < minimumScore)
+    {
+        lastLocalPeriod = 0.0; // not clearly periodic here - fall back to YIN
+        return coarsePeriod;
+    }
+
+    const double y0 = lagScores[(size_t) bestLag - 1];
+    const double y1 = lagScores[(size_t) bestLag];
+    const double y2 = lagScores[(size_t) bestLag + 1];
+    const double curvature = y0 - 2.0 * y1 + y2;
+    const double offset = curvature < -1.0e-12 ? juce::jlimit (-0.5, 0.5, 0.5 * (y0 - y2) / curvature) : 0.0;
+
+    lastLocalPeriod = juce::jlimit (2.0, (double) maxPeriodSamples, (double) bestLag + offset);
+    return lastLocalPeriod;
+}
+
+void PitchCorrector::advanceMarks (juce::int64 now, int activeChannels)
+{
+    const bool yinVoiced = detectedVoiced && detectedF0Hz > 0.0f;
+    const double coarsePeriod = juce::jlimit (2.0, (double) maxPeriodSamples,
+                                              yinVoiced ? sampleRate / (double) detectedF0Hz
+                                                        : (lastLocalPeriod > 0.0 ? lastLocalPeriod : (double) maxPeriodSamples));
+
+    // The window ends now and spans the last two cycles, so this period
+    // estimate is centred on the newest mark (about one period ago).
+    // Without YIN's agreement the tracker must be more certain to continue.
+    const double localPeriod = measureLocalPeriod (now, activeChannels, coarsePeriod, yinVoiced ? 0.7 : 0.85);
+
+    double nextPosition = (double) now;
+
+    if (markCount > 0)
+    {
+        Mark& newest = marks[(size_t) ((markWriteIndex - 1 + maxMarks) % maxMarks)];
+
+        // How far this cycle is from the target note, and the correction
+        // the Amount control asks for.
+        const double localMidi = 69.0 + 12.0 * std::log2 ((sampleRate / localPeriod) / (double) refTuningHz);
+
+        // Pick the note per cycle too when the cycle was measured reliably,
+        // so a note change is followed within a cycle or two rather than
+        // after the block-rate detector catches up.
+        if (lastLocalPeriod > 0.0)
+            chooseTargetNote ((float) localMidi);
+
+        const float rawCents = (float) (-(localMidi - (double) lastTargetMidi) * 100.0) * (amountPercent / 100.0f);
+
+        // Retune smoothing (SPEC_DSP.md 6.2): one-pole, stepped once per
+        // cycle. See retuneTimeConstantDivisor for how the knob maps.
+        float smoothedCents = rawCents;
+        if (retuneSpeedMs > 0.0f)
+        {
+            const double timeConstantSamples = (double) retuneSpeedMs * 0.001 * sampleRate / retuneTimeConstantDivisor;
+            const float alpha = (float) (1.0 - std::exp (-localPeriod / timeConstantSamples));
+            smoothedCents = lastSmoothedCents + (rawCents - lastSmoothedCents) * alpha;
+        }
+        lastSmoothedCents = smoothedCents;
+
+        newest.period = localPeriod;
+        newest.correctionCents = smoothedCents;
+        newest.finalised = true;
+
+        // Exactly one period on, so mark spacing equals the stored period.
+        nextPosition = newest.position + localPeriod;
+    }
+
+    Mark& mark = marks[(size_t) markWriteIndex];
+    mark.position = nextPosition;
+    mark.period = localPeriod;                 // provisional until the next call
+    mark.correctionCents = lastSmoothedCents;  // provisional until the next call
+    mark.finalised = false;
     markWriteIndex = (markWriteIndex + 1) % maxMarks;
     markCount = juce::jmin (markCount + 1, maxMarks);
+
+    nextMarkPosition = nextPosition + localPeriod;
 }
 
 void PitchCorrector::clearMarks() noexcept
 {
     markWriteIndex = 0;
     markCount = 0;
+    lastLocalPeriod = 0.0;
 }
 
-void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int activeChannels, float ratio)
+void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int activeChannels)
 {
     if (markCount == 0)
         return;
@@ -168,7 +314,7 @@ void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int acti
         // Start the synthesis timeline exactly on an analysis mark, so that
         // at zero correction every later synthesis mark lands exactly on an
         // analysis mark too (wet == delayed dry; no comb filter with Mix).
-        nextSynthesisPosition = getMark (markCount - 1);
+        nextSynthesisPosition = getMark (markCount - 1).position;
         synthesisActive = true;
     }
 
@@ -183,13 +329,13 @@ void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int acti
         if (s > nowD)
             return; // this synthesis mark isn't reached yet
 
-        // Nearest analysis mark to s, and the spacing around it (its local
-        // period). Marks are stored in time order, oldest first.
+        // Nearest analysis mark to s. Marks are stored in time order,
+        // oldest first.
         int nearestIndex = 0;
         double nearestDistance = std::numeric_limits<double>::max();
         for (int i = 0; i < markCount; ++i)
         {
-            const double distance = std::abs (getMark (i) - s);
+            const double distance = std::abs (getMark (i).position - s);
             if (distance < nearestDistance)
             {
                 nearestDistance = distance;
@@ -197,18 +343,15 @@ void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int acti
             }
         }
 
-        const double a = getMark (nearestIndex);
-        const bool hasNewer = nearestIndex < markCount - 1;
-        const bool hasOlder = nearestIndex > 0;
+        const Mark& nearest = getMark (nearestIndex);
+        const Mark& newest = getMark (markCount - 1);
+        const double a = nearest.position;
 
-        double spacing = (double) analysisPeriod;
-        if (hasNewer)
-            spacing = getMark (nearestIndex + 1) - a;
-        else if (hasOlder)
-            spacing = a - getMark (nearestIndex - 1);
-        spacing = juce::jlimit (2.0, (double) maxPeriodSamples, spacing);
-
-        const double synthesisPeriod = spacing / (double) ratio;
+        // Each grain is shifted by the correction measured for the very
+        // cycle it is cut from. Its own period is exactly the spacing to the
+        // next mark, so at zero correction s steps from mark to mark exactly.
+        const float ratio = juce::jlimit (0.5f, 2.0f, std::pow (2.0f, nearest.correctionCents / 1200.0f));
+        const double synthesisPeriod = nearest.period / (double) ratio;
         const double desiredHalfWidth = juce::jlimit (2.0, (double) maxGrainHalfWidth, synthesisPeriod);
 
         // Room limits: the grain's newest input sample (plus two for the
@@ -218,13 +361,12 @@ void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int acti
         const double inputRoom = nowD - 2.0 - a;
         const double outputRoom = s - outputTap;
 
-        // Ready when the whole grain's input exists and the mark after `a`
-        // is known (so the next synthesis mark can be placed exactly).
-        // Otherwise wait - unless waiting any longer would let the output
-        // tap overtake the grain's leading edge, in which case place a
-        // narrower (still symmetric) grain now.
-        const bool nextMarkKnown = hasNewer || (nowD - s) >= (double) analysisPeriod;
-        const bool fullyReady = nextMarkKnown && inputRoom >= desiredHalfWidth;
+        // Ready when no future mark could be nearer to s and the whole
+        // grain's input exists. Otherwise wait - unless waiting any longer
+        // would let the output tap overtake the grain's leading edge, in
+        // which case place a narrower (still symmetric) grain now.
+        const bool nearestKnown = s <= newest.position + 0.5 * newest.period;
+        const bool fullyReady = nearestKnown && nearest.finalised && inputRoom >= desiredHalfWidth;
         const bool mustPlaceNow = (outputRoom - 1.0) < desiredHalfWidth;
 
         if (! fullyReady && ! mustPlaceNow)
@@ -321,45 +463,31 @@ void PitchCorrector::processSample (const float* inputSample, float* outputSampl
     for (int ch = 0; ch < activeChannels; ++ch)
         inputHistory.writeSample (ch, inputSample[ch]);
 
-    const bool shifting = moduleOn && detectedVoiced && detectedF0Hz > 0.0f;
-
-    const float smoothedCorrectionCents = correctionCentsSmoother.getNextValue();
-    const float ratio = juce::jlimit (0.5f, 2.0f, std::pow (2.0f, smoothedCorrectionCents / 1200.0f));
-    const float correctedF0 = shifting ? detectedF0Hz * ratio : 0.0f;
+    // Shift while YIN calls the audio voiced, or while the per-cycle
+    // tracker still holds a clear lock (it needs a strongly repeating
+    // waveform, so breaths and fricatives still drop it). This bridges the
+    // few tens of ms YIN can lose voicing across a fast note change, which
+    // otherwise let the uncorrected note leak through.
+    const bool yinVoiced = detectedVoiced && detectedF0Hz > 0.0f;
+    const bool lockHeld = markCount > 0 && lastLocalPeriod > 0.0;
+    const bool shifting = moduleOn && hasLastTarget && (yinVoiced || lockHeld);
 
     if (shifting)
     {
-        // Analysis marking: one mark per detected period, via a phase
-        // accumulator (a documented simplification of glottal-pulse
-        // detection - any consistent phase works for TD-PSOLA as long as
-        // the marks are one true period apart). The first voiced sample
-        // gets a mark immediately.
-        analysisPeriod = juce::jlimit (2.0f, (float) maxPeriodSamples, (float) sampleRate / detectedF0Hz);
+        // Analysis marking: one mark per local period, each placed exactly
+        // one measured period after the previous one (so mark spacing and
+        // each mark's stored period agree to the last bit). The first voiced
+        // sample gets a mark immediately.
+        if (markCount == 0 || (double) now >= nextMarkPosition)
+            advanceMarks (now, activeChannels);
 
-        if (markCount == 0)
-        {
-            pushMark ((double) now);
-            analysisPhase = 0.0f;
-        }
-        else
-        {
-            analysisPhase += 1.0f / analysisPeriod;
-            if (analysisPhase >= 1.0f)
-            {
-                // The exact crossing fell a fraction of a sample before now.
-                analysisPhase -= 1.0f;
-                pushMark ((double) now - (double) analysisPhase * (double) analysisPeriod);
-            }
-        }
-
-        runSynthesis (now, currentLatency, activeChannels, ratio);
+        runSynthesis (now, currentLatency, activeChannels);
     }
     else
     {
         // Unvoiced, silent or module off: no new grains. Grains already
         // placed still play out and fade into the dry signal.
         clearMarks();
-        analysisPhase = 0.0f;
         synthesisActive = false;
     }
 
@@ -389,8 +517,17 @@ void PitchCorrector::processSample (const float* inputSample, float* outputSampl
         dryDelayed[ch] = inputSample[ch];
     }
 
-    publishedCorrectionCents.store (shifting ? smoothedCorrectionCents : 0.0f);
-    publishedCorrectedF0Hz.store (correctedF0);
+    if (shifting && markCount > 0)
+    {
+        const Mark& newest = getMark (markCount - 1);
+        publishedCorrectionCents.store (newest.correctionCents);
+        publishedCorrectedF0Hz.store ((float) (sampleRate / newest.period) * std::pow (2.0f, newest.correctionCents / 1200.0f));
+    }
+    else
+    {
+        publishedCorrectionCents.store (0.0f);
+        publishedCorrectedF0Hz.store (0.0f);
+    }
 
     inputHistory.advance();
     ++totalSamplesWritten;
