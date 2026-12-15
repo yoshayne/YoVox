@@ -10,7 +10,7 @@ if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment target")
 endif()
 
-project(YoVox VERSION 0.3.0 LANGUAGES C CXX)
+project(YoVox VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,7 +29,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(YoVox
-    VERSION                    "0.3.0"
+    VERSION                    "0.4.0"
     COMPANY_NAME                "R.O. Media Studios"
     BUNDLE_ID                   "com.romediastudios.yovox"
     PLUGIN_MANUFACTURER_CODE    Roms
@@ -52,6 +52,7 @@ target_sources(YoVox
         source/PluginEditor.cpp
         source/dsp/MacroEngine.cpp
         source/dsp/PitchDetector.cpp
+        source/dsp/PitchCorrector.cpp
         source/ui/ChainStrip.cpp
         source/ui/LivePitchDisplay.cpp
 )

@@ -9,17 +9,34 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
                            .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", Params::createParameterLayout())
 {
-    inTrimDbParam   = apvts.getRawParameterValue (Params::inTrim);
-    outGainDbParam  = apvts.getRawParameterValue (Params::outGain);
-    bypassParam     = apvts.getRawParameterValue (Params::bypass);
-    pitchOnParam    = apvts.getRawParameterValue (Params::moduleOnParamId (Params::ModuleSlot::Pitch));
-    voiceRangeParam = apvts.getRawParameterValue (Params::voiceRange);
+    inTrimDbParam     = apvts.getRawParameterValue (Params::inTrim);
+    outGainDbParam    = apvts.getRawParameterValue (Params::outGain);
+    bypassParam       = apvts.getRawParameterValue (Params::bypass);
+    mixParam          = apvts.getRawParameterValue (Params::mix);
+    latencyModeParam  = apvts.getRawParameterValue (Params::latencyMode);
+    pitchOnParam      = apvts.getRawParameterValue (Params::moduleOnParamId (Params::ModuleSlot::Pitch));
+    voiceRangeParam   = apvts.getRawParameterValue (Params::voiceRange);
+    refTuningParam    = apvts.getRawParameterValue (Params::refTuning);
+    keyParam          = apvts.getRawParameterValue (Params::key);
+    scaleParam        = apvts.getRawParameterValue (Params::scale);
+    retuneSpeedParam  = apvts.getRawParameterValue (Params::retuneSpeed);
+    amountParam       = apvts.getRawParameterValue (Params::amount);
+
+    for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+        noteMaskParams[(size_t) i] = apvts.getRawParameterValue (Params::noteMaskParamIds[(size_t) i]);
 
     jassert (inTrimDbParam != nullptr);
     jassert (outGainDbParam != nullptr);
     jassert (bypassParam != nullptr);
+    jassert (mixParam != nullptr);
+    jassert (latencyModeParam != nullptr);
     jassert (pitchOnParam != nullptr);
     jassert (voiceRangeParam != nullptr);
+    jassert (refTuningParam != nullptr);
+    jassert (keyParam != nullptr);
+    jassert (scaleParam != nullptr);
+    jassert (retuneSpeedParam != nullptr);
+    jassert (amountParam != nullptr);
 }
 
 void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -33,11 +50,15 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outGainGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
 
     pitchDetector.prepare (sampleRate, samplesPerBlock);
+    pitchCorrector.prepare (sampleRate);
 
-    // M1 adds no latency of its own. Future milestones that add latency
-    // (pitch engine, compressor lookahead, oversampling, limiter lookahead)
-    // compute the constant per-latencyMode total here (SPEC_DSP.md Section 5).
-    setLatencySamples (0);
+    // Pitch is the only module that adds latency so far (M6/M7 modules will
+    // add their own, delay-matched the same way). Report it now so it's
+    // correct from the very first block, not just after processBlock's live
+    // mode-change check below has run once (SPEC_DSP.md Section 5).
+    lastReportedLatencyModeIndex = (int) std::round (latencyModeParam->load());
+    setLatencySamples (pitchCorrector.getLatencySamples (
+        static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex)));
 }
 
 void YoVoxAudioProcessor::releaseResources()
@@ -75,31 +96,77 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         return;
     }
 
-    // M3: analysis only, never changes the buffer. Runs on the raw input
-    // (YIN's CMND is scale-invariant, so analyzing before or after the trim
-    // gain makes no detection difference) so toggling pitchOn/voiceRange
-    // never touches the audio path (ground rule 5's spirit, even though
-    // nothing here reads from the Pitch module yet - correction is M4).
-    if (pitchOnParam->load() > 0.5f)
-    {
-        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
-        pitchDetector.processBlock (buffer.getArrayOfReadPointers(), totalNumInputChannels,
-                                     buffer.getNumSamples(), bounds.minHz, bounds.maxHz);
-    }
-
     inTrimGain.setTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
     outGainGain.setTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
 
     const auto numSamples = buffer.getNumSamples();
 
+    // Input Trim first (CLAUDE.md Section 1's chain order) - detection and
+    // correction, below, see the trimmed signal, not the raw host input.
     for (int i = 0; i < numSamples; ++i)
     {
         const auto trim = inTrimGain.getNextValue();
-        const auto out  = outGainGain.getNextValue();
-        const auto totalGain = trim * out;
+        for (int ch = 0; ch < totalNumOutputChannels; ++ch)
+            buffer.getWritePointer (ch)[i] *= trim;
+    }
+
+    const bool pitchOn = pitchOnParam->load() > 0.5f;
+
+    // Detection only runs while pitchOn is on (pitchOn's real, CPU-only
+    // effect since M3); the corrector's own moduleOn gate inside
+    // processSample() below is what keeps the chain's reported latency
+    // constant regardless (CLAUDE.md ground rule 3).
+    if (pitchOn)
+    {
+        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
+        pitchDetector.processBlock (buffer.getArrayOfReadPointers(), totalNumInputChannels,
+                                     numSamples, bounds.minHz, bounds.maxHz);
+
+        const auto detected = pitchDetector.getSnapshot();
+        pitchCorrector.setDetectedPitch (detected.f0Hz, detected.voiced);
+    }
+
+    std::array<bool, Params::numNoteMaskSlots> noteMask {};
+    for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+        noteMask[(size_t) i] = noteMaskParams[(size_t) i]->load() > 0.5f;
+
+    pitchCorrector.setQuantiserParams ((int) std::round (keyParam->load()),
+                                        (int) std::round (scaleParam->load()),
+                                        noteMask,
+                                        amountParam->load(),
+                                        retuneSpeedParam->load(),
+                                        refTuningParam->load());
+
+    const int latencyModeIndex = (int) std::round (latencyModeParam->load());
+    if (latencyModeIndex != lastReportedLatencyModeIndex)
+    {
+        lastReportedLatencyModeIndex = latencyModeIndex;
+        setLatencySamples (pitchCorrector.getLatencySamples (
+            static_cast<Params::LatencyMode> (latencyModeIndex)));
+    }
+
+    const auto latencyMode = static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex);
+    const float mixAmount = mixParam->load() / 100.0f;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float inputSample[2] = { 0.0f, 0.0f };
+        float outputSample[2] = { 0.0f, 0.0f };
+        float dryDelayed[2] = { 0.0f, 0.0f };
 
         for (int ch = 0; ch < totalNumOutputChannels; ++ch)
-            buffer.getWritePointer (ch)[i] *= totalGain;
+            inputSample[ch] = buffer.getWritePointer (ch)[i];
+
+        pitchCorrector.processSample (inputSample, outputSample, dryDelayed,
+                                       totalNumOutputChannels, latencyMode, pitchOn);
+
+        const auto out = outGainGain.getNextValue();
+
+        for (int ch = 0; ch < totalNumOutputChannels; ++ch)
+        {
+            const float mixed = mixAmount * outputSample[ch] + (1.0f - mixAmount) * dryDelayed[ch];
+            buffer.getWritePointer (ch)[i] = mixed * out;
+        }
     }
 }
 

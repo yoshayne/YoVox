@@ -50,6 +50,8 @@ LivePitchDisplay::LivePitchDisplay (YoVoxAudioProcessor& processor)
     setUpLabel (centsLabel, 16.0f);
     setUpLabel (confidenceLabel, 14.0f);
     setUpLabel (voicingLabel, 14.0f);
+    setUpLabel (targetLabel, 16.0f);
+    setUpLabel (correctionLabel, 14.0f);
 
     startTimerHz (pollHz);
     timerCallback();
@@ -63,6 +65,7 @@ LivePitchDisplay::~LivePitchDisplay()
 void LivePitchDisplay::timerCallback()
 {
     const auto snapshot = processorRef.getPitchSnapshot();
+    const auto correction = processorRef.getPitchCorrectorSnapshot();
     const float refTuningHz = processorRef.apvts.getRawParameterValue (Params::refTuning)->load();
 
     if (snapshot.voiced && snapshot.f0Hz > 0.0f)
@@ -77,16 +80,40 @@ void LivePitchDisplay::timerCallback()
         const auto gold = juce::Colour (0xffD4A85A);
         noteLabel.setColour (juce::Label::textColourId, gold);
         voicingLabel.setColour (juce::Label::textColourId, gold);
+
+        if (correction.targetF0Hz > 0.0f)
+        {
+            // Target comes from the quantiser, already snapped to an allowed
+            // note - its own nearest-note cents are always ~0 and not shown.
+            const auto targetReading = nearestNote (correction.targetF0Hz, refTuningHz);
+            targetLabel.setText ("Target: " + targetReading.name, juce::dontSendNotification);
+            correctionLabel.setText ((correction.correctionCents >= 0.0f ? "+" : "")
+                                          + juce::String (correction.correctionCents, 0) + " cents applied",
+                                      juce::dontSendNotification);
+        }
+        else
+        {
+            targetLabel.setText ("Target: --", juce::dontSendNotification);
+            correctionLabel.setText ("", juce::dontSendNotification);
+        }
+
+        const auto bright = juce::Colours::white.withAlpha (0.75f);
+        targetLabel.setColour (juce::Label::textColourId, bright);
+        correctionLabel.setColour (juce::Label::textColourId, bright);
     }
     else
     {
         noteLabel.setText ("--", juce::dontSendNotification);
         centsLabel.setText ("", juce::dontSendNotification);
         voicingLabel.setText ("UNVOICED", juce::dontSendNotification);
+        targetLabel.setText ("Target: --", juce::dontSendNotification);
+        correctionLabel.setText ("", juce::dontSendNotification);
 
         const auto dim = juce::Colours::white.withAlpha (0.5f);
         noteLabel.setColour (juce::Label::textColourId, dim);
         voicingLabel.setColour (juce::Label::textColourId, dim);
+        targetLabel.setColour (juce::Label::textColourId, dim);
+        correctionLabel.setColour (juce::Label::textColourId, dim);
     }
 
     confidenceLabel.setText (juce::String ((int) std::round (snapshot.confidence * 100.0f)) + "% confidence",
@@ -106,5 +133,7 @@ void LivePitchDisplay::resized()
     noteLabel.setBounds (area.removeFromTop (48));
     centsLabel.setBounds (area.removeFromTop (24));
     voicingLabel.setBounds (area.removeFromTop (22));
+    targetLabel.setBounds (area.removeFromTop (22));
+    correctionLabel.setBounds (area.removeFromTop (20));
     confidenceLabel.setBounds (area.removeFromTop (22));
 }

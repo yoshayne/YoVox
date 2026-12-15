@@ -93,9 +93,10 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
-    // M3: Pitch's Studio view is the real live pitch display; everything
-    // else (and Pitch in Quick mode, until M4's Quick controls land) is
-    // still a placeholder.
+    // Pitch's Studio view is real as of M3/M4 (live detection, quantiser
+    // target, and correction readouts); everything else, and Pitch in Quick
+    // mode (Quick-mode sliders are UI-polish work, scoped to M8), is still a
+    // placeholder.
     const bool showLivePitchDisplay = slot == Params::ModuleSlot::Pitch && processorRef.isStudioMode();
 
     livePitchDisplay.setVisible (showLivePitchDisplay);

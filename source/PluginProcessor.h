@@ -5,6 +5,7 @@
 
 #include "Parameters.h"
 #include "dsp/PitchDetector.h"
+#include "dsp/PitchCorrector.h"
 
 // M1 scope: audio pass-through with input trim, output gain, and a plugin
 // bypass. Later milestones add the signal chain described in CLAUDE.md
@@ -66,6 +67,11 @@ public:
     // snapshot (SPEC_DSP.md Section 7).
     PitchDetector::Snapshot getPitchSnapshot() const { return pitchDetector.getSnapshot(); }
 
+    // M4: read-only access to the corrector's latest published frame, for
+    // the UI's target/correction readouts (same lock-free pattern as
+    // getPitchSnapshot() above).
+    PitchCorrector::Snapshot getPitchCorrectorSnapshot() const { return pitchCorrector.getSnapshot(); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -75,13 +81,28 @@ private:
     std::atomic<float>* inTrimDbParam  = nullptr;
     std::atomic<float>* outGainDbParam = nullptr;
     std::atomic<float>* bypassParam    = nullptr;
+    std::atomic<float>* mixParam       = nullptr;
+    std::atomic<float>* latencyModeParam = nullptr;
     std::atomic<float>* pitchOnParam   = nullptr;
     std::atomic<float>* voiceRangeParam = nullptr;
+    std::atomic<float>* refTuningParam = nullptr;
+    std::atomic<float>* keyParam       = nullptr;
+    std::atomic<float>* scaleParam     = nullptr;
+    std::atomic<float>* retuneSpeedParam = nullptr;
+    std::atomic<float>* amountParam    = nullptr;
+    std::array<std::atomic<float>*, Params::numNoteMaskSlots> noteMaskParams {};
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
 
     PitchDetector pitchDetector;
+    PitchCorrector pitchCorrector;
+
+    // Tracks the last latencyMode we reported to the host, so a live change
+    // (automation) only calls setLatencySamples() - and triggers the host's
+    // latency-change notification - when the mode actually changes, never
+    // every block (CLAUDE.md ground rule 3).
+    int lastReportedLatencyModeIndex = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessor)
 };

@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 
+#include <cmath>
+#include <vector>
+
 namespace
 {
     // Fills every sample in every channel with a fixed value, for tests that
@@ -50,16 +53,27 @@ public:
 
     void runTest() override
     {
-        beginTest ("Default parameters are a unity pass-through");
+        beginTest ("Default parameters are a unity pass-through once the Pitch module's fixed latency has filled");
         {
+            // Pitch (M4) is on by default but always runs its fixed delay
+            // line regardless, per CLAUDE.md ground rule 3 - so a single
+            // block no longer settles instantly the way it did before M4.
+            // pitchOn is turned off here so this test keeps checking plain
+            // gain-staging, not pitch behaviour on a non-periodic DC signal.
             YoVoxAudioProcessor processor;
             processor.prepareToPlay (48000.0, 512);
-
-            juce::AudioBuffer<float> buffer (2, 512);
-            fillConstant (buffer, 0.5f);
+            setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
 
             juce::MidiBuffer midi;
-            processor.processBlock (buffer, midi);
+            juce::AudioBuffer<float> buffer (2, 512);
+
+            // 6 blocks comfortably clears the Low-latency-mode delay (~1000
+            // samples at 48kHz) before the final block is checked.
+            for (int block = 0; block < 6; ++block)
+            {
+                fillConstant (buffer, 0.5f);
+                processor.processBlock (buffer, midi);
+            }
 
             expect (allFinite (buffer));
 
@@ -94,6 +108,7 @@ public:
             processor.prepareToPlay (48000.0, 512);
 
             setFloatParam (processor, Params::outGain, 6.0f);
+            setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
 
             juce::MidiBuffer midi;
 
@@ -185,9 +200,34 @@ public:
             setFloatParam (processor, Params::macroDryWetSpace, 65.0f);
             setFloatParam (processor, Params::quickCompIntensity, 90.0f);
             setFloatParam (processor, Params::quickDeEssIntensity, 10.0f);
+            setFloatParam (processor, Params::mix, 72.0f);
 
             for (int i = 0; i < Params::numModuleSlots; ++i)
                 setBoolParam (processor, Params::moduleOnParamIds[static_cast<size_t> (i)], i % 2 == 0);
+
+            // M4 parameters.
+            auto* latencyModeChoice = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (Params::latencyMode));
+            jassert (latencyModeChoice != nullptr);
+            *latencyModeChoice = static_cast<int> (Params::LatencyMode::HighQuality);
+
+            auto* keyChoice = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (Params::key));
+            jassert (keyChoice != nullptr);
+            *keyChoice = 7; // G
+
+            auto* scaleChoice = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (Params::scale));
+            jassert (scaleChoice != nullptr);
+            *scaleChoice = static_cast<int> (Params::Scale::PentatonicMinor);
+
+            for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+                setBoolParam (processor, Params::noteMaskParamIds[static_cast<size_t> (i)], i % 3 == 0);
+
+            setFloatParam (processor, Params::retuneSpeed, 150.0f);
+            setFloatParam (processor, Params::amount, 55.0f);
+            setFloatParam (processor, Params::refTuning, 442.0f);
+
+            auto* voiceRangeChoice = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (Params::voiceRange));
+            jassert (voiceRangeChoice != nullptr);
+            *voiceRangeChoice = static_cast<int> (Params::VoiceRange::High);
 
             processor.setStudioMode (true);
 
@@ -214,6 +254,14 @@ public:
                 expectEquals ((int) copy->get(), (int) original->get(), id);
             };
 
+            auto expectChoiceMatches = [this, &processor, &restored] (const juce::String& id)
+            {
+                auto* original = dynamic_cast<juce::AudioParameterChoice*> (processor.apvts.getParameter (id));
+                auto* copy     = dynamic_cast<juce::AudioParameterChoice*> (restored.apvts.getParameter (id));
+                jassert (original != nullptr && copy != nullptr);
+                expectEquals (copy->getIndex(), original->getIndex(), id);
+            };
+
             expectFloatMatches (Params::inTrim);
             expectFloatMatches (Params::outGain);
             expectBoolMatches (Params::bypass);
@@ -222,9 +270,23 @@ public:
             expectFloatMatches (Params::macroDryWetSpace);
             expectFloatMatches (Params::quickCompIntensity);
             expectFloatMatches (Params::quickDeEssIntensity);
+            expectFloatMatches (Params::mix);
 
             for (int i = 0; i < Params::numModuleSlots; ++i)
                 expectBoolMatches (Params::moduleOnParamIds[static_cast<size_t> (i)]);
+
+            // M4 parameters.
+            expectChoiceMatches (Params::latencyMode);
+            expectChoiceMatches (Params::key);
+            expectChoiceMatches (Params::scale);
+            expectChoiceMatches (Params::voiceRange);
+
+            for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+                expectBoolMatches (Params::noteMaskParamIds[static_cast<size_t> (i)]);
+
+            expectFloatMatches (Params::retuneSpeed);
+            expectFloatMatches (Params::amount);
+            expectFloatMatches (Params::refTuning);
 
             expect (restored.isStudioMode(), "uiMode did not round-trip through save/restore");
         }
@@ -236,6 +298,7 @@ public:
 
             setFloatParam (processor, Params::inTrim, 4.0f);
             setFloatParam (processor, Params::outGain, -2.0f);
+            setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
 
             juce::MidiBuffer midi;
 
@@ -264,5 +327,123 @@ public:
     }
 };
 
+// M4 acceptance tests (CLAUDE.md Section 4's M4 row): reported latency
+// equals measured latency in both latencyMode settings, and the global Mix
+// control never comb-filters because the "processed" and "dry" taps the
+// chain blends are always read from the exact same delayed position
+// (SPEC_DSP.md 6.3/7).
+class ProcessorTestsM4 final : public juce::UnitTest
+{
+public:
+    ProcessorTestsM4() : juce::UnitTest ("YoVoxAudioProcessor - M4", "YoVox") {}
+
+    void runTest() override
+    {
+        beginTest ("Reported latency matches a measured impulse delay in both latency modes");
+        {
+            for (auto mode : { Params::LatencyMode::Low, Params::LatencyMode::HighQuality })
+            {
+                YoVoxAudioProcessor processor;
+
+                auto* latencyChoice = dynamic_cast<juce::AudioParameterChoice*> (
+                    processor.apvts.getParameter (Params::latencyMode));
+                jassert (latencyChoice != nullptr);
+                *latencyChoice = static_cast<int> (mode);
+
+                processor.prepareToPlay (48000.0, 512);
+                setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
+
+                const int reportedLatency = processor.getLatencySamples();
+
+                constexpr int totalSamples = 4096;
+                std::vector<float> output (static_cast<size_t> (totalSamples), 0.0f);
+
+                juce::MidiBuffer midi;
+                int produced = 0;
+                bool firstBlock = true;
+
+                while (produced < totalSamples)
+                {
+                    const int thisBlock = juce::jmin (512, totalSamples - produced);
+                    juce::AudioBuffer<float> buffer (2, thisBlock);
+                    buffer.clear();
+
+                    if (firstBlock)
+                    {
+                        buffer.setSample (0, 0, 1.0f);
+                        buffer.setSample (1, 0, 1.0f);
+                        firstBlock = false;
+                    }
+
+                    processor.processBlock (buffer, midi);
+
+                    for (int i = 0; i < thisBlock; ++i)
+                        output[static_cast<size_t> (produced + i)] = buffer.getSample (0, i);
+
+                    produced += thisBlock;
+                }
+
+                int impulsePosition = -1;
+                for (int i = 0; i < totalSamples; ++i)
+                {
+                    if (std::abs (output[static_cast<size_t> (i)]) > 0.1f)
+                    {
+                        impulsePosition = i;
+                        break;
+                    }
+                }
+
+                expect (impulsePosition >= 0, "no impulse found in the output");
+                expectEquals (impulsePosition, reportedLatency,
+                              "measured delay did not match getLatencySamples()");
+            }
+        }
+
+        beginTest ("Mix blend does not comb-filter: output equals the input delayed by exactly the reported latency");
+        {
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (48000.0, 512);
+            setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
+            setFloatParam (processor, Params::mix, 50.0f);
+
+            juce::Random random (99);
+            juce::MidiBuffer midi;
+
+            std::vector<float> inputHistoryCh0;
+            std::vector<float> outputHistoryCh0;
+
+            for (int block = 0; block < 6; ++block)
+            {
+                juce::AudioBuffer<float> buffer (2, 512);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const float sample = random.nextFloat() * 2.0f - 1.0f;
+                        buffer.getWritePointer (ch)[i] = sample;
+                        if (ch == 0)
+                            inputHistoryCh0.push_back (sample);
+                    }
+
+                processor.processBlock (buffer, midi);
+
+                for (int i = 0; i < 512; ++i)
+                    outputHistoryCh0.push_back (buffer.getSample (0, i));
+            }
+
+            const auto latency = static_cast<size_t> (processor.getLatencySamples());
+
+            // Past the initial latency fill, output must equal the input
+            // delayed by exactly `latency` samples at this (or any) Mix
+            // value - with Pitch off, the "processed" and "dry" taps the
+            // chain blends are the identical signal, so any comb-filtering
+            // from misalignment would show up as a mismatch here.
+            for (size_t i = latency + 64; i < outputHistoryCh0.size(); ++i)
+                expectWithinAbsoluteError (outputHistoryCh0[i], inputHistoryCh0[i - latency], 1.0e-4f);
+        }
+    }
+};
+
 static ProcessorTests processorTests;
 static ProcessorTestsM2 processorTestsM2;
+static ProcessorTestsM4 processorTestsM4;

@@ -14,10 +14,12 @@ target_sources(YoVoxTests
         ProcessorTests.cpp
         MacroEngineTests.cpp
         PitchDetectorTests.cpp
+        PitchCorrectorTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
         ../source/dsp/PitchDetector.cpp
+        ../source/dsp/PitchCorrector.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
 )

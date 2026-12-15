@@ -5,11 +5,11 @@
 
 #include "../PluginProcessor.h"
 
-// Studio-mode live pitch display (SPEC_UI.md Section 3). M3 scope: detected
-// note, cents (from the nearest equal-tempered semitone - there is no scale
-// target yet, that arrives with the quantiser in M4), confidence, and
-// voicing state. Driven entirely by PitchDetector's published data via a
-// timer poll - never simulated (CLAUDE.md ground rule 6).
+// Studio-mode live pitch display (SPEC_UI.md Section 3). M3 added detected
+// note/cents/confidence/voicing from PitchDetector; M4 adds the quantiser's
+// target note and the correction actually being applied, from
+// PitchCorrector. Driven entirely by published engine data via a timer
+// poll - never simulated (CLAUDE.md ground rule 6).
 class LivePitchDisplay final : public juce::Component,
                                 private juce::Timer
 {
@@ -29,6 +29,8 @@ private:
     juce::Label centsLabel;
     juce::Label confidenceLabel;
     juce::Label voicingLabel;
+    juce::Label targetLabel;
+    juce::Label correctionLabel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LivePitchDisplay)
 };
