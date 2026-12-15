@@ -101,4 +101,6 @@ Per `CLAUDE.md` §6: logged here each milestone.
 - **pluginval** v1.0.4 strictness 5 on the M5 VST3: **SUCCESS**.
 - **Clean-copy rebuild + ctest:** 100% passed.
 
-**M5 status: built and verified locally. Awaiting CI, then Shayne's Ableton test of M4 + M5 together.**
+- **CI run 49549987336 (commit 6873365):** green on Windows and macOS. Unit tests and pluginval (VST3 + AU on Mac, VST3 on Windows) all passed. The Mac compile step took 58 min, against about 37 min for the whole previous Mac run; nothing failed, so this is most likely just a slow runner.
+
+**M5 status: built, verified locally and green in CI. Awaiting Shayne's Ableton test of M4 + M5 together.**
