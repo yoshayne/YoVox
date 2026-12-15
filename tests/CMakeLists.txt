@@ -15,6 +15,7 @@ target_sources(YoVoxTests
         MacroEngineTests.cpp
         PitchDetectorTests.cpp
         PitchCorrectorTests.cpp
+        PitchShiftQualityTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp

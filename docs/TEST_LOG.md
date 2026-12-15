@@ -48,4 +48,22 @@ Per `CLAUDE.md` §6: logged here each milestone.
 
 - **First Ableton attempt (Shayne): could not test.** None of the M4 controls existed on screen: the parameters were only reachable through Ableton's generic parameter list. Fixed by adding the Pitch control panel and a global Mix knob (see `docs/DSP_NOTES.md`). Verified this time by running the Standalone build on a virtual display and screenshotting Quick mode, Studio mode and a non-Pitch tab before handing back. Unit tests (22 groups) and pluginval strictness 5 re-run and passed with the new editor.
 
-**M4 status: controls added after the first Ableton attempt. Awaiting CI, then Shayne's second Ableton test before starting M5.**
+- **CI for the controls fix:** green on both platforms. Run: https://github.com/yoshayne/YoVox/actions/runs/49467360165 (docs follow-up run 49468355488 also green).
+- **Second Ableton attempt (Shayne): correction buzzed.** With Pitch on, the corrected signal was a buzz "separate from the incoming audio"; it disappeared with Bypass on or Mix at 0. Cause: the first-pass PSOLA cut almost every grain in half (see `docs/DSP_NOTES.md`, "M4 shifter rewrite"). Missed because no test ran voiced audio through the shifter.
+- **Fix verified objectively before handing back.** New `PitchShiftQualityTests` feed an off-key harmonic tone through the whole processor with Pitch on (Chromatic, Correction 100%, Retune 0 ms) and measure the second 1.25-2.25 s:
+
+  | Case | Output pitch vs target | Worst harmonic level change (2nd-6th) | Level change | Clean (harmonic vs everything else) |
+  |---|---|---|---|---|
+  | A3 +40 cents, Low | -0.00 cents | -0.26 dB | -0.10 dB | 53.1 dB |
+  | A3 +40 cents, High-Quality | -0.00 cents | -0.26 dB | -0.10 dB | 53.1 dB |
+  | E4 -35 cents, Low | +0.01 cents | -0.45 dB | -0.18 dB | 54.3 dB |
+  | A4 +45 cents, Low | -0.06 cents | -0.97 dB | -0.19 dB | 52.9 dB |
+  | A2 +30 cents, High-Quality | +0.04 cents | -0.47 dB | -0.16 dB | 53.6 dB |
+  | A2 +30 cents, Low | +0.04 cents | -0.47 dB | -0.16 dB | 35.5 dB (narrower grains, see DSP_NOTES) |
+
+  The clean input measures about 53 dB with the same ruler, so the shifter adds nothing measurable except in the deep-voice Low-latency case. **The same tests run against the old shifter fail every case** (11-16 dB clean, level -0.9 to -1.8 dB, zero-correction error 0.12), so they would have caught the buzz. With Correction at 0% the output equals the input delayed by the reported latency (max error 1.3e-7): Mix cannot comb-filter.
+- **Rendered phrase (listening check):** a synthetic sung "ah" phrase (C4 E4 G4 E4 D4 C4, each 25-40 cents off, with vibrato) through C Major: median distance from the scale note 33.6 cents in the original, 6.1 cents at Retune 20 ms, 3.9 cents at Retune 0 ms; largest sample-to-sample step unchanged from the original (no clicks). The remaining few cents are mostly vibrato the detector's ~30 ms lag can't fully follow; the detector's lag is M5 work.
+- **CPU (first real numbers, this Linux container, 48 kHz stereo, Release):** Pitch off 0.1%, Pitch on 13.4% of one core, of which the YIN detector is ~12% and the new shifter ~1.2-1.5%. The detector is the cost to cut in M5 (SPEC_DSP 6.1 allows downsampling to ~12 kHz for detection).
+- **Local checks for the rewrite:** all unit tests (now including 8 audio-quality/CPU tests) passed, exit code 0; pluginval v1.0.4 strictness 5 on the new VST3 under Xvfb: **SUCCESS**; clean-copy rebuild from a fresh copy of the working tree + `ctest`: 100% passed.
+
+**M4 status: shifter rewritten after the second Ableton test. Awaiting CI, then Shayne's third Ableton test before starting M5.**
