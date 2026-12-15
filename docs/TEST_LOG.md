@@ -65,5 +65,6 @@ Per `CLAUDE.md` §6: logged here each milestone.
 - **Rendered phrase (listening check):** a synthetic sung "ah" phrase (C4 E4 G4 E4 D4 C4, each 25-40 cents off, with vibrato) through C Major: median distance from the scale note 33.6 cents in the original, 6.1 cents at Retune 20 ms, 3.9 cents at Retune 0 ms; largest sample-to-sample step unchanged from the original (no clicks). The remaining few cents are mostly vibrato the detector's ~30 ms lag can't fully follow; the detector's lag is M5 work.
 - **CPU (first real numbers, this Linux container, 48 kHz stereo, Release):** Pitch off 0.1%, Pitch on 13.4% of one core, of which the YIN detector is ~12% and the new shifter ~1.2-1.5%. The detector is the cost to cut in M5 (SPEC_DSP 6.1 allows downsampling to ~12 kHz for detection).
 - **Local checks for the rewrite:** all unit tests (now including 8 audio-quality/CPU tests) passed, exit code 0; pluginval v1.0.4 strictness 5 on the new VST3 under Xvfb: **SUCCESS**; clean-copy rebuild from a fresh copy of the working tree + `ctest`: 100% passed.
+- **CI for the shifter rewrite:** green on both platforms, including the new audio-quality tests. Run: https://github.com/yoshayne/YoVox/actions/runs/49474337763 (Windows ~9 min, macOS ~37 min).
 
-**M4 status: shifter rewritten after the second Ableton test. Awaiting CI, then Shayne's third Ableton test before starting M5.**
+**M4 status: shifter rewritten after the second Ableton test; CI green. Awaiting Shayne's third Ableton test before starting M5.**
