@@ -5,6 +5,7 @@
 
 #include "PluginProcessor.h"
 #include "ui/ChainStrip.h"
+#include "ui/LivePitchDisplay.h"
 
 // M2 scope: the Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle
 // and chain strip are real and wired to APVTS/presentation state; the
@@ -48,8 +49,10 @@ private:
 
     ChainStrip chainStrip;
 
-    // Placeholder main area for whichever module tab is selected.
+    // Placeholder main area for whichever module tab is selected, or (M3) the
+    // real live pitch display when the Pitch tab is selected in Studio mode.
     juce::Label moduleMainAreaLabel;
+    LivePitchDisplay livePitchDisplay;
 
     juce::Slider inTrimSlider;
     juce::Label  inTrimLabel;

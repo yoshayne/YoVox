@@ -1,25 +1,29 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <cmath>
+
 YoVoxAudioProcessor::YoVoxAudioProcessor()
     : AudioProcessor (BusesProperties()
                            .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                            .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", Params::createParameterLayout())
 {
-    inTrimDbParam  = apvts.getRawParameterValue (Params::inTrim);
-    outGainDbParam = apvts.getRawParameterValue (Params::outGain);
-    bypassParam    = apvts.getRawParameterValue (Params::bypass);
+    inTrimDbParam   = apvts.getRawParameterValue (Params::inTrim);
+    outGainDbParam  = apvts.getRawParameterValue (Params::outGain);
+    bypassParam     = apvts.getRawParameterValue (Params::bypass);
+    pitchOnParam    = apvts.getRawParameterValue (Params::moduleOnParamId (Params::ModuleSlot::Pitch));
+    voiceRangeParam = apvts.getRawParameterValue (Params::voiceRange);
 
     jassert (inTrimDbParam != nullptr);
     jassert (outGainDbParam != nullptr);
     jassert (bypassParam != nullptr);
+    jassert (pitchOnParam != nullptr);
+    jassert (voiceRangeParam != nullptr);
 }
 
 void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    juce::ignoreUnused (samplesPerBlock);
-
     const double smoothingSeconds = 0.02; // 20 ms, per SPEC_DSP.md Section 2 smoothing guidance
 
     inTrimGain.reset (sampleRate, smoothingSeconds);
@@ -27,6 +31,8 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     inTrimGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
     outGainGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
+
+    pitchDetector.prepare (sampleRate, samplesPerBlock);
 
     // M1 adds no latency of its own. Future milestones that add latency
     // (pitch engine, compressor lookahead, oversampling, limiter lookahead)
@@ -67,6 +73,18 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         // True pass-through: leave the buffer exactly as the host handed it
         // to us, so a bypass null test is bit-exact.
         return;
+    }
+
+    // M3: analysis only, never changes the buffer. Runs on the raw input
+    // (YIN's CMND is scale-invariant, so analyzing before or after the trim
+    // gain makes no detection difference) so toggling pitchOn/voiceRange
+    // never touches the audio path (ground rule 5's spirit, even though
+    // nothing here reads from the Pitch module yet - correction is M4).
+    if (pitchOnParam->load() > 0.5f)
+    {
+        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
+        pitchDetector.processBlock (buffer.getArrayOfReadPointers(), totalNumInputChannels,
+                                     buffer.getNumSamples(), bounds.minHz, bounds.maxHz);
     }
 
     inTrimGain.setTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));

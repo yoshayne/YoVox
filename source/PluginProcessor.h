@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "Parameters.h"
+#include "dsp/PitchDetector.h"
 
 // M1 scope: audio pass-through with input trim, output gain, and a plugin
 // bypass. Later milestones add the signal chain described in CLAUDE.md
@@ -59,6 +60,12 @@ public:
     bool isStudioMode() const { return (bool) apvts.state.getProperty (Params::uiModeProperty, Params::defaultIsStudioMode); }
     void setStudioMode (bool studioMode) { apvts.state.setProperty (Params::uiModeProperty, studioMode, nullptr); }
 
+    // M3: read-only access to the pitch detector's latest published frame,
+    // for the UI (LivePitchDisplay) to poll on a timer. The detector itself
+    // runs only on the audio thread; this just forwards its lock-free
+    // snapshot (SPEC_DSP.md Section 7).
+    PitchDetector::Snapshot getPitchSnapshot() const { return pitchDetector.getSnapshot(); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -68,9 +75,13 @@ private:
     std::atomic<float>* inTrimDbParam  = nullptr;
     std::atomic<float>* outGainDbParam = nullptr;
     std::atomic<float>* bypassParam    = nullptr;
+    std::atomic<float>* pitchOnParam   = nullptr;
+    std::atomic<float>* voiceRangeParam = nullptr;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
+
+    PitchDetector pitchDetector;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessor)
 };

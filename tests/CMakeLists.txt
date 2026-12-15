@@ -13,10 +13,13 @@ target_sources(YoVoxTests
         TestMain.cpp
         ProcessorTests.cpp
         MacroEngineTests.cpp
+        PitchDetectorTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
+        ../source/dsp/PitchDetector.cpp
         ../source/ui/ChainStrip.cpp
+        ../source/ui/LivePitchDisplay.cpp
 )
 
 target_include_directories(YoVoxTests

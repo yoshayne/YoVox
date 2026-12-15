@@ -7,7 +7,7 @@ namespace
 }
 
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts)
+    : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -37,6 +37,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     moduleMainAreaLabel.setFont (juce::Font (juce::FontOptions (15.0f)));
     moduleMainAreaLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
     addAndMakeVisible (moduleMainAreaLabel);
+    addAndMakeVisible (livePitchDisplay);
     updateModuleMainArea (chainStrip.getSelectedModule());
 
     auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
@@ -87,14 +88,26 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 {
     const bool studio = processorRef.isStudioMode();
     modeButton.setButtonText (studio ? "Studio" : "Quick");
+    updateModuleMainArea (chainStrip.getSelectedModule());
 }
 
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
-    const auto index = static_cast<size_t> (slot);
-    moduleMainAreaLabel.setText (
-        Params::moduleDisplayNames[index] + " - view coming in " + Params::moduleComingInMilestone[index],
-        juce::dontSendNotification);
+    // M3: Pitch's Studio view is the real live pitch display; everything
+    // else (and Pitch in Quick mode, until M4's Quick controls land) is
+    // still a placeholder.
+    const bool showLivePitchDisplay = slot == Params::ModuleSlot::Pitch && processorRef.isStudioMode();
+
+    livePitchDisplay.setVisible (showLivePitchDisplay);
+    moduleMainAreaLabel.setVisible (! showLivePitchDisplay);
+
+    if (! showLivePitchDisplay)
+    {
+        const auto index = static_cast<size_t> (slot);
+        moduleMainAreaLabel.setText (
+            Params::moduleDisplayNames[index] + " - view coming in " + Params::moduleComingInMilestone[index],
+            juce::dontSendNotification);
+    }
 }
 
 void YoVoxAudioProcessorEditor::paint (juce::Graphics& g)
@@ -124,7 +137,9 @@ void YoVoxAudioProcessorEditor::resized()
     chainStrip.setBounds (area.removeFromTop (56));
 
     area.removeFromTop (12);
-    moduleMainAreaLabel.setBounds (area.removeFromTop (120));
+    const auto moduleMainArea = area.removeFromTop (120);
+    moduleMainAreaLabel.setBounds (moduleMainArea);
+    livePitchDisplay.setBounds (moduleMainArea);
 
     area.removeFromTop (12);
     area.removeFromTop (24); // room for the slider labels attached above the sliders

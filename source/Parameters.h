@@ -56,8 +56,11 @@ namespace Params
     };
 
     // What to show in the module's work area until its real milestone lands.
+    // Pitch's Studio view is real as of M3 (detection + live display); its
+    // Quick-mode controls (Key/Scale/Retune/Correction) arrive with the
+    // quantiser in M4.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
-        juce::String ("M3"), juce::String ("M6a"), juce::String ("M6c"),
+        juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
         juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
     };
 
@@ -112,6 +115,34 @@ namespace Params
         // a straight scale. 100% = identity (full Studio settings/range).
     }
 
+    // --- Pitch (SPEC_DSP.md 1.2) - M3 scope: detection only, no correction --
+    // key/scale/noteMask/retuneSpeed/amount/flexTune/humanize/latencyMode
+    // arrive with the quantiser and corrector starting M4.
+    static const juce::String refTuning { "refTuning" };
+    static const juce::String voiceRange { "voiceRange" };
+
+    constexpr float refTuningMinHz     = 415.0f;
+    constexpr float refTuningMaxHz     = 466.0f;
+    constexpr float refTuningDefaultHz = 440.0f;
+
+    // Indices match the AudioParameterChoice order added in createParameterLayout().
+    enum class VoiceRange { Low = 0, Normal = 1, High = 2 };
+    static const juce::StringArray voiceRangeChoices { "Low", "Normal", "High" };
+    constexpr int voiceRangeDefaultIndex = static_cast<int> (VoiceRange::Normal);
+
+    // Starting bounds (SPEC_DSP.md 6.1) the pitch detector searches within.
+    struct VoiceRangeBoundsHz { float minHz; float maxHz; };
+    static const std::array<VoiceRangeBoundsHz, 3> voiceRangeBoundsHz {
+        VoiceRangeBoundsHz { 60.0f, 400.0f },   // Low
+        VoiceRangeBoundsHz { 80.0f, 800.0f },   // Normal
+        VoiceRangeBoundsHz { 150.0f, 1200.0f }  // High
+    };
+
+    inline VoiceRangeBoundsHz voiceRangeBoundsForIndex (int index)
+    {
+        return voiceRangeBoundsHz[static_cast<size_t> (juce::jlimit (0, 2, index))];
+    }
+
     // The XML state's stateVersion attribute (CLAUDE.md Section 2, SPEC_DSP.md
     // 1.1). Bump this and write migration code in PluginProcessor if the saved
     // state's structure ever needs to change.
@@ -164,6 +195,17 @@ namespace Params
         addPercentFloat (macroDryWetSpace, "Dry / Wet Space", macroDryWetSpaceDefault);
         addPercentFloat (quickCompIntensity, "Compression Intensity", quickCompIntensityDefault);
         addPercentFloat (quickDeEssIntensity, "De-Ess Intensity", quickDeEssIntensityDefault);
+
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { refTuning, currentStateVersion }, "Reference Tuning",
+            juce::NormalisableRange<float> (refTuningMinHz, refTuningMaxHz, 0.1f), refTuningDefaultHz,
+            juce::AudioParameterFloatAttributes()
+                .withLabel ("Hz")
+                .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1); })));
+
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { voiceRange, currentStateVersion }, "Voice Range",
+            voiceRangeChoices, voiceRangeDefaultIndex));
 
         return { params.begin(), params.end() };
     }
