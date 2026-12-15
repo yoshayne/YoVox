@@ -104,3 +104,21 @@ Per `CLAUDE.md` §6: logged here each milestone.
 - **CI run 49549987336 (commit 6873365):** green on Windows and macOS. Unit tests and pluginval (VST3 + AU on Mac, VST3 on Windows) all passed. The Mac compile step took 58 min, against about 37 min for the whole previous Mac run; nothing failed, so this is most likely just a slow runner.
 
 **M5 status: built, verified locally and green in CI. Awaiting Shayne's Ableton test of M4 + M5 together.**
+
+### After M5 — Shayne's Ableton test: "works, but make it heavier"; "doesn't sound like it's correcting to the scales exclusively"
+
+New test "Scale exclusivity" (PitchShiftQualityTests): out-of-scale pitches C#+30, F#-30, Bb+40 and D#+20 are sung in C major, each with a 100-cent scoop into the note, followed by a C4→E4 slide. The output is tracked every 5 ms against the nearest allowed note, and anything more than 15 cents off counts as off-scale.
+
+| Finding | Before | After |
+|---|---|---|
+| F#-30 in C major goes to | G (wrong, 130 c away) | F (70 c away) |
+| Pitches sent to a scale note that isn't the closest (all keys, C3–C6, 5-cent steps) | Major/Minor/Dorian 19.8% of all pitches (47% of those nearest an out-of-scale semitone); Pentatonic 11.9%; Blues 7.9%; Chromatic 0% | 0 |
+| Chromatic → C major switched mid-note | held on C# (out of scale) | moves to the scale at once |
+| Very breathy voice (breath −10 dB): sung time left uncorrected | 98% | 4% |
+| Breathy voice (breath −16 dB) | 20% | 2% |
+| Clean, natural (jitter + shimmer), and in a room | 1% | 1% |
+| C major, Retune 0: off-scale time in 6 notes | — | 40 ms at note starts (the instant steps out of each scoop), 15 ms held |
+
+All other results are unchanged: harmonic/residual 53 dB, 20 ms note jumps, Flex/Humanize figures and frames matching the engine. Vibrato left at Retune 0 went from 0.1 to 0.5 cents RMS. CPU is 14.05% of one core with Pitch on (detector 11.4%, shifter 2.6%).
+
+- **Local build:** `YoVoxTests` exit code 0, no failures.

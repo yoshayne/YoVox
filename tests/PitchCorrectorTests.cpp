@@ -45,6 +45,42 @@ public:
                           64);
         }
 
+        beginTest ("findNearestAllowedMidiNote picks the closest scale note in every key and scale (below as well as above)");
+        {
+            std::array<bool, 12> allNotes {};
+            allNotes.fill (true);
+
+            // The case Shayne heard after M5: C major, sung 30 cents flat of
+            // F# - F is 70 cents away, G is 130 cents away.
+            expectEquals (PitchCorrector::findNearestAllowedMidiNote (
+                              65.7f, 0, static_cast<int> (Params::Scale::Major), allNotes),
+                          65);
+
+            int wrong = 0;
+            for (int scale = 0; scale < static_cast<int> (Params::Scale::Custom); ++scale)
+            {
+                for (int key = 0; key < 12; ++key)
+                {
+                    for (int step = 0; step <= 720; ++step)
+                    {
+                        const float midi = 48.0f + (float) step * 0.05f;
+                        const int chosen = PitchCorrector::findNearestAllowedMidiNote (midi, key, scale, allNotes);
+                        const bool allowed = Params::isPitchClassAllowed (chosen, key, scale, allNotes);
+
+                        bool closerExists = false;
+                        for (int other = (int) midi - 12; other <= (int) midi + 12; ++other)
+                            if (Params::isPitchClassAllowed (other, key, scale, allNotes)
+                                && std::abs (midi - (float) other) < std::abs (midi - (float) chosen) - 1.0e-4f)
+                                closerExists = true;
+
+                        if (! allowed || closerExists)
+                            ++wrong;
+                    }
+                }
+            }
+            expectEquals (wrong, 0, "some pitches were sent to a scale note that isn't the closest one");
+        }
+
         beginTest ("findNearestAllowedMidiNote respects a Custom note mask");
         {
             // Only C (pitch class 0) allowed: MIDI 61 (C#) must step down to

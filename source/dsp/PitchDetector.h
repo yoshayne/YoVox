@@ -6,6 +6,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include "AnalysisFilter.h"
+
 // Monophonic fundamental-frequency detector (SPEC_DSP.md Section 6.1): the
 // YIN method (de Cheveigné & Kawahara, 2002). M3 scope - detection and
 // voicing only, no correction. Runs entirely on the audio thread; publishes
@@ -57,6 +59,9 @@ private:
     // borderline signal doesn't flicker (SPEC_DSP.md 6.1).
     static constexpr float voicedOnConfidence  = 0.85f;
     static constexpr float voicedOffConfidence = 0.70f;
+
+    // Low-passed copy of the input is what YIN analyses (see AnalysisFilter).
+    AnalysisFilter analysisFilter;
 
     // Circular input buffer, read out into frameBuffer for analysis.
     std::vector<float> ringBuffer;

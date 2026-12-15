@@ -33,6 +33,8 @@ void PitchCorrector::prepare (double newSampleRate)
     capacity = highLatencySamples + 3 * maxPeriodSamples + maxGrainHalfWidth + 64;
 
     inputHistory.prepare (maxChannels, capacity - 1);
+    analysisHistory.prepare (1, capacity - 1);
+    analysisFilter.prepare (sampleRate, AnalysisFilter::cutoffForVoiceMaxHz ((double) voiceMaxHz, sampleRate));
     for (auto& channelAccumulator : olaAccumulator)
         channelAccumulator.assign ((size_t) capacity, 0.0f);
     weightAccumulator.assign ((size_t) capacity, 0.0f);
@@ -89,6 +91,7 @@ void PitchCorrector::setExpressionParams (float newFlexTunePercent, float newHum
     humanizePercent = juce::jlimit (0.0f, 100.0f, newHumanizePercent);
     voiceMinHz = juce::jmax (20.0f, newVoiceMinHz);
     voiceMaxHz = juce::jmax (voiceMinHz * 1.5f, newVoiceMaxHz);
+    analysisFilter.setCutoff (AnalysisFilter::cutoffForVoiceMaxHz ((double) voiceMaxHz, sampleRate));
 }
 
 void PitchCorrector::pushFrame (bool voiced) noexcept
@@ -156,8 +159,13 @@ void PitchCorrector::chooseTargetNote (float detectedMidi)
 {
     const int candidateMidi = findNearestAllowedMidiNote (detectedMidi, keyIndex, scaleIndex, noteMask);
 
+    // The previous note only counts while the current key/scale still
+    // allows it: after a scale change the old note must not hang on.
+    const bool lastStillAllowed = hasLastTarget
+        && Params::isPitchClassAllowed (((lastTargetMidi % 12) + 12) % 12, keyIndex, scaleIndex, noteMask);
+
     int targetMidi = candidateMidi;
-    if (hasLastTarget && lastTargetMidi != candidateMidi)
+    if (lastStillAllowed && lastTargetMidi != candidateMidi)
     {
         // Hysteresis: keep the previous target unless the new candidate is
         // clearly closer, so a pitch sitting on a scale-degree midpoint
@@ -175,23 +183,32 @@ void PitchCorrector::chooseTargetNote (float detectedMidi)
 int PitchCorrector::findNearestAllowedMidiNote (float detectedMidi, int keyIndex, int scaleIndex,
                                                  const std::array<bool, 12>& noteMask)
 {
-    const int centreMidi = juce::roundToInt (detectedMidi);
+    // The allowed note with the smallest distance in cents, looking up to an
+    // octave either side. (Searching outward from the rounded note instead
+    // would wrongly prefer the note above whenever the sung pitch rounds to
+    // an out-of-scale note: C major, 30 cents flat of F# went to G, not F.)
+    const int lowest = (int) std::floor (detectedMidi) - 12;
+    const int highest = (int) std::ceil (detectedMidi) + 12;
 
-    for (int radius = 0; radius <= 12; ++radius)
+    int best = juce::roundToInt (detectedMidi);
+    float bestDistance = std::numeric_limits<float>::max();
+
+    for (int candidate = lowest; candidate <= highest; ++candidate)
     {
-        for (int sign : { 1, -1 })
-        {
-            if (radius == 0 && sign == -1)
-                continue;
+        const int pitchClass = ((candidate % 12) + 12) % 12;
+        if (! Params::isPitchClassAllowed (pitchClass, keyIndex, scaleIndex, noteMask))
+            continue;
 
-            const int candidate = centreMidi + sign * radius;
-            const int pitchClass = ((candidate % 12) + 12) % 12;
-            if (Params::isPitchClassAllowed (pitchClass, keyIndex, scaleIndex, noteMask))
-                return candidate;
+        // Candidates run low to high, so an exact tie goes to the upper note.
+        const float distance = std::abs (detectedMidi - (float) candidate);
+        if (distance <= bestDistance)
+        {
+            bestDistance = distance;
+            best = candidate;
         }
     }
 
-    return centreMidi; // unreachable in practice - every scale has at least one allowed note
+    return best; // a Custom mask with every note switched off leaves the pitch on its nearest semitone
 }
 
 double PitchCorrector::measureLocalPeriod (juce::int64 now, int activeChannels, double coarsePeriod, double minimumScore)
@@ -207,14 +224,10 @@ double PitchCorrector::measureLocalPeriod (juce::int64 now, int activeChannels, 
         return coarsePeriod;
     }
 
-    // Mono sum, newest sample first (index = delay back from now).
+    // Low-passed mono copy, newest sample first (index = delay back from now).
+    juce::ignoreUnused (activeChannels);
     for (int d = 0; d < needed; ++d)
-    {
-        float sum = 0.0f;
-        for (int ch = 0; ch < activeChannels; ++ch)
-            sum += inputHistory.readDelayed (ch, d);
-        monoScratch[(size_t) d] = sum;
-    }
+        monoScratch[(size_t) d] = analysisHistory.readDelayed (0, d);
 
     double recentEnergy = 0.0;
     for (int d = 0; d < window; ++d)
@@ -571,8 +584,13 @@ void PitchCorrector::processSample (const float* inputSample, float* outputSampl
     const int activeChannels = juce::jmin (numChannels, maxChannels);
     const juce::int64 now = totalSamplesWritten;
 
+    float monoInput = 0.0f;
     for (int ch = 0; ch < activeChannels; ++ch)
+    {
         inputHistory.writeSample (ch, inputSample[ch]);
+        monoInput += inputSample[ch];
+    }
+    analysisHistory.writeSample (0, analysisFilter.process (monoInput));
 
     // Shift while YIN calls the audio voiced, or while the per-cycle
     // tracker still holds a clear lock (it needs a strongly repeating
@@ -647,6 +665,7 @@ void PitchCorrector::processSample (const float* inputSample, float* outputSampl
     }
 
     inputHistory.advance();
+    analysisHistory.advance();
     ++totalSamplesWritten;
 }
 

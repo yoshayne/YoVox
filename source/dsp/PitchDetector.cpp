@@ -4,6 +4,28 @@
 #include <cmath>
 #include <limits>
 
+namespace
+{
+    // Insertion sort of the first `count` values (count <= 5 here). Written
+    // out because GCC 13 mis-reports std::sort on a part of a tiny array as
+    // an out-of-bounds access (-Warray-bounds).
+    template <size_t N>
+    void sortFirst (std::array<float, N>& values, int count) noexcept
+    {
+        for (int i = 1; i < count && i < (int) N; ++i)
+        {
+            const float value = values[(size_t) i];
+            int j = i - 1;
+            while (j >= 0 && values[(size_t) j] > value)
+            {
+                values[(size_t) (j + 1)] = values[(size_t) j];
+                --j;
+            }
+            values[(size_t) (j + 1)] = value;
+        }
+    }
+}
+
 void PitchDetector::prepare (double newSampleRate, int /*expectedBlockSize*/)
 {
     sampleRate = newSampleRate;
@@ -19,6 +41,8 @@ void PitchDetector::prepare (double newSampleRate, int /*expectedBlockSize*/)
     ringBuffer.assign (static_cast<size_t> (frameSize), 0.0f);
     frameBuffer.assign (static_cast<size_t> (frameSize), 0.0f);
     cmnd.assign (static_cast<size_t> (maxTau + 1), 0.0f);
+
+    analysisFilter.prepare (sampleRate, AnalysisFilter::cutoffForVoiceMaxHz (800.0, sampleRate));
 
     writePos = 0;
     samplesSinceLastHop = 0;
@@ -37,11 +61,16 @@ void PitchDetector::prepare (double newSampleRate, int /*expectedBlockSize*/)
 void PitchDetector::processBlock (const float* const* channelData, int numChannels, int numSamples,
                                    float voiceRangeMinHz, float voiceRangeMaxHz)
 {
+    analysisFilter.setCutoff (AnalysisFilter::cutoffForVoiceMaxHz ((double) voiceRangeMaxHz, sampleRate));
+
     for (int i = 0; i < numSamples; ++i)
     {
         float monoSample = 0.0f;
         for (int ch = 0; ch < numChannels; ++ch)
             monoSample += channelData[ch][i];
+
+        // Analyse a low-passed copy: breath noise removed, pitch kept.
+        monoSample = analysisFilter.process (monoSample);
 
         ringBuffer[static_cast<size_t> (writePos)] = monoSample;
         writePos = (writePos + 1) % frameSize;
@@ -140,7 +169,7 @@ void PitchDetector::runAnalysis (float voiceRangeMinHz, float voiceRangeMaxHz)
     if (historyCount > 0)
     {
         std::array<float, historySize> sorted = f0History;
-        std::sort (sorted.begin(), sorted.begin() + historyCount);
+        sortFirst (sorted, historyCount);
         const float historyMedian = sorted[static_cast<size_t> (historyCount / 2)];
 
         if (historyMedian > 0.0f)
@@ -185,7 +214,7 @@ void PitchDetector::runAnalysis (float voiceRangeMinHz, float voiceRangeMaxHz)
             ++historyCount;
 
         std::array<float, historySize> sortedNow = f0History;
-        std::sort (sortedNow.begin(), sortedNow.begin() + historyCount);
+        sortFirst (sortedNow, historyCount);
         f0ToPublish = sortedNow[static_cast<size_t> (historyCount / 2)];
     }
     else

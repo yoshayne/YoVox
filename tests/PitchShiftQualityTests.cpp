@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 // M4 audio-quality tests for the pitch shifter. These feed a voice-like
@@ -488,6 +489,189 @@ namespace
         return phrase;
     }
 
+
+    // ---- Scale exclusivity (Shayne's Ableton report after M5) ----------
+    // Synthesises a sung line from (midi, cents) pitch breakpoints with a
+    // voice-like spectrum. Each note starts after a short silence with a
+    // scoop from 100 cents below, like a real sung onset.
+    struct SungNote { float startMidi; float endMidi; float seconds; float scoopCents; };
+
+    // How rough the synthetic voice is: per-cycle pitch jitter (cents RMS),
+    // amplitude shimmer, breath noise (dB below the voice) and a small room.
+    struct VoiceRoughness { float jitterCents = 0.0f; float shimmer = 0.0f; float breathDb = -200.0f; float roomMix = 0.0f; };
+
+    std::vector<float> makeSungNotes (const std::vector<SungNote>& notes, float gapSeconds, std::vector<std::pair<int, int>>& noteSpans,
+                                      VoiceRoughness rough = {})
+    {
+        std::vector<float> signal ((size_t) (0.2 * sampleRate), 0.0f);
+        double phase = 0.0;
+        juce::Random random (1234);
+        float jitterState = 0.0f, shimmerState = 0.0f, breathLow = 0.0f;
+        const float smoothing = 1.0f - std::exp (-juce::MathConstants<float>::twoPi * 40.0f / (float) sampleRate);
+        const float breathGain = 0.1f * std::pow (10.0f, rough.breathDb / 20.0f) * 3.0f;
+
+        for (const auto& note : notes)
+        {
+            const int length = (int) (note.seconds * sampleRate);
+            const int scoopLength = (int) (0.08 * sampleRate);
+            noteSpans.emplace_back ((int) signal.size(), length);
+
+            for (int n = 0; n < length; ++n)
+            {
+                const float progress = (float) n / (float) length;
+                float midi = note.startMidi + (note.endMidi - note.startMidi) * progress;
+                if (n < scoopLength)
+                    midi -= note.scoopCents / 100.0f * (1.0f - (float) n / (float) scoopLength);
+
+                // Slow random wander (about 40 Hz bandwidth) for jitter/shimmer.
+                jitterState += (random.nextFloat() * 2.0f - 1.0f - jitterState) * smoothing;
+                shimmerState += (random.nextFloat() * 2.0f - 1.0f - shimmerState) * smoothing;
+                midi += rough.jitterCents / 100.0f * jitterState * 5.0f;
+
+                const float f0 = 440.0f * std::pow (2.0f, (midi - 69.0f) / 12.0f);
+                float sample = 0.0f;
+                for (int k = 1; (float) k * f0 < 7000.0f; ++k)
+                    sample += vowelEnvelope ((float) k * f0) / std::sqrt ((float) k) * (float) std::sin ((double) k * phase);
+                sample *= 1.0f + rough.shimmer * shimmerState * 5.0f;
+
+                // Breath: high-passed white noise, pulsing a little with each cycle.
+                const float white = random.nextFloat() * 2.0f - 1.0f;
+                breathLow += (white - breathLow) * 0.2f;
+                const float breath = (white - breathLow) * breathGain * (0.6f + 0.4f * (float) std::cos (phase));
+
+                const float attack = juce::jmin (1.0f, (float) n / (0.02f * (float) sampleRate));
+                const float release = juce::jmin (1.0f, (float) (length - n) / (0.04f * (float) sampleRate));
+                signal.push_back ((0.1f * sample + breath) * attack * release);
+
+                phase += juce::MathConstants<double>::twoPi * (double) f0 / sampleRate;
+                if (phase > juce::MathConstants<double>::twoPi)
+                    phase -= juce::MathConstants<double>::twoPi;
+            }
+
+            signal.insert (signal.end(), (size_t) (gapSeconds * sampleRate), 0.0f);
+        }
+
+        if (rough.roomMix > 0.0f)
+        {
+            // Small room: four feedback combs (Schroeder), about 0.6 s decay.
+            const int combDelays[] = { 1557, 1617, 1491, 1422 };
+            std::vector<float> wet (signal.size(), 0.0f);
+            for (int delay : combDelays)
+            {
+                std::vector<float> line ((size_t) delay, 0.0f);
+                size_t index = 0;
+                for (size_t n = 0; n < signal.size(); ++n)
+                {
+                    const float delayed = line[index];
+                    line[index] = signal[n] + delayed * 0.8f;
+                    index = (index + 1) % line.size();
+                    wet[n] += delayed * 0.25f;
+                }
+            }
+            for (size_t n = 0; n < signal.size(); ++n)
+                signal[n] += rough.roomMix * wet[n];
+        }
+
+        return signal;
+    }
+
+    // Distance in cents from a fractional MIDI pitch to the nearest note the
+    // key/scale allows.
+    float centsFromScale (float midi, int keyIndex, int scaleIndex)
+    {
+        const std::array<bool, 12> mask { true, true, true, true, true, true, true, true, true, true, true, true };
+        const int nearest = PitchCorrector::findNearestAllowedMidiNote (midi, keyIndex, scaleIndex, mask);
+        return (midi - (float) nearest) * 100.0f;
+    }
+
+    // Pitch per 5 ms frame as fractional MIDI, searched within +-25%
+    // (about +-4 semitones) of the sung note, so it can't jump octaves.
+    std::vector<float> trackMidi (const std::vector<float>& signal, size_t start, size_t length, float referenceMidi)
+    {
+        const float referenceHz = 440.0f * std::pow (2.0f, (referenceMidi - 69.0f) / 12.0f);
+        auto track = trackPitchCents (slice (signal, start, length), referenceHz);
+        for (auto& v : track)
+            v = referenceMidi + v / 100.0f;
+        return track;
+    }
+
+    struct ScaleReport { float offScaleMsOnsets = 0.0f; float offScaleMsHeld = 0.0f; float worstCents = 0.0f; int notes = 0; float inputOffMs = 0.0f; float totalMs = 0.0f; };
+
+    ScaleReport measureScaleExclusivity (int keyIndex, Params::Scale scale, float retuneMs, Params::LatencyMode mode,
+                                         const std::vector<SungNote>& notes, bool switchFromChromatic = false,
+                                         VoiceRoughness rough = {})
+    {
+        YoVoxAudioProcessor processor;
+        setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
+        processor.prepareToPlay (sampleRate, blockSize);
+        setChoiceParam (processor, Params::key, keyIndex);
+        setChoiceParam (processor, Params::scale, static_cast<int> (switchFromChromatic ? Params::Scale::Chromatic : scale));
+        setFloatParam (processor, Params::amount, 100.0f);
+        setFloatParam (processor, Params::retuneSpeed, retuneMs);
+
+        std::vector<std::pair<int, int>> spans;
+        auto input = makeSungNotes (notes, 0.15f, spans, rough);
+        const int latency = processor.getLatencySamples();
+        input.insert (input.end(), (size_t) latency, 0.0f);
+
+        // Optionally start in Chromatic and switch scale half-way through the
+        // first note, as a user would while the track plays.
+        std::vector<float> output;
+        size_t measureFromSample = 0;
+        if (switchFromChromatic)
+        {
+            const size_t switchAt = (size_t) (spans[0].first + spans[0].second / 2) / (size_t) blockSize * (size_t) blockSize;
+            std::vector<float> first (input.begin(), input.begin() + (long) switchAt);
+            std::vector<float> rest (input.begin() + (long) switchAt, input.end());
+            measureFromSample = switchAt + (size_t) (0.03 * sampleRate);
+            output = runThroughProcessor (processor, first);
+            setChoiceParam (processor, Params::scale, static_cast<int> (scale));
+            const auto restOut = runThroughProcessor (processor, rest);
+            output.insert (output.end(), restOut.begin(), restOut.end());
+        }
+        else
+        {
+            output = runThroughProcessor (processor, input);
+        }
+        output.erase (output.begin(), output.begin() + latency);
+
+        ScaleReport report;
+        for (size_t noteIndex = 0; noteIndex < spans.size(); ++noteIndex)
+        {
+            const auto [start, length] = spans[noteIndex];
+            // Skip the 20 ms attack and 40 ms release ramps; frames cover 20 ms.
+            const size_t from = (size_t) start + (size_t) (0.02 * sampleRate);
+            const size_t span = (size_t) length - (size_t) (0.08 * sampleRate);
+            const float referenceMidi = 0.5f * (notes[noteIndex].startMidi + notes[noteIndex].endMidi);
+            const auto track = trackMidi (output, from, span, referenceMidi);
+            const auto inputTrack = trackMidi (input, from, span, referenceMidi);
+
+            juce::String line;
+            for (size_t i = 0; i < track.size(); ++i)
+            {
+                // After a live scale switch, judge only what follows it.
+                if (from + i * (size_t) (0.005 * sampleRate) < measureFromSample)
+                    continue;
+
+                const float off = std::abs (centsFromScale (track[i], keyIndex, static_cast<int> (scale)));
+                const bool onset = i < 30; // first 150 ms of the note
+                if (off > 15.0f)
+                    (onset ? report.offScaleMsOnsets : report.offScaleMsHeld) += 5.0f;
+                if (std::abs (centsFromScale (inputTrack[i], keyIndex, static_cast<int> (scale))) > 15.0f)
+                    report.inputOffMs += 5.0f;
+                report.totalMs += 5.0f;
+                if (i >= 2) // ignore frames still overlapping the attack
+                    report.worstCents = juce::jmax (report.worstCents, off);
+                if (i < 24)
+                    line << juce::String (centsFromScale (track[i], keyIndex, static_cast<int> (scale)), 0) << "(" << juce::String (centsFromScale (inputTrack[i], keyIndex, static_cast<int> (scale)), 0) << ") ";
+            }
+            ++report.notes;
+            if (std::getenv ("YOVOX_SCALE_TRACE") != nullptr)
+                std::printf ("    note %d first 120 ms, cents from scale: %s\n", (int) noteIndex, line.toRawUTF8());
+        }
+        return report;
+    }
+
     void writeWav (const juce::File& file, const std::vector<float>& signal)
     {
         file.deleteFile();
@@ -542,8 +726,76 @@ class PitchShiftQualityTests final : public juce::UnitTest
 public:
     PitchShiftQualityTests() : juce::UnitTest ("Pitch shifter audio quality - M4/M5", "YoVox") {}
 
+    void runScaleExclusivityTest()
+    {
+    beginTest ("Scale exclusivity: the output only ever sits on notes of the chosen scale");
+    {
+        // Out-of-scale sung pitches for C major (C#+30, F#-30, Bb+40,
+        // D#+20), each scooped into from below, plus in-scale notes and a
+        // slow legato slide C4 -> E4.
+        const std::vector<SungNote> notes {
+            { 61.3f, 61.3f, 0.5f, 100.0f }, { 65.7f, 65.7f, 0.5f, 100.0f }, { 70.4f, 70.4f, 0.5f, 100.0f },
+            { 63.2f, 63.2f, 0.5f, 100.0f }, { 67.25f, 67.25f, 0.5f, 100.0f }, { 60.0f, 64.0f, 0.8f, 0.0f } };
+
+        struct ScaleCase { const char* name; int key; Params::Scale scale; float retune; Params::LatencyMode mode; bool switchScale; };
+        const ScaleCase scaleCases[] = {
+            { "C major, Retune 0, Low",               0, Params::Scale::Major,           0.0f,  Params::LatencyMode::Low,         false },
+            { "C major, Retune 20, Low",              0, Params::Scale::Major,           20.0f, Params::LatencyMode::Low,         false },
+            { "C major, Retune 0, High-Quality",      0, Params::Scale::Major,           0.0f,  Params::LatencyMode::HighQuality, false },
+            { "A minor pentatonic, Retune 0, Low",    9, Params::Scale::PentatonicMinor, 0.0f,  Params::LatencyMode::Low,         false },
+            { "Switched Chromatic -> C major mid-note", 0, Params::Scale::Major,         0.0f,  Params::LatencyMode::Low,         true  },
+        };
+
+        for (const auto& c : scaleCases)
+        {
+            const auto r = measureScaleExclusivity (c.key, c.scale, c.retune, c.mode, notes, c.switchScale);
+            logMessage (juce::String::formatted ("  %s: off-scale %.0f ms in note starts, %.0f ms in held parts (of %d notes); worst %.0f cents",
+                                                  c.name, r.offScaleMsOnsets, r.offScaleMsHeld, r.notes, r.worstCents));
+
+            // At Retune 0 the only off-scale moments are the instant steps
+            // between scale notes (a 20 ms measuring window straddling a
+            // step reads in between): a few frames per note at most.
+            if (c.retune <= 0.0f)
+            {
+                expect (r.offScaleMsOnsets <= 60.0f, "note starts drift off the scale");
+                expect (r.offScaleMsHeld <= 25.0f, "held notes drift off the scale");
+            }
+        }
+
+        // Real voices are rougher than test tones. Steady notes only (no
+        // slide), C major, Retune 0, Low latency.
+        const std::vector<SungNote> heldNotes {
+            { 61.3f, 61.3f, 0.6f, 100.0f }, { 65.7f, 65.7f, 0.6f, 100.0f }, { 70.4f, 70.4f, 0.6f, 100.0f },
+            { 63.2f, 63.2f, 0.6f, 100.0f }, { 57.6f, 57.6f, 0.6f, 100.0f }, { 55.3f, 55.3f, 0.6f, 100.0f } };
+        struct RoughCase { const char* name; VoiceRoughness rough; };
+        const RoughCase roughCases[] = {
+            { "clean tone",                                  {} },
+            { "natural voice (jitter 8c, shimmer 5%)",       { 8.0f, 0.05f, -200.0f, 0.0f } },
+            { "slightly breathy (breath -24 dB)",            { 8.0f, 0.05f, -24.0f, 0.0f } },
+            { "breathy (breath -16 dB)",                     { 8.0f, 0.05f, -16.0f, 0.0f } },
+            { "very breathy (breath -10 dB)",                { 8.0f, 0.05f, -10.0f, 0.0f } },
+            { "natural voice in a room (room mix 0.5)",      { 8.0f, 0.05f, -24.0f, 0.5f } },
+        };
+        for (const auto& c : roughCases)
+        {
+            const auto r = measureScaleExclusivity (0, Params::Scale::Major, 0.0f, Params::LatencyMode::Low, heldNotes, false, c.rough);
+            const float offPercent = 100.0f * (r.offScaleMsOnsets + r.offScaleMsHeld) / r.totalMs;
+            logMessage (juce::String::formatted ("  rough voice, %s: off-scale %.0f%% of sung time out (%.0f%% in)",
+                                                  c.name, offPercent, 100.0f * r.inputOffMs / r.totalMs));
+            expect (offPercent <= 8.0f, "a rougher or breathier voice is left uncorrected");
+        }
+    }
+    }
+
     void runTest() override
     {
+        // Development shortcut: YOVOX_SCALE_ONLY=1 runs just the scale check.
+        if (std::getenv ("YOVOX_SCALE_ONLY") != nullptr)
+        {
+            runScaleExclusivityTest();
+            return;
+        }
+
         // minCleanDb: required energy on the harmonics vs everything else.
         // The clean input itself measures about 53 dB with this ruler. Deep
         // voices in Low-latency mode get narrower grains (see DSP_NOTES.md)
@@ -675,6 +927,9 @@ public:
             expect (got > 250 && got < 320, "expected one frame per ~5 ms");
             expect (voiced > 0 && matching == voiced, "published frames disagree with the engine");
         }
+
+
+        runScaleExclusivityTest();
 
         beginTest ("Hard tuning jumps to a new note quickly");
         {

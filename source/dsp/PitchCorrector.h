@@ -8,6 +8,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "../Parameters.h"
+#include "AnalysisFilter.h"
 #include "DryWetAligner.h"
 
 // Scale quantiser, target-note calculation, retune smoothing, and the
@@ -165,6 +166,12 @@ private:
     // PSOLA and the dry tap handed back through processSample's dryDelayed
     // parameter read from the exact same samples.
     DryWetAligner inputHistory;
+
+    // Mono, low-passed copy of the input that the per-cycle tracker
+    // measures (breath noise removed; see AnalysisFilter). Grains are still
+    // cut from inputHistory, the full-bandwidth audio.
+    DryWetAligner analysisHistory;
+    AnalysisFilter analysisFilter;
     std::array<std::vector<float>, maxChannels> olaAccumulator;
     std::vector<float> weightAccumulator; // summed window weight, shared by all channels
     juce::int64 totalSamplesWritten = 0;
