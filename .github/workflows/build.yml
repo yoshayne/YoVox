@@ -37,6 +37,22 @@ jobs:
       - name: Run unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # Reads the minimum-macOS-version number actually baked into the built
+      # binary and fails the build if it doesn't match CMakeLists.txt's
+      # intended value. This exists because CMAKE_OSX_DEPLOYMENT_TARGET can
+      # silently fail to apply (a real CMake gotcha - see the comment next to
+      # it in CMakeLists.txt) and nothing else here would have caught that.
+      - name: Verify macOS deployment target
+        if: runner.os == 'macOS'
+        run: |
+          EXPECTED="11.0"
+          ACTUAL=$(otool -l "build/YoVox_artefacts/Release/VST3/YoVox.vst3/Contents/MacOS/YoVox" | awk '/LC_BUILD_VERSION/{f=1} f && /^ *minos/{print $2; exit}')
+          echo "Expected minimum macOS version: $EXPECTED, built binary says: $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::CMAKE_OSX_DEPLOYMENT_TARGET did not apply - built for macOS $ACTUAL instead of $EXPECTED. The plugin would fail to open on older Macs."
+            exit 1
+          fi
+
       # pluginval scans a VST3/AU bundle, so point it at the whole Release
       # output folder rather than listing each format by name.
       - name: Download pluginval (macOS)

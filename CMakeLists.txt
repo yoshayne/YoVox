@@ -1,10 +1,19 @@
 cmake_minimum_required(VERSION 3.22)
 
+# Must be set BEFORE project(): CMake creates CMAKE_OSX_DEPLOYMENT_TARGET as a
+# cache variable (defaulting to whatever the installed Xcode/SDK's newest
+# macOS is) the moment project() runs. A plain set(... CACHE ...) call after
+# that point is a silent no-op, because the cache entry already exists. This
+# is exactly what happened in M1: the build silently ended up requiring the
+# CI runner's current macOS instead of 11.0 (Big Sur) - see docs/DSP_NOTES.md.
+if (NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS deployment target")
+endif()
+
 project(YoVox VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 if (APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Build a universal (Apple Silicon + Intel) binary" FORCE)
 endif()
