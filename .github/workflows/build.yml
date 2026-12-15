@@ -11,7 +11,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # The Mac build runs on GitHub's Intel Mac machines (macos-26-intel,
+        # same macOS 26 image as macos-latest) since 2026-12-15: the Apple
+        # Silicon pool (macos-latest) repeatedly had no free machine and
+        # cancelled the job. The plugin is still a universal binary (Apple
+        # Silicon + Intel); "Verify universal binary" below checks it.
+        # Shayne's decision; switch back to macos-latest once that pool is
+        # reliable again.
+        include:
+          - os: macos-26-intel
+            artifact: YoVox-macOS
+          - os: windows-latest
+            artifact: YoVox-windows-latest
 
     env:
       # Pinned exact versions (see docs/VERSIONS.md). Bump both together,
@@ -52,6 +63,27 @@ jobs:
             echo "::error::CMAKE_OSX_DEPLOYMENT_TARGET did not apply - built for macOS $ACTUAL instead of $EXPECTED. The plugin would fail to open on older Macs."
             exit 1
           fi
+
+      # The Intel build machine can only run the Intel half of the plugin, so
+      # make sure the Apple Silicon half is really in every built bundle.
+      - name: Verify universal binary
+        if: runner.os == 'macOS'
+        run: |
+          for binary in \
+            "build/YoVox_artefacts/Release/VST3/YoVox.vst3/Contents/MacOS/YoVox" \
+            "build/YoVox_artefacts/Release/AU/YoVox.component/Contents/MacOS/YoVox" \
+            "build/YoVox_artefacts/Release/Standalone/YoVox.app/Contents/MacOS/YoVox"; do
+            ARCHS=$(lipo -archs "$binary")
+            echo "$binary: $ARCHS"
+            case " $ARCHS " in
+              *" arm64 "*) ;;
+              *) echo "::error::$binary is missing the Apple Silicon (arm64) slice"; exit 1 ;;
+            esac
+            case " $ARCHS " in
+              *" x86_64 "*) ;;
+              *) echo "::error::$binary is missing the Intel (x86_64) slice"; exit 1 ;;
+            esac
+          done
 
       # pluginval scans a VST3/AU bundle, so point it at the whole Release
       # output folder rather than listing each format by name.
@@ -97,7 +129,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: YoVox-${{ matrix.os }}
+          name: ${{ matrix.artifact }}
           path: |
             build/YoVox_artefacts/Release/VST3/**
             build/YoVox_artefacts/Release/AU/**

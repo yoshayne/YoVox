@@ -142,7 +142,7 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 ## 7. CI and release notes
 
-- `.github/workflows/build.yml`: matrix `macos-latest` (universal binary) and `windows-latest`; configure, build Release, run unit tests, run pluginval, upload artifacts.
+- `.github/workflows/build.yml`: matrix macOS (universal binary; built on `macos-26-intel` since 2026-12-15 because the `macos-latest` Apple Silicon pool kept failing to start jobs — Shayne's decision; switch back when it is reliable) and `windows-latest`; configure, build Release, run unit tests, run pluginval, upload artifacts.
 - Apple: Developer ID certificate, hardened runtime, notarize with `notarytool`, staple. Windows: code-signing certificate (EV preferred). Store all certificates and passwords only in GitHub Secrets. Never commit secrets, certificates, or license keys.
 
 ---

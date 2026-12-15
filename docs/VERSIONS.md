@@ -37,4 +37,11 @@ Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/per
 
 ## GitHub Actions
 
-CI uses `macos-latest` and `windows-latest` runner images (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
+CI uses `macos-26-intel` (Intel, macOS 26; since 2026-12-15, see below) and `windows-latest` runner images (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
+
+### Mac build machine (2026-12-15)
+
+On 2026-12-15 GitHub cancelled three attempts at the `macos-latest` job (Apple Silicon, macOS 26 arm64) with "The job was not acquired by Runner of type hosted even after multiple attempts". GitHub's own notice said capacity was constrained for macOS arm64 runners. With Shayne's approval, the Mac job now runs on `macos-26-intel`. That is the same macOS 26 image on Intel, listed as a standard runner in the actions/runner-images README checked that day; the `-large`/`-xlarge` labels are paid larger runners and are not used.
+
+The plugin is still universal (`CMAKE_OSX_ARCHITECTURES "arm64;x86_64"`, cross-compiled by Xcode), and a new CI step checks with `lipo -archs` that every bundle has both slices. One limit: pluginval and the unit tests on that machine exercise only the Intel slice. Switch back to `macos-latest` once the Apple Silicon pool is reliable again. GitHub has said Intel images are being phased out, so check the runner-images README before relying on this long-term.
+
