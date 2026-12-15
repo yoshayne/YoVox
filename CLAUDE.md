@@ -160,6 +160,7 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 - Final YoVox logo/wordmark assets and **trademark clearance** (the name is close to an existing vocal-plugin brand; search before commercial release).
 - JUCE license tier and distribution model.
+- Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for M9, so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
 - Mac-only first, or Mac + Windows launch together?
 - MIDI target-note input in v1 or v1.1?
 - Pitch Studio screen: built in M5 as a functional watch-only scrolling note view (`ui/PitchNoteView`). Its final visual styling is part of the M8 polish pass.
