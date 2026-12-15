@@ -118,7 +118,7 @@ Each stage has bypass. Modules with a dedicated wet/dry control keep it. A globa
 
 ## 5. v1.1 backlog (do not build in v1)
 
-Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M8); reorderable chain.
+Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M8); reorderable chain; editable note-based pitch editing (capture a take, show notes as editable blobs, drag pitch/timing/vibrato per note; in Ableton this needs ARA 2, which arrives with Live 13 — Shayne chose a watch-only live note view for v1 instead, 2026-12-15).
 
 ---
 
@@ -162,4 +162,4 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 - JUCE license tier and distribution model.
 - Mac-only first, or Mac + Windows launch together?
 - MIDI target-note input in v1 or v1.1?
-- Pitch Studio screen mockup (the live pitch graph screen) is not yet designed.
+- Pitch Studio screen: direction decided (watch-only scrolling note view with a piano keyboard, controls in a side panel; see `docs/SPEC_UI.md` §7). A visual mockup is still to be made; build it in M5.
