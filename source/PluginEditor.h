@@ -6,13 +6,14 @@
 #include "PluginProcessor.h"
 #include "ui/ChainStrip.h"
 #include "ui/LivePitchDisplay.h"
+#include "ui/PitchControls.h"
 
-// M2 scope: the Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle
-// and chain strip are real and wired to APVTS/presentation state; the
-// per-module Quick/Studio views themselves are "coming in M#" placeholders
-// until their milestones land (M3 onward). Per CLAUDE.md ground rule 5,
-// nothing here may change what processBlock does - this editor only reads
-// and writes existing parameters and the uiMode property.
+// The Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle and chain
+// strip are real and wired to APVTS/presentation state. Pitch has a real
+// view in both modes (live readout + controls); the other modules show
+// "coming in M#" placeholders until their milestones land. Per CLAUDE.md
+// ground rule 5, nothing here may change what processBlock does - this
+// editor only reads and writes existing parameters and the uiMode property.
 class YoVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::ValueTree::Listener
 {
@@ -49,10 +50,12 @@ private:
 
     ChainStrip chainStrip;
 
-    // Placeholder main area for whichever module tab is selected, or (M3) the
-    // real live pitch display when the Pitch tab is selected in Studio mode.
+    // Placeholder main area for whichever module tab is selected, or the real
+    // Pitch view (live readout + controls) when the Pitch tab is selected.
     juce::Label moduleMainAreaLabel;
     LivePitchDisplay livePitchDisplay;
+    PitchControls pitchControls;
+    juce::Rectangle<int> moduleMainArea;
 
     juce::Slider inTrimSlider;
     juce::Label  inTrimLabel;
@@ -61,6 +64,11 @@ private:
     juce::Slider outGainSlider;
     juce::Label  outGainLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outGainAttachment;
+
+    // Global Mix (SPEC_UI.md's bottom bar): processed vs latency-aligned dry.
+    juce::Slider mixSlider;
+    juce::Label  mixLabel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment;
 
     juce::ToggleButton bypassButton { "Bypass" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;

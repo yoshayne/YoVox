@@ -2,12 +2,13 @@
 
 namespace
 {
-    constexpr int defaultWidth  = 640;
-    constexpr int defaultHeight = 420;
+    constexpr int defaultWidth  = 720;
+    constexpr int defaultHeight = 600;
 }
 
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
-    : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p)
+    : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
+      pitchControls (p.apvts)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -38,6 +39,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     moduleMainAreaLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
     addAndMakeVisible (moduleMainAreaLabel);
     addAndMakeVisible (livePitchDisplay);
+    addAndMakeVisible (pitchControls);
     updateModuleMainArea (chainStrip.getSelectedModule());
 
     auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
@@ -54,11 +56,15 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
 
     setUpSlider (inTrimSlider, inTrimLabel, "Input Trim");
     setUpSlider (outGainSlider, outGainLabel, "Output Gain");
+    setUpSlider (mixSlider, mixLabel, "Mix");
+    mixSlider.setTextValueSuffix (" %");
 
     inTrimAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         processorRef.apvts, Params::inTrim, inTrimSlider);
     outGainAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         processorRef.apvts, Params::outGain, outGainSlider);
+    mixAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
+        processorRef.apvts, Params::mix, mixSlider);
 
     addAndMakeVisible (bypassButton);
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
@@ -68,7 +74,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     refreshFromMode();
 
     setResizable (true, true);
-    setResizeLimits (480, 320, 1200, 800);
+    setResizeLimits (600, 540, 1400, 1000);
     setSize (defaultWidth, defaultHeight);
 }
 
@@ -93,16 +99,17 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
-    // Pitch's Studio view is real as of M3/M4 (live detection, quantiser
-    // target, and correction readouts); everything else, and Pitch in Quick
-    // mode (Quick-mode sliders are UI-polish work, scoped to M8), is still a
-    // placeholder.
-    const bool showLivePitchDisplay = slot == Params::ModuleSlot::Pitch && processorRef.isStudioMode();
+    // Pitch has a real view in both modes: the live readout plus its
+    // controls (Studio adds the detailed ones). Every other module is still
+    // a placeholder until its milestone.
+    const bool isPitch = slot == Params::ModuleSlot::Pitch;
 
-    livePitchDisplay.setVisible (showLivePitchDisplay);
-    moduleMainAreaLabel.setVisible (! showLivePitchDisplay);
+    livePitchDisplay.setVisible (isPitch);
+    pitchControls.setVisible (isPitch);
+    pitchControls.setStudioMode (processorRef.isStudioMode());
+    moduleMainAreaLabel.setVisible (! isPitch);
 
-    if (! showLivePitchDisplay)
+    if (! isPitch)
     {
         const auto index = static_cast<size_t> (slot);
         moduleMainAreaLabel.setText (
@@ -119,7 +126,7 @@ void YoVoxAudioProcessorEditor::paint (juce::Graphics& g)
     g.fillAll (juce::Colour (0xff1a1a1d));
 
     g.setColour (juce::Colours::white.withAlpha (0.08f));
-    g.drawRect (moduleMainAreaLabel.getBounds(), 1);
+    g.drawRect (moduleMainArea, 1);
 }
 
 void YoVoxAudioProcessorEditor::resized()
@@ -137,19 +144,24 @@ void YoVoxAudioProcessorEditor::resized()
     area.removeFromTop (12);
     chainStrip.setBounds (area.removeFromTop (56));
 
-    area.removeFromTop (12);
-    const auto moduleMainArea = area.removeFromTop (120);
-    moduleMainAreaLabel.setBounds (moduleMainArea);
-    livePitchDisplay.setBounds (moduleMainArea);
+    // Bottom section first, so the module area gets whatever height is left.
+    bypassButton.setBounds (area.removeFromBottom (28).withSizeKeepingCentre (120, 24));
 
-    area.removeFromTop (12);
-    area.removeFromTop (24); // room for the slider labels attached above the sliders
+    auto knobArea = area.removeFromBottom (100);
+    area.removeFromBottom (24); // room for the slider labels attached above the sliders
+    area.removeFromBottom (12);
 
-    auto knobArea = area.removeFromTop (100);
-    const auto knobWidth = knobArea.getWidth() / 2;
-
+    const auto knobWidth = knobArea.getWidth() / 3;
     inTrimSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
+    mixSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
     outGainSlider.setBounds (knobArea.reduced (20, 0));
 
-    bypassButton.setBounds (area.removeFromTop (28).withSizeKeepingCentre (120, 24));
+    area.removeFromTop (12);
+    moduleMainArea = area;
+    moduleMainAreaLabel.setBounds (moduleMainArea);
+
+    auto pitchArea = moduleMainArea.reduced (8);
+    livePitchDisplay.setBounds (pitchArea.removeFromLeft (200));
+    pitchArea.removeFromLeft (16);
+    pitchControls.setBounds (pitchArea);
 }

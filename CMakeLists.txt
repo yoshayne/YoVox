@@ -55,6 +55,7 @@ target_sources(YoVox
         source/dsp/PitchCorrector.cpp
         source/ui/ChainStrip.cpp
         source/ui/LivePitchDisplay.cpp
+        source/ui/PitchControls.cpp
 )
 
 target_compile_definitions(YoVox

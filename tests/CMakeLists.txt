@@ -22,6 +22,7 @@ target_sources(YoVoxTests
         ../source/dsp/PitchCorrector.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
+        ../source/ui/PitchControls.cpp
 )
 
 target_include_directories(YoVoxTests

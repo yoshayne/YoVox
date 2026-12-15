@@ -69,13 +69,11 @@ namespace Params
     };
 
     // What to show in the module's work area until its real milestone lands.
-    // Pitch's Studio view is real as of M3 (detection) and M4 (quantiser,
-    // correction, target/correction readouts) - CLAUDE.md's M4 row scopes
-    // that milestone to the DSP and the Studio display only. Quick-mode
-    // slider widgets for Pitch (and every other module's Quick/Studio
-    // consistency pass) are UI-polish work, scoped to M8.
+    // Pitch has had a real view in both modes since M4 (live readout plus
+    // PitchControls), so its entry is never shown; it's kept only so the
+    // array stays indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
-        juce::String ("M8"), juce::String ("M6a"), juce::String ("M6c"),
+        juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
         juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
     };
 
