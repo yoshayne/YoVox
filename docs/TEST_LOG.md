@@ -79,3 +79,26 @@ Per `CLAUDE.md` §6: logged here each milestone.
   All earlier quality results unchanged (pitch on target, harmonics within 1.1 dB, 53 dB clean; zero-correction error 4.5e-8). pluginval strictness 5: **SUCCESS**. CPU: Pitch on ~13.6% of one core, of which detector ~11%, shifter+tracker ~2.4%.
 
 **M4 status: heavy/robotic correction fixed after the third Ableton test. Shayne asked to continue straight into M5.**
+
+## M5 — Flex-Tune, Humanize, voice range in the tracker, live note view and keyboard
+
+- **New tests (all passing), `PitchShiftQualityTests`:**
+
+  | Test | Result |
+  |---|---|
+  | +-25 c vibrato sung +20 c, hard Retune: Flex 0 / 50 / 100 | 0.1 / 9.6 / 19.1 c RMS out (17.4 in); centre -0.1 to 0.0 c from A3 in all |
+  | wide +-40 c vibrato sung +30 c (crosses the A/A# midpoint), Flex 100 | 30.6 c RMS out (27.9 in), centre -0.4 c: no note flipping |
+  | steady note sung +25 c, Flex 0/100, Humanize 0/100 | 0.00 c wobble, centred 0.0 c (no warble) |
+  | Humanize 0 vs 100, held note 1-3 s | 0.1 vs 23.2 c RMS; first 100 ms identical (10.6 vs 10.6) |
+  | live pitch frames vs engine | 300 frames in 1.5 s (one per 5 ms); 150/150 steady-state frames match the engine's detected (57.4), target (57) and corrected (57.0) |
+  | breath-like noise after a note | passes bit-exact (from M4, still passing) |
+  | all M4 tests (pitch, harmonics, cleanliness, vibrato flattening, note jumps) | unchanged |
+
+  State save/restore now also covers `flexTune` and `humanize`.
+- **CPU (container, 48 kHz stereo, Release):** Pitch on ~12-13.6% of one core, almost all of it the YIN detector (~11-12%); shifter + per-cycle tracker + Flex/Humanize ~1.5-2.4%. The detector downsampling noted in `docs/DSP_NOTES.md` is the obvious next saving.
+- **Latency:** unchanged from M4 (Low 1000, High-Quality 2000 samples at 48 kHz); impulse test still exact in both modes.
+- **UI verified by screenshot:** Studio note view rendered offline after the sung test phrase (Major scale): lanes, keyboard, Original vs Corrected lines and Target bars all drawn from engine frames. Quick mode screenshotted from the Standalone under Xvfb: keyboard, Key/Scale, four knobs. The offline render exposed a one-frame wrong lock at a phrase's fading end, which was fixed (tracker level gate).
+- **pluginval** v1.0.4 strictness 5 on the M5 VST3: **SUCCESS**.
+- **Clean-copy rebuild + ctest:** 100% passed.
+
+**M5 status: built and verified locally. Awaiting CI, then Shayne's Ableton test of M4 + M5 together.**

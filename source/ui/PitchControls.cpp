@@ -46,6 +46,8 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts)
 
     setUpKnob (retuneSlider, retuneLabel, "Retune Speed", " ms");
     setUpKnob (amountSlider, amountLabel, "Correction", " %");
+    setUpKnob (flexSlider, flexLabel, "Flex-Tune", "");
+    setUpKnob (humanizeSlider, humanizeLabel, "Humanize", "");
 
     keyAttachment         = std::make_unique<ComboAttachment> (apvts, Params::key, keyBox);
     scaleAttachment       = std::make_unique<ComboAttachment> (apvts, Params::scale, scaleBox);
@@ -53,6 +55,12 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts)
     latencyModeAttachment = std::make_unique<ComboAttachment> (apvts, Params::latencyMode, latencyModeBox);
     retuneAttachment      = std::make_unique<SliderAttachment> (apvts, Params::retuneSpeed, retuneSlider);
     amountAttachment      = std::make_unique<SliderAttachment> (apvts, Params::amount, amountSlider);
+    flexAttachment        = std::make_unique<SliderAttachment> (apvts, Params::flexTune, flexSlider);
+    humanizeAttachment    = std::make_unique<SliderAttachment> (apvts, Params::humanize, humanizeSlider);
+
+    flexSlider.setTooltip ("Keeps this much of your vibrato and scoops while the note centre is still tuned. 0 = flatten everything.");
+    humanizeSlider.setTooltip ("Relaxes correction the longer a note is held; note starts stay tight.");
+    retuneSlider.setTooltip ("How long a correction takes. 0 ms = instant, robotic hard-tune.");
 
     noteMaskLabel.setText ("Custom notes (used when Scale = Custom)", juce::dontSendNotification);
     noteMaskLabel.setFont (juce::Font (juce::FontOptions (13.0f)));
@@ -107,35 +115,54 @@ void PitchControls::updateNoteMaskEnablement()
 void PitchControls::resized()
 {
     auto area = getLocalBounds();
+    const bool narrow = area.getWidth() < 420;
 
     // Row 1: Key and Scale (labels sit in the strip above each control).
     area.removeFromTop (labelHeight);
     auto row1 = area.removeFromTop (comboHeight);
     keyBox.setBounds (row1.removeFromLeft (80));
     row1.removeFromLeft (10);
-    scaleBox.setBounds (row1.removeFromLeft (150));
+    scaleBox.setBounds (row1.removeFromLeft (juce::jmin (150, row1.getWidth())));
 
-    // Row 2: the two knobs, then (Studio) Voice Range and Latency stacked.
+    // Knobs: one row of four when wide, a 2 x 2 grid when narrow.
+    juce::Slider* knobs[] = { &retuneSlider, &amountSlider, &flexSlider, &humanizeSlider };
+    const int knobWidth = narrow ? juce::jmin (110, area.getWidth() / 2) : 100;
+    constexpr int knobHeight = 86;
+
     area.removeFromTop (8 + labelHeight);
-    auto row2 = area.removeFromTop (90);
-    retuneSlider.setBounds (row2.removeFromLeft (100));
-    amountSlider.setBounds (row2.removeFromLeft (100));
-
-    if (studioMode)
+    auto knobRow = area.removeFromTop (knobHeight);
+    for (int i = 0; i < 4; ++i)
     {
-        row2.removeFromLeft (16);
-        auto column = row2.removeFromLeft (130);
-        voiceRangeBox.setBounds (column.removeFromTop (comboHeight));
-        column.removeFromTop (8 + labelHeight);
-        latencyModeBox.setBounds (column.removeFromTop (comboHeight));
+        if (narrow && i == 2)
+        {
+            area.removeFromTop (6 + labelHeight);
+            knobRow = area.removeFromTop (knobHeight);
+        }
+        knobs[i]->setBounds (knobRow.removeFromLeft (knobWidth));
+    }
 
-        // Row 3: the custom note mask.
-        area.removeFromTop (6);
-        noteMaskLabel.setBounds (area.removeFromTop (labelHeight));
-        auto row3 = area.removeFromTop (comboHeight);
-        const int buttonWidth = juce::jmin (36, row3.getWidth() / Params::numNoteMaskSlots);
+    if (! studioMode)
+        return;
 
-        for (auto& button : noteMaskButtons)
-            button.setBounds (row3.removeFromLeft (buttonWidth).reduced (1, 0));
+    // Voice Range and Latency side by side.
+    area.removeFromTop (8 + labelHeight);
+    auto comboRow = area.removeFromTop (comboHeight);
+    const int comboWidth = juce::jmin (130, (comboRow.getWidth() - 10) / 2);
+    voiceRangeBox.setBounds (comboRow.removeFromLeft (comboWidth));
+    comboRow.removeFromLeft (10);
+    latencyModeBox.setBounds (comboRow.removeFromLeft (comboWidth));
+
+    // The custom note mask: one row of 12, or two rows of 6 when narrow.
+    area.removeFromTop (8);
+    noteMaskLabel.setBounds (area.removeFromTop (labelHeight));
+    const int perRow = area.getWidth() >= 12 * 30 ? 12 : 6;
+    const int buttonWidth = juce::jmin (36, area.getWidth() / perRow);
+
+    juce::Rectangle<int> maskRow;
+    for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+    {
+        if (i % perRow == 0)
+            maskRow = area.removeFromTop (comboHeight + 2);
+        noteMaskButtons[(size_t) i].setBounds (maskRow.removeFromLeft (buttonWidth).reduced (1, 1));
     }
 }

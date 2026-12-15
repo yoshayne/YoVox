@@ -129,7 +129,7 @@ namespace Params
     }
 
     // --- Pitch (SPEC_DSP.md 1.2) ---------------------------------------------
-    // flexTune/humanize/formantShift are M5+ scope.
+    // formantShift is v1.1 scope.
     static const juce::String refTuning { "refTuning" };
     static const juce::String voiceRange { "voiceRange" };
 
@@ -137,6 +137,8 @@ namespace Params
     static const juce::String scale       { "scale" };
     static const juce::String retuneSpeed { "retuneSpeed" };
     static const juce::String amount      { "amount" };
+    static const juce::String flexTune    { "flexTune" };
+    static const juce::String humanize    { "humanize" };
 
     static const juce::StringArray keyChoices {
         "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
@@ -177,6 +179,8 @@ namespace Params
     constexpr float retuneSpeedKnobCentreMs = 50.0f; // value at the knob's half-way point
 
     constexpr float amountDefaultPercent = 100.0f;
+    constexpr float flexTuneDefault = 0.0f;  // 0 = flatten everything; 100 = keep all vibrato/slides
+    constexpr float humanizeDefault = 0.0f;  // 0 = same retune throughout; 100 = loosest on long notes
 
     // Given a fractional MIDI note's pitch class, is it allowed under the
     // current key/scale/mask? Shared by PitchCorrector and its tests so the
@@ -306,6 +310,8 @@ namespace Params
                 .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 0); })));
 
         addPercentFloat (amount, "Correction Amount", amountDefaultPercent);
+        addPercentFloat (flexTune, "Flex-Tune", flexTuneDefault);
+        addPercentFloat (humanize, "Humanize", humanizeDefault);
 
         return { params.begin(), params.end() };
     }

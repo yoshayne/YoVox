@@ -2,13 +2,13 @@
 
 namespace
 {
-    constexpr int defaultWidth  = 720;
-    constexpr int defaultHeight = 600;
+    constexpr int defaultWidth  = 960;
+    constexpr int defaultHeight = 760;
 }
 
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
-      pitchControls (p.apvts)
+      pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -40,6 +40,8 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     addAndMakeVisible (moduleMainAreaLabel);
     addAndMakeVisible (livePitchDisplay);
     addAndMakeVisible (pitchControls);
+    addChildComponent (pitchNoteView);
+    addChildComponent (keyboardWidget);
     updateModuleMainArea (chainStrip.getSelectedModule());
 
     auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
@@ -74,7 +76,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     refreshFromMode();
 
     setResizable (true, true);
-    setResizeLimits (600, 540, 1400, 1000);
+    setResizeLimits (760, 700, 1600, 1200);
     setSize (defaultWidth, defaultHeight);
 }
 
@@ -104,9 +106,14 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
     // a placeholder until its milestone.
     const bool isPitch = slot == Params::ModuleSlot::Pitch;
 
+    const bool studio = processorRef.isStudioMode();
+
     livePitchDisplay.setVisible (isPitch);
     pitchControls.setVisible (isPitch);
-    pitchControls.setStudioMode (processorRef.isStudioMode());
+    pitchControls.setStudioMode (studio);
+    pitchNoteView.setVisible (isPitch && studio);
+    keyboardWidget.setVisible (isPitch && ! studio);
+    resized();
     moduleMainAreaLabel.setVisible (! isPitch);
 
     if (! isPitch)
@@ -161,7 +168,26 @@ void YoVoxAudioProcessorEditor::resized()
     moduleMainAreaLabel.setBounds (moduleMainArea);
 
     auto pitchArea = moduleMainArea.reduced (8);
-    livePitchDisplay.setBounds (pitchArea.removeFromLeft (200));
-    pitchArea.removeFromLeft (16);
-    pitchControls.setBounds (pitchArea);
+
+    if (processorRef.isStudioMode())
+    {
+        // Studio: the note view fills the area, readouts in a strip under
+        // it, detailed controls in a side panel (SPEC_UI.md 7).
+        auto sidePanel = pitchArea.removeFromRight (290);
+        pitchArea.removeFromRight (12);
+        pitchControls.setBounds (sidePanel);
+
+        livePitchDisplay.setBounds (pitchArea.removeFromBottom (64));
+        pitchArea.removeFromBottom (8);
+        pitchNoteView.setBounds (pitchArea);
+    }
+    else
+    {
+        // Quick: readout on the left; keyboard above the simple controls.
+        livePitchDisplay.setBounds (pitchArea.removeFromLeft (200));
+        pitchArea.removeFromLeft (16);
+        keyboardWidget.setBounds (pitchArea.removeFromTop (64).withWidth (juce::jmin (pitchArea.getWidth(), 420)));
+        pitchArea.removeFromTop (10);
+        pitchControls.setBounds (pitchArea);
+    }
 }

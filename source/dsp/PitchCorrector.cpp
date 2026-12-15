@@ -41,6 +41,14 @@ void PitchCorrector::prepare (double newSampleRate)
     monoScratch.assign ((size_t) (3 * maxPeriodSamples + 8), 0.0f);
     lagScores.assign ((size_t) (2 * maxPeriodSamples + 8), 0.0);
 
+    framePeriodSamples = juce::jmax (1, (int) std::lround (sampleRate * 0.005));
+    samplesUntilNextFrame = 0;
+    frameFifo.reset();
+    trackerLevel = 0.0;
+    lastFrameDetectedMidi = -1.0f;
+    lastFrameCorrectionCents = 0.0f;
+    expressionStateValid = false;
+
     totalSamplesWritten = 0;
     clearMarks();
     lastSmoothedCents = 0.0f;
@@ -72,6 +80,45 @@ void PitchCorrector::setQuantiserParams (int newKeyIndex, int newScaleIndex, con
     amountPercent = newAmountPercent;
     refTuningHz = newRefTuningHz;
     retuneSpeedMs = juce::jmax (0.0f, newRetuneSpeedMs);
+}
+
+void PitchCorrector::setExpressionParams (float newFlexTunePercent, float newHumanizePercent,
+                                          float newVoiceMinHz, float newVoiceMaxHz)
+{
+    flexTunePercent = juce::jlimit (0.0f, 100.0f, newFlexTunePercent);
+    humanizePercent = juce::jlimit (0.0f, 100.0f, newHumanizePercent);
+    voiceMinHz = juce::jmax (20.0f, newVoiceMinHz);
+    voiceMaxHz = juce::jmax (voiceMinHz * 1.5f, newVoiceMaxHz);
+}
+
+void PitchCorrector::pushFrame (bool voiced) noexcept
+{
+    PitchFrame frame;
+    frame.voiced = voiced && lastFrameDetectedMidi > 0.0f;
+    if (frame.voiced)
+    {
+        frame.detectedMidi = lastFrameDetectedMidi;
+        frame.correctedMidi = lastFrameDetectedMidi + lastFrameCorrectionCents / 100.0f;
+        frame.targetMidi = lastTargetMidi;
+    }
+
+    // If the UI isn't draining (editor closed), frames are simply dropped.
+    const auto scope = frameFifo.write (1);
+    if (scope.blockSize1 > 0)
+        frameBuffer[(size_t) scope.startIndex1] = frame;
+    else if (scope.blockSize2 > 0)
+        frameBuffer[(size_t) scope.startIndex2] = frame;
+}
+
+int PitchCorrector::popFrames (PitchFrame* destination, int maxFrames)
+{
+    const auto scope = frameFifo.read (juce::jmin (maxFrames, frameFifo.getNumReady()));
+    int copied = 0;
+    for (int i = 0; i < scope.blockSize1; ++i)
+        destination[copied++] = frameBuffer[(size_t) (scope.startIndex1 + i)];
+    for (int i = 0; i < scope.blockSize2; ++i)
+        destination[copied++] = frameBuffer[(size_t) (scope.startIndex2 + i)];
+    return copied;
 }
 
 void PitchCorrector::setDetectedPitch (float f0Hz, bool voiced)
@@ -173,7 +220,13 @@ double PitchCorrector::measureLocalPeriod (juce::int64 now, int activeChannels, 
     for (int d = 0; d < window; ++d)
         recentEnergy += (double) monoScratch[(size_t) d] * (double) monoScratch[(size_t) d];
 
-    if (recentEnergy < 1.0e-10)
+    // Ignore the very quiet tail of a fading note (more than 30 dB below
+    // the recent level): there the correlation can lock onto a wrong lag
+    // (seen at a phrase end in the Studio note view).
+    const double meanSquare = recentEnergy / (double) window;
+    trackerLevel = juce::jmax (meanSquare, trackerLevel * std::exp (-(double) window / (0.3 * sampleRate)));
+
+    if (recentEnergy < 1.0e-10 || meanSquare < trackerLevel * 0.001)
     {
         lastLocalPeriod = 0.0;
         return coarsePeriod;
@@ -184,8 +237,14 @@ double PitchCorrector::measureLocalPeriod (juce::int64 now, int activeChannels, 
     // Returns the best lag; scores land in lagScores for refinement.
     auto search = [&] (double lowPeriod, double highPeriod)
     {
-        const int lo = juce::jmax (3, (int) std::floor (lowPeriod));
-        const int hi = juce::jmin (maxSearchLag, (int) std::ceil (highPeriod));
+        // Never search outside the selected voice range (with a little
+        // margin), so the tracker can't lock onto an out-of-range octave.
+        const double shortestPeriod = 0.9 * sampleRate / (double) voiceMaxHz;
+        const double longestPeriod = 1.1 * sampleRate / (double) voiceMinHz;
+        const int lo = juce::jmax (3, (int) std::floor (juce::jmax (lowPeriod, shortestPeriod)));
+        const int hi = juce::jmin (maxSearchLag, (int) std::ceil (juce::jmin (highPeriod, longestPeriod)));
+        if (hi <= lo + 1)
+            return std::make_pair (lo, 0.0);
         int best = lo;
 
         for (int lag = lo - 1; lag <= hi + 1; ++lag)
@@ -259,20 +318,67 @@ void PitchCorrector::advanceMarks (juce::int64 now, int activeChannels)
         // the Amount control asks for.
         const double localMidi = 69.0 + 12.0 * std::log2 ((sampleRate / localPeriod) / (double) refTuningHz);
 
-        // Pick the note per cycle too when the cycle was measured reliably,
-        // so a note change is followed within a cycle or two rather than
-        // after the block-rate detector catches up.
-        if (lastLocalPeriod > 0.0)
-            chooseTargetNote ((float) localMidi);
+        // Flex-Tune / Humanize bookkeeping, relative to the current note.
+        auto restartExpression = [&] (double deviation)
+        {
+            slowDeviationStage1 = slowDeviationStage2 = deviation;
+            sustainedSamples = 0.0;
+            expressionTargetMidi = lastTargetMidi;
+            expressionStateValid = true;
+        };
 
-        const float rawCents = (float) (-(localMidi - (double) lastTargetMidi) * 100.0) * (amountPercent / 100.0f);
+        double deviationCents = (localMidi - (double) lastTargetMidi) * 100.0;
+
+        if (! expressionStateValid || expressionTargetMidi != lastTargetMidi)
+            restartExpression (deviationCents);
+        else
+            sustainedSamples += localPeriod;
+
+        // Slow part of the deviation = where the note is centred; fast part
+        // = vibrato and scoops around it. Two one-pole stages at 2.5 Hz pass
+        // only ~12% of a typical 5.5 Hz vibrato into the slow part.
+        const double slowCoefficient = 1.0 - std::exp (-juce::MathConstants<double>::twoPi * 2.5 * localPeriod / sampleRate);
+        slowDeviationStage1 += (deviationCents - slowDeviationStage1) * slowCoefficient;
+        slowDeviationStage2 += (slowDeviationStage1 - slowDeviationStage2) * slowCoefficient;
+
+        // Flex-Tune 0: correct everything (identical to plain correction).
+        // Flex-Tune 100: tune only the note centre; vibrato passes intact.
+        const double flex = (double) flexTunePercent / 100.0;
+        double correctedDeviation = slowDeviationStage2 + (1.0 - flex) * (deviationCents - slowDeviationStage2);
+
+        // Pick the note per cycle (when the cycle was measured reliably), so
+        // a note change is followed within a cycle or two. It is picked from
+        // the same blend the correction uses: the instantaneous pitch at
+        // Flex 0, the note centre at Flex 100 - so a wide vibrato near a
+        // note boundary doesn't flip between two notes when Flex is up.
+        if (lastLocalPeriod > 0.0)
+        {
+            const int previousTarget = lastTargetMidi;
+            chooseTargetNote ((float) ((double) previousTarget + correctedDeviation / 100.0));
+
+            if (lastTargetMidi != previousTarget)
+            {
+                deviationCents = (localMidi - (double) lastTargetMidi) * 100.0;
+                restartExpression (deviationCents);
+                correctedDeviation = deviationCents;
+            }
+        }
+
+        const float rawCents = (float) (-correctedDeviation) * (amountPercent / 100.0f);
+
+        // Humanize: after the first 150 ms of a note, ease the retune time
+        // up by as much as 250 ms over the next 350 ms (at Humanize 100), so
+        // long notes relax while note onsets still snap at Retune speed.
+        const double heldSeconds = sustainedSamples / sampleRate;
+        const double humanizeRamp = juce::jlimit (0.0, 1.0, (heldSeconds - 0.15) / 0.35);
+        const double effectiveRetuneMs = (double) retuneSpeedMs + (double) humanizePercent / 100.0 * 250.0 * humanizeRamp;
 
         // Retune smoothing (SPEC_DSP.md 6.2): one-pole, stepped once per
         // cycle. See retuneTimeConstantDivisor for how the knob maps.
         float smoothedCents = rawCents;
-        if (retuneSpeedMs > 0.0f)
+        if (effectiveRetuneMs > 0.0)
         {
-            const double timeConstantSamples = (double) retuneSpeedMs * 0.001 * sampleRate / retuneTimeConstantDivisor;
+            const double timeConstantSamples = effectiveRetuneMs * 0.001 * sampleRate / retuneTimeConstantDivisor;
             const float alpha = (float) (1.0 - std::exp (-localPeriod / timeConstantSamples));
             smoothedCents = lastSmoothedCents + (rawCents - lastSmoothedCents) * alpha;
         }
@@ -281,6 +387,9 @@ void PitchCorrector::advanceMarks (juce::int64 now, int activeChannels)
         newest.period = localPeriod;
         newest.correctionCents = smoothedCents;
         newest.finalised = true;
+
+        lastFrameDetectedMidi = (float) localMidi;
+        lastFrameCorrectionCents = smoothedCents;
 
         // Exactly one period on, so mark spacing equals the stored period.
         nextPosition = newest.position + localPeriod;
@@ -302,6 +411,8 @@ void PitchCorrector::clearMarks() noexcept
     markWriteIndex = 0;
     markCount = 0;
     lastLocalPeriod = 0.0;
+    expressionStateValid = false;
+    lastFrameDetectedMidi = -1.0f;
 }
 
 void PitchCorrector::runSynthesis (juce::int64 now, int currentLatency, int activeChannels)
@@ -489,6 +600,12 @@ void PitchCorrector::processSample (const float* inputSample, float* outputSampl
         // placed still play out and fade into the dry signal.
         clearMarks();
         synthesisActive = false;
+    }
+
+    if (--samplesUntilNextFrame <= 0)
+    {
+        samplesUntilNextFrame = framePeriodSamples;
+        pushFrame (shifting);
     }
 
     const int outIndex = ringIndex (now - (juce::int64) currentLatency);

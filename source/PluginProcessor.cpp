@@ -21,6 +21,8 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     scaleParam        = apvts.getRawParameterValue (Params::scale);
     retuneSpeedParam  = apvts.getRawParameterValue (Params::retuneSpeed);
     amountParam       = apvts.getRawParameterValue (Params::amount);
+    flexTuneParam     = apvts.getRawParameterValue (Params::flexTune);
+    humanizeParam     = apvts.getRawParameterValue (Params::humanize);
 
     for (int i = 0; i < Params::numNoteMaskSlots; ++i)
         noteMaskParams[(size_t) i] = apvts.getRawParameterValue (Params::noteMaskParamIds[(size_t) i]);
@@ -37,6 +39,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     jassert (scaleParam != nullptr);
     jassert (retuneSpeedParam != nullptr);
     jassert (amountParam != nullptr);
+    jassert (flexTuneParam != nullptr && humanizeParam != nullptr);
 }
 
 void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -129,6 +132,11 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     std::array<bool, Params::numNoteMaskSlots> noteMask {};
     for (int i = 0; i < Params::numNoteMaskSlots; ++i)
         noteMask[(size_t) i] = noteMaskParams[(size_t) i]->load() > 0.5f;
+
+    {
+        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
+        pitchCorrector.setExpressionParams (flexTuneParam->load(), humanizeParam->load(), bounds.minHz, bounds.maxHz);
+    }
 
     pitchCorrector.setQuantiserParams ((int) std::round (keyParam->load()),
                                         (int) std::round (scaleParam->load()),

@@ -222,6 +222,8 @@ public:
                 setBoolParam (processor, Params::noteMaskParamIds[static_cast<size_t> (i)], i % 3 == 0);
 
             setFloatParam (processor, Params::retuneSpeed, 150.0f);
+            setFloatParam (processor, Params::flexTune, 35.0f);
+            setFloatParam (processor, Params::humanize, 65.0f);
             setFloatParam (processor, Params::amount, 55.0f);
             setFloatParam (processor, Params::refTuning, 442.0f);
 
@@ -285,6 +287,8 @@ public:
                 expectBoolMatches (Params::noteMaskParamIds[static_cast<size_t> (i)]);
 
             expectFloatMatches (Params::retuneSpeed);
+            expectFloatMatches (Params::flexTune);
+            expectFloatMatches (Params::humanize);
             expectFloatMatches (Params::amount);
             expectFloatMatches (Params::refTuning);
 

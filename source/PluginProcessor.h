@@ -72,6 +72,10 @@ public:
     // getPitchSnapshot() above).
     PitchCorrector::Snapshot getPitchCorrectorSnapshot() const { return pitchCorrector.getSnapshot(); }
 
+    // Message thread only (single consumer): drains the engine's live pitch
+    // frames for the Studio note view. Lock-free; never blocks audio.
+    int popPitchFrames (PitchCorrector::PitchFrame* destination, int maxFrames) { return pitchCorrector.popFrames (destination, maxFrames); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
@@ -90,6 +94,8 @@ private:
     std::atomic<float>* scaleParam     = nullptr;
     std::atomic<float>* retuneSpeedParam = nullptr;
     std::atomic<float>* amountParam    = nullptr;
+    std::atomic<float>* flexTuneParam  = nullptr;
+    std::atomic<float>* humanizeParam  = nullptr;
     std::array<std::atomic<float>*, Params::numNoteMaskSlots> noteMaskParams {};
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain;

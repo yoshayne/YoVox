@@ -1,9 +1,12 @@
 #include "PluginProcessor.h"
 #include "dsp/PitchDetector.h"
+#include "PluginEditor.h"
+#include "ui/PitchNoteView.h"
 
 #include <juce_dsp/juce_dsp.h>
 
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include <algorithm>
 #include <cmath>
@@ -271,6 +274,49 @@ namespace
     // Runs a +-40 cent, 5.5 Hz vibrato on A3 through the processor and
     // returns how much pitch wobble is left in the output (RMS cents around
     // A3, over the steady 1.0-3.0 s stretch).
+    float mean (const std::vector<float>& values)
+    {
+        double sum = 0.0;
+        for (auto v : values)
+            sum += (double) v;
+        return values.empty() ? 0.0f : (float) (sum / (double) values.size());
+    }
+
+    // RMS pitch wobble left around the output's own centre, plus where that
+    // centre sits relative to A3, for a vibrato sung centreOffsetCents off
+    // A3 (M5: Flex-Tune / Humanize).
+    struct WobbleResult { float inputWobble = 0.0f; float outputWobble = 0.0f; float outputCentreCents = 0.0f; };
+
+    WobbleResult measureVibrato (float retuneMs, float flexTune, float humanize, float vibratoCents, float centreOffsetCents,
+                                 double fromSeconds, double toSeconds)
+    {
+        YoVoxAudioProcessor processor;
+        processor.prepareToPlay (sampleRate, blockSize);
+        setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Chromatic));
+        setFloatParam (processor, Params::amount, 100.0f);
+        setFloatParam (processor, Params::retuneSpeed, retuneMs);
+        setFloatParam (processor, Params::flexTune, flexTune);
+        setFloatParam (processor, Params::humanize, humanize);
+
+        const float centreHz = 220.0f * std::pow (2.0f, centreOffsetCents / 1200.0f);
+        const auto input = makeVibratoTone (centreHz, vibratoCents, 5.5f, (int) ((toSeconds + 0.2) * sampleRate));
+        const auto output = runThroughProcessor (processor, input);
+
+        const auto start = (size_t) (fromSeconds * sampleRate);
+        const auto length = (size_t) ((toSeconds - fromSeconds) * sampleRate);
+        auto inputTrack = trackPitchCents (slice (input, start, length), 220.0f);
+        auto outputTrack = trackPitchCents (slice (output, start, length), 220.0f);
+
+        WobbleResult result;
+        const float inputCentre = mean (inputTrack);
+        result.outputCentreCents = mean (outputTrack);
+        for (auto& v : inputTrack) v -= inputCentre;
+        for (auto& v : outputTrack) v -= result.outputCentreCents;
+        result.inputWobble = rms (inputTrack);
+        result.outputWobble = rms (outputTrack);
+        return result;
+    }
+
     float residualWobbleCents (Params::LatencyMode mode, float retuneMs, float& inputWobbleCents)
     {
         YoVoxAudioProcessor processor;
@@ -494,7 +540,7 @@ namespace
 class PitchShiftQualityTests final : public juce::UnitTest
 {
 public:
-    PitchShiftQualityTests() : juce::UnitTest ("Pitch shifter audio quality - M4", "YoVox") {}
+    PitchShiftQualityTests() : juce::UnitTest ("Pitch shifter audio quality - M4/M5", "YoVox") {}
 
     void runTest() override
     {
@@ -547,6 +593,87 @@ public:
                     expect (outputWobble < w.maxWobbleCents, "too much of the vibrato survives - correction is not heavy enough");
                 }
             }
+        }
+
+        beginTest ("Flex-Tune: vibrato survives at high Flex while the note centre is still tuned");
+        {
+            // Vibrato of +-25 cents sung 20 cents sharp of A3, hard Retune.
+            const auto flex0   = measureVibrato (0.0f, 0.0f,   0.0f, 25.0f, 20.0f, 1.0, 3.0);
+            const auto flex50  = measureVibrato (0.0f, 50.0f,  0.0f, 25.0f, 20.0f, 1.0, 3.0);
+            const auto flex100 = measureVibrato (0.0f, 100.0f, 0.0f, 25.0f, 20.0f, 1.0, 3.0);
+
+            // A wide +-40 cent vibrato sung 30 cents sharp reaches past the
+            // A/A# midpoint; with Flex up the note must still be read from
+            // the centre and not flip.
+            const auto wide = measureVibrato (0.0f, 100.0f, 0.0f, 40.0f, 30.0f, 1.0, 3.0);
+
+            for (auto [label, r] : { std::make_pair ("Flex 0", flex0), std::make_pair ("Flex 50", flex50),
+                                     std::make_pair ("Flex 100", flex100), std::make_pair ("Flex 100, wide vibrato +30 c", wide) })
+                logMessage (juce::String::formatted ("  %s: vibrato %.1f c RMS in, %.1f c RMS out, output centred %+.1f c from A3",
+                                                      label, r.inputWobble, r.outputWobble, r.outputCentreCents));
+
+            expect (flex0.outputWobble < 1.0f, "Flex 0 should flatten the vibrato");
+            expect (flex100.outputWobble > 0.85f * flex100.inputWobble, "Flex 100 should keep the vibrato");
+            expect (flex50.outputWobble > flex0.outputWobble + 3.0f && flex50.outputWobble < flex100.outputWobble - 3.0f,
+                    "Flex 50 should sit in between");
+            expect (wide.outputWobble > 0.85f * wide.inputWobble && wide.outputWobble < 1.15f * wide.inputWobble,
+                    "a wide vibrato near a note boundary should pass intact at Flex 100");
+            for (const auto& r : { flex0, flex50, flex100, wide })
+                expect (std::abs (r.outputCentreCents) < 3.0f, "the note centre should still be pulled onto A3");
+        }
+
+        beginTest ("No warble on a sustained, steady note at any Flex/Humanize setting");
+        {
+            for (auto [flex, humanize] : { std::make_pair (0.0f, 0.0f), std::make_pair (100.0f, 0.0f), std::make_pair (100.0f, 100.0f) })
+            {
+                const auto r = measureVibrato (20.0f, flex, humanize, 0.0f, 25.0f, 1.0, 3.0);
+                logMessage (juce::String::formatted ("  steady note sung +25 c, Flex %.0f, Humanize %.0f: wobble out %.2f c RMS, centred %+.1f c",
+                                                      flex, humanize, r.outputWobble, r.outputCentreCents));
+                expect (r.outputWobble < 1.0f, "a steady note picked up a warble");
+                expect (std::abs (r.outputCentreCents) < 3.0f, "a steady note was not pulled in tune");
+            }
+        }
+
+        beginTest ("Humanize: long notes relax (more natural movement late in a held note), onsets stay tight");
+        {
+            const auto off  = measureVibrato (0.0f, 0.0f, 0.0f,   40.0f, 0.0f, 1.0, 3.0);
+            const auto on   = measureVibrato (0.0f, 0.0f, 100.0f, 40.0f, 0.0f, 1.0, 3.0);
+            const auto onsetOff = measureVibrato (0.0f, 0.0f, 0.0f,   40.0f, 0.0f, 0.03, 0.13);
+            const auto onsetOn  = measureVibrato (0.0f, 0.0f, 100.0f, 40.0f, 0.0f, 0.03, 0.13);
+            logMessage (juce::String::formatted ("  held note (1-3 s): wobble out %.1f c (Humanize 0) vs %.1f c (Humanize 100); first 100 ms: %.1f c vs %.1f c",
+                                                  off.outputWobble, on.outputWobble, onsetOff.outputWobble, onsetOn.outputWobble));
+            expect (on.outputWobble > off.outputWobble + 3.0f, "Humanize did not relax the held note");
+            expect (std::abs (onsetOn.outputWobble - onsetOff.outputWobble) < 1.0f, "Humanize changed the note onset");
+        }
+
+        beginTest ("Live pitch frames for the note view match the engine (detected, target, corrected)");
+        {
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (sampleRate, blockSize);
+            setFloatParam (processor, Params::retuneSpeed, 0.0f);
+
+            // A3 sung 40 cents sharp, 1.5 s (fits the 1024-frame FIFO).
+            const float sungHz = 220.0f * std::pow (2.0f, 40.0f / 1200.0f);
+            runThroughProcessor (processor, makeHarmonicTone (sungHz, (int) (1.5 * sampleRate)));
+
+            std::vector<PitchCorrector::PitchFrame> frames (1024);
+            const int got = processor.popPitchFrames (frames.data(), (int) frames.size());
+            int voiced = 0, matching = 0;
+            for (int i = got / 2; i < got; ++i) // second half: steady state
+            {
+                const auto& f = frames[(size_t) i];
+                if (! f.voiced)
+                    continue;
+                ++voiced;
+                const bool ok = f.targetMidi == 57
+                             && std::abs (f.detectedMidi - 57.4f) < 0.02f
+                             && std::abs (f.correctedMidi - 57.0f) < 0.02f;
+                matching += ok ? 1 : 0;
+            }
+
+            logMessage (juce::String::formatted ("  %d frames (one per ~5 ms), %d voiced in steady state, %d match the engine", got, voiced, matching));
+            expect (got > 250 && got < 320, "expected one frame per ~5 ms");
+            expect (voiced > 0 && matching == voiced, "published frames disagree with the engine");
         }
 
         beginTest ("Hard tuning jumps to a new note quickly");
@@ -642,6 +769,33 @@ public:
             logMessage (juce::String::formatted ("  %% of one core in real time, 48 kHz stereo: Pitch off %.2f%%, Pitch on %.2f%% (of which detector %.2f%%, shifter %.2f%%)",
                                                   off, on, detectorOnly, juce::jmax (0.0, on - off - detectorOnly)));
             expect (on < 50.0, "processing is unexpectedly slow");
+        }
+
+        const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_SNAPSHOT_DIR", {});
+        if (snapshotDir.isNotEmpty())
+        {
+            beginTest ("Snapshot the Studio note view after a sung phrase");
+            juce::ScopedJuceInitialiser_GUI gui;
+            YoVoxAudioProcessor processor;
+            processor.prepareToPlay (sampleRate, blockSize);
+            setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Major));
+            setFloatParam (processor, Params::retuneSpeed, 20.0f);
+            processor.setStudioMode (true);
+
+            std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+            editor->setSize (960, 760);
+
+            const auto phrase = makeSungPhrase(); // ~4.3 s: fits the frame FIFO
+            runThroughProcessor (processor, phrase);
+            if (auto* view = dynamic_cast<PitchNoteView*> (editor->findChildWithID ("pitchNoteView")))
+                view->pollEngine();
+
+            const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+            juce::File file (snapshotDir + "/studio-note-view.png");
+            file.deleteFile();
+            if (auto stream = file.createOutputStream())
+                juce::PNGImageFormat().writeImageToStream (image, *stream);
+            expect (file.existsAsFile());
         }
 
         const auto renderDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_RENDER_DIR", {});

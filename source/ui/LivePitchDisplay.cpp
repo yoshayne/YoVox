@@ -130,6 +130,21 @@ void LivePitchDisplay::resized()
 {
     auto area = getLocalBounds().reduced (8);
 
+    if (getWidth() > 3 * getHeight())
+    {
+        // Strip layout (Studio, under the note view): note on the left, the
+        // other readouts in two rows of three.
+        noteLabel.setBounds (area.removeFromLeft (110));
+        const int columnWidth = area.getWidth() / 3;
+        auto top = area.removeFromTop (area.getHeight() / 2);
+        centsLabel.setBounds (top.removeFromLeft (columnWidth));
+        voicingLabel.setBounds (top.removeFromLeft (columnWidth));
+        confidenceLabel.setBounds (top);
+        targetLabel.setBounds (area.removeFromLeft (columnWidth));
+        correctionLabel.setBounds (area.removeFromLeft (columnWidth));
+        return;
+    }
+
     noteLabel.setBounds (area.removeFromTop (48));
     centsLabel.setBounds (area.removeFromTop (24));
     voicingLabel.setBounds (area.removeFromTop (22));

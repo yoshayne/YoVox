@@ -60,6 +60,17 @@ public:
         float correctedF0Hz = 0.0f;    // detected pitch shifted by correctionCents
     };
 
+    // One live pitch reading for the Studio note view, published every
+    // ~5 ms through a lock-free single-producer/single-consumer FIFO.
+    // Pitches are fractional MIDI notes; detectedMidi < 0 means no pitch.
+    struct PitchFrame
+    {
+        float detectedMidi = -1.0f;   // what the singer sang (per-cycle measurement)
+        float correctedMidi = -1.0f;  // what YoVox outputs
+        int targetMidi = -1;          // the note being aimed for
+        bool voiced = false;
+    };
+
     void prepare (double sampleRate);
 
     int getLatencySamples (Params::LatencyMode mode) const noexcept;
@@ -68,6 +79,15 @@ public:
     // run at this rate; per-sample smoothing handles the rest.
     void setQuantiserParams (int keyIndex, int scaleIndex, const std::array<bool, 12>& noteMask,
                               float amountPercent, float retuneSpeedMs, float refTuningHz);
+
+    // Called once per block. Flex-Tune keeps that share of the fast pitch
+    // movement (vibrato, scoops) while the note centre is still tuned;
+    // Humanize lengthens the retune time the longer a note is held
+    // (SPEC_DSP.md 6.2). The voice range bounds the per-cycle tracker.
+    void setExpressionParams (float flexTunePercent, float humanizePercent, float voiceMinHz, float voiceMaxHz);
+
+    // Message thread (single consumer). Returns the number of frames copied.
+    int popFrames (PitchFrame* destination, int maxFrames);
 
     // Called once per block with the latest PitchDetector result.
     void setDetectedPitch (float f0Hz, bool voiced);
@@ -156,6 +176,29 @@ private:
     float amountPercent = 100.0f;
     float refTuningHz = 440.0f;
     float retuneSpeedMs = Params::retuneSpeedDefaultMs;
+    float flexTunePercent = 0.0f;
+    float humanizePercent = 0.0f;
+    float voiceMinHz = 60.0f;
+    float voiceMaxHz = 1200.0f;
+
+    // Flex-Tune / Humanize state, per cycle: the deviation from the target
+    // split into a slow part (the note centre, ~2.5 Hz two-pole low-pass)
+    // and the fast remainder (vibrato, scoops); time held on this note.
+    bool expressionStateValid = false;
+    int expressionTargetMidi = -1;
+    double slowDeviationStage1 = 0.0;
+    double slowDeviationStage2 = 0.0;
+    double sustainedSamples = 0.0;
+
+    // Live pitch frames for the UI.
+    static constexpr int frameFifoSize = 1024;
+    juce::AbstractFifo frameFifo { frameFifoSize };
+    std::array<PitchFrame, frameFifoSize> frameBuffer {};
+    int samplesUntilNextFrame = 0;
+    int framePeriodSamples = 240;
+    float lastFrameDetectedMidi = -1.0f;
+    float lastFrameCorrectionCents = 0.0f;
+    void pushFrame (bool voiced) noexcept;
 
     bool hasLastTarget = false;
     int lastTargetMidi = 69;
@@ -168,6 +211,7 @@ private:
     int markCount = 0;
     double nextMarkPosition = 0.0;
     double lastLocalPeriod = 0.0;      // 0 = no reliable local measurement yet
+    double trackerLevel = 0.0;         // recent mean-square level, slowly decaying
     float lastSmoothedCents = 0.0f;    // carried across gaps so notes glide at slow Retune
     std::vector<float> monoScratch;    // preallocated workspace for measureLocalPeriod
     std::vector<double> lagScores;

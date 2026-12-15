@@ -12,8 +12,10 @@
 // view of one APVTS parameter through a JUCE attachment, so Quick and Studio
 // edit exactly the same values (CLAUDE.md ground rule 1).
 //
-// Quick shows Key, Scale, Retune and Correction. Studio adds Voice Range,
-// Latency Mode, and the 12-note custom mask (used when Scale = Custom).
+// Both modes show Key, Scale, Retune, Correction, Flex-Tune and Humanize
+// (SPEC_UI.md 2.2). Studio adds Voice Range, Latency Mode, and the 12-note
+// custom mask (used when Scale = Custom). Lays itself out in a wide area
+// (Quick) or a narrow side panel (Studio).
 // Functional layout only - the visual design pass is M8.
 class PitchControls final : public juce::Component
 {
@@ -34,14 +36,14 @@ private:
     juce::ComboBox keyBox, scaleBox, voiceRangeBox, latencyModeBox;
     juce::Label keyLabel, scaleLabel, voiceRangeLabel, latencyModeLabel;
 
-    juce::Slider retuneSlider, amountSlider;
-    juce::Label retuneLabel, amountLabel;
+    juce::Slider retuneSlider, amountSlider, flexSlider, humanizeSlider;
+    juce::Label retuneLabel, amountLabel, flexLabel, humanizeLabel;
 
     juce::Label noteMaskLabel;
     std::array<juce::TextButton, Params::numNoteMaskSlots> noteMaskButtons;
 
     std::unique_ptr<ComboAttachment> keyAttachment, scaleAttachment, voiceRangeAttachment, latencyModeAttachment;
-    std::unique_ptr<SliderAttachment> retuneAttachment, amountAttachment;
+    std::unique_ptr<SliderAttachment> retuneAttachment, amountAttachment, flexAttachment, humanizeAttachment;
     std::array<std::unique_ptr<ButtonAttachment>, Params::numNoteMaskSlots> noteMaskAttachments;
 
     bool studioMode = false;

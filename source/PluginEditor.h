@@ -6,7 +6,9 @@
 #include "PluginProcessor.h"
 #include "ui/ChainStrip.h"
 #include "ui/LivePitchDisplay.h"
+#include "ui/KeyboardWidget.h"
 #include "ui/PitchControls.h"
+#include "ui/PitchNoteView.h"
 
 // The Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle and chain
 // strip are real and wired to APVTS/presentation state. Pitch has a real
@@ -55,6 +57,8 @@ private:
     juce::Label moduleMainAreaLabel;
     LivePitchDisplay livePitchDisplay;
     PitchControls pitchControls;
+    PitchNoteView pitchNoteView;     // Studio: scrolling note view
+    KeyboardWidget keyboardWidget;   // Quick: scale-aware keyboard
     juce::Rectangle<int> moduleMainArea;
 
     juce::Slider inTrimSlider;
