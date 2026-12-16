@@ -3,7 +3,13 @@
 
 #include <cmath>
 
-#include "dsp/MacroEngine.h"
+namespace
+{
+    float peakToDb (float peak) noexcept
+    {
+        return peak > 1.0e-5f ? 20.0f * std::log10 (peak) : -100.0f;
+    }
+}
 
 YoVoxAudioProcessor::YoVoxAudioProcessor()
     : AudioProcessor (BusesProperties()
@@ -11,24 +17,6 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
                            .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", Params::createParameterLayout())
 {
-    inTrimDbParam     = apvts.getRawParameterValue (Params::inTrim);
-    outGainDbParam    = apvts.getRawParameterValue (Params::outGain);
-    bypassParam       = apvts.getRawParameterValue (Params::bypass);
-    mixParam          = apvts.getRawParameterValue (Params::mix);
-    latencyModeParam  = apvts.getRawParameterValue (Params::latencyMode);
-    pitchOnParam      = apvts.getRawParameterValue (Params::moduleOnParamId (Params::ModuleSlot::Pitch));
-    voiceRangeParam   = apvts.getRawParameterValue (Params::voiceRange);
-    refTuningParam    = apvts.getRawParameterValue (Params::refTuning);
-    keyParam          = apvts.getRawParameterValue (Params::key);
-    scaleParam        = apvts.getRawParameterValue (Params::scale);
-    retuneSpeedParam  = apvts.getRawParameterValue (Params::retuneSpeed);
-    amountParam       = apvts.getRawParameterValue (Params::amount);
-    flexTuneParam     = apvts.getRawParameterValue (Params::flexTune);
-    humanizeParam     = apvts.getRawParameterValue (Params::humanize);
-
-    for (int i = 0; i < Params::numNoteMaskSlots; ++i)
-        noteMaskParams[(size_t) i] = apvts.getRawParameterValue (Params::noteMaskParamIds[(size_t) i]);
-
     auto param = [this] (const juce::String& id)
     {
         auto* p = apvts.getRawParameterValue (id);
@@ -36,9 +24,33 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
         return p;
     };
 
-    toneOnParam  = param (Params::moduleOnParamId (Params::ModuleSlot::Tone));
-    compOnParam  = param (Params::moduleOnParamId (Params::ModuleSlot::Comp));
-    deEssOnParam = param (Params::moduleOnParamId (Params::ModuleSlot::DeEss));
+    inTrimDbParam     = param (Params::inTrim);
+    outGainDbParam    = param (Params::outGain);
+    bypassParam       = param (Params::bypass);
+    mixParam          = param (Params::mix);
+    latencyModeParam  = param (Params::latencyMode);
+    pitchOnParam      = param (Params::moduleOnParamId (Params::ModuleSlot::Pitch));
+    voiceRangeParam   = param (Params::voiceRange);
+    refTuningParam    = param (Params::refTuning);
+    keyParam          = param (Params::key);
+    scaleParam        = param (Params::scale);
+    retuneSpeedParam  = param (Params::retuneSpeed);
+    amountParam       = param (Params::amount);
+    flexTuneParam     = param (Params::flexTune);
+    humanizeParam     = param (Params::humanize);
+
+    for (int i = 0; i < Params::numNoteMaskSlots; ++i)
+        noteMaskParams[(size_t) i] = param (Params::noteMaskParamIds[(size_t) i]);
+
+    toneOnParam     = param (Params::moduleOnParamId (Params::ModuleSlot::Tone));
+    compOnParam     = param (Params::moduleOnParamId (Params::ModuleSlot::Comp));
+    deEssOnParam    = param (Params::moduleOnParamId (Params::ModuleSlot::DeEss));
+    saturateOnParam = param (Params::moduleOnParamId (Params::ModuleSlot::Saturate));
+    spaceOnParam    = param (Params::moduleOnParamId (Params::ModuleSlot::Space));
+
+    macroCleanHypeParam       = param (Params::macroCleanHype);
+    macroNaturalHardTuneParam = param (Params::macroNaturalHardTune);
+    macroDryWetSpaceParam     = param (Params::macroDryWetSpace);
 
     eqHpOnParam    = param (Params::eqHpOn);
     eqHpFreqParam  = param (Params::eqHpFreq);
@@ -74,19 +86,27 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     dsModeParam         = param (Params::dsMode);
     deEssIntensityParam = param (Params::quickDeEssIntensity);
 
-    jassert (inTrimDbParam != nullptr);
-    jassert (outGainDbParam != nullptr);
-    jassert (bypassParam != nullptr);
-    jassert (mixParam != nullptr);
-    jassert (latencyModeParam != nullptr);
-    jassert (pitchOnParam != nullptr);
-    jassert (voiceRangeParam != nullptr);
-    jassert (refTuningParam != nullptr);
-    jassert (keyParam != nullptr);
-    jassert (scaleParam != nullptr);
-    jassert (retuneSpeedParam != nullptr);
-    jassert (amountParam != nullptr);
-    jassert (flexTuneParam != nullptr && humanizeParam != nullptr);
+    satDriveParam = param (Params::satDrive);
+    satTypeParam  = param (Params::satType);
+    satToneParam  = param (Params::satTone);
+    satMixParam   = param (Params::satMix);
+
+    revSizeParam     = param (Params::revSize);
+    revDecayParam    = param (Params::revDecay);
+    revPreDelayParam = param (Params::revPreDelay);
+    revDampParam     = param (Params::revDamp);
+    revMixParam      = param (Params::revMix);
+    dlyTimeParam     = param (Params::dlyTime);
+    dlySyncParam     = param (Params::dlySync);
+    dlyNoteParam     = param (Params::dlyNote);
+    dlyFeedbackParam = param (Params::dlyFeedback);
+    dlyFilterParam   = param (Params::dlyFilter);
+    dlyMixParam      = param (Params::dlyMix);
+    dlyPingPongParam = param (Params::dlyPingPong);
+    revDuckParam     = param (Params::revDuck);
+    dlyDuckParam     = param (Params::dlyDuck);
+    duckReleaseParam = param (Params::duckRelease);
+    limiterOnParam   = param (Params::limiterOn);
 }
 
 void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -95,26 +115,36 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     inTrimGain.reset (sampleRate, smoothingSeconds);
     outGainGain.reset (sampleRate, smoothingSeconds);
+    bypassMix.reset (sampleRate, smoothingSeconds);
 
     inTrimGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
     outGainGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
+    bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
 
     pitchDetector.prepare (sampleRate, samplesPerBlock);
     pitchCorrector.prepare (sampleRate);
 
     currentSampleRate.store (sampleRate, std::memory_order_relaxed);
-    updateModuleSettings();
+    updateModuleSettings (currentOffsets());
     toneEq.prepare (sampleRate, 2);
     compressor.prepare (sampleRate);
     deEsser.prepare (sampleRate);
+    saturator.prepare (sampleRate, chunkSize);
+    space.prepare (sampleRate, chunkSize);
+    limiter.prepare (sampleRate);
+    mixDryDelay.prepare (saturator.getLatencySamples());
 
-    // Pitch is the only module that adds latency so far (M6/M7 modules will
-    // add their own, delay-matched the same way). Report it now so it's
-    // correct from the very first block, not just after processBlock's live
-    // mode-change check below has run once (SPEC_DSP.md Section 5).
+    // Room for the longest total latency plus one whole segment (the bypass
+    // reads up to that far back).
+    inputHistorySize = getTotalLatencySamples (Params::LatencyMode::HighQuality) + maxSegmentSize + 2;
+    for (auto& h : inputHistory)
+        h.assign ((size_t) inputHistorySize, 0.0f);
+    inputHistoryWritePos = 0;
+
+    // Report the latency now so it's correct from the very first block
+    // (SPEC_DSP.md Section 5).
     lastReportedLatencyModeIndex = (int) std::round (latencyModeParam->load());
-    setLatencySamples (pitchCorrector.getLatencySamples (
-        static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex)));
+    setLatencySamples (getTotalLatencySamples (static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex)));
 }
 
 void YoVoxAudioProcessor::releaseResources()
@@ -132,6 +162,32 @@ bool YoVoxAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) co
     return mainIn == mainOut;
 }
 
+int YoVoxAudioProcessor::getTotalLatencySamples (Params::LatencyMode mode) const noexcept
+{
+    return pitchCorrector.getLatencySamples (mode) + saturator.getLatencySamples() + limiter.getLatencySamples();
+}
+
+float YoVoxAudioProcessor::resolveDelayTimeMs() const noexcept
+{
+    if (dlySyncParam->load() > 0.5f)
+    {
+        const int note = juce::jlimit (0, (int) Params::dlyNoteBeats.size() - 1, (int) std::round (dlyNoteParam->load()));
+        const double ms = Params::dlyNoteBeats[(size_t) note] * 60000.0 / hostBpm.load (std::memory_order_relaxed);
+        return (float) juce::jlimit ((double) Params::dlyTimeMinMs, (double) Params::dlySyncedMaxMs, ms);
+    }
+
+    return dlyTimeParam->load();
+}
+
+void YoVoxAudioProcessor::readHostTempo() noexcept
+{
+    if (auto* host = getPlayHead())
+        if (const auto position = host->getPosition())
+            if (const auto bpm = position->getBpm())
+                if (*bpm > 1.0)
+                    hostBpm.store (juce::jlimit (20.0, 999.0, *bpm), std::memory_order_relaxed);
+}
+
 void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -143,82 +199,118 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     for (auto ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
 
-    const bool bypassed = bypassParam->load() > 0.5f;
+    readHostTempo();
 
-    if (bypassed)
+    const int latencyModeIndex = (int) std::round (latencyModeParam->load());
+    if (latencyModeIndex != lastReportedLatencyModeIndex)
     {
-        // True pass-through: leave the buffer exactly as the host handed it
-        // to us, so a bypass null test is bit-exact.
-        return;
+        lastReportedLatencyModeIndex = latencyModeIndex;
+        setLatencySamples (getTotalLatencySamples (static_cast<Params::LatencyMode> (latencyModeIndex)));
     }
 
+    const int numChannels = juce::jmin (totalNumOutputChannels, 2);
+    const int numSamples = buffer.getNumSamples();
+
+    if (numChannels <= 0 || numSamples <= 0)
+        return;
+
+    inputPeakDb.store (peakToDb (buffer.getMagnitude (0, numSamples)), std::memory_order_relaxed);
+
+    // Very large host blocks are handled in segments, so the preallocated
+    // bypass history always covers a whole segment.
+    for (int start = 0; start < numSamples; start += maxSegmentSize)
+    {
+        const int count = juce::jmin (maxSegmentSize, numSamples - start);
+        float* channels[2] = { buffer.getWritePointer (0, start),
+                               numChannels > 1 ? buffer.getWritePointer (1, start) : nullptr };
+        processSegment (channels, numChannels, count);
+    }
+
+    outputPeakDb.store (peakToDb (buffer.getMagnitude (0, numSamples)), std::memory_order_relaxed);
+}
+
+MacroEngine::Offsets YoVoxAudioProcessor::currentOffsets() const noexcept
+{
+    if (! macrosEnabled.load (std::memory_order_relaxed))
+        return {}; // no offsets, every scale factor 1 (the same as every macro at neutral)
+
+    return MacroEngine::computeOffsets (macroCleanHypeParam->load(),
+                                        macroNaturalHardTuneParam->load(),
+                                        macroDryWetSpaceParam->load(),
+                                        compIntensityParam->load(),
+                                        deEssIntensityParam->load());
+}
+
+void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannels, int numSamples)
+{
+    // Keep the raw input for the delay-matched global Bypass.
+    for (int i = 0; i < numSamples; ++i)
+    {
+        for (int ch = 0; ch < numChannels; ++ch)
+            inputHistory[(size_t) ch][(size_t) inputHistoryWritePos] = channels[ch][i];
+
+        if (++inputHistoryWritePos >= inputHistorySize)
+            inputHistoryWritePos = 0;
+    }
+
+    bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
     inTrimGain.setTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
     outGainGain.setTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
-
-    const auto numSamples = buffer.getNumSamples();
 
     // Input Trim first (CLAUDE.md Section 1's chain order) - detection and
     // correction, below, see the trimmed signal, not the raw host input.
     for (int i = 0; i < numSamples; ++i)
     {
         const auto trim = inTrimGain.getNextValue();
-        for (int ch = 0; ch < totalNumOutputChannels; ++ch)
-            buffer.getWritePointer (ch)[i] *= trim;
+        for (int ch = 0; ch < numChannels; ++ch)
+            channels[ch][i] *= trim;
     }
 
     const bool pitchOn = pitchOnParam->load() > 0.5f;
+    const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
 
-    // Detection only runs while pitchOn is on (pitchOn's real, CPU-only
-    // effect since M3); the corrector's own moduleOn gate inside
-    // processSample() below is what keeps the chain's reported latency
-    // constant regardless (CLAUDE.md ground rule 3).
+    // Detection only runs while pitchOn is on; the corrector's own moduleOn
+    // gate inside processSample() keeps the latency constant regardless
+    // (CLAUDE.md ground rule 3).
     if (pitchOn)
     {
-        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
-        pitchDetector.processBlock (buffer.getArrayOfReadPointers(), totalNumInputChannels,
-                                     numSamples, bounds.minHz, bounds.maxHz);
-
+        pitchDetector.processBlock (channels, numChannels, numSamples, bounds.minHz, bounds.maxHz);
         const auto detected = pitchDetector.getSnapshot();
         pitchCorrector.setDetectedPitch (detected.f0Hz, detected.voiced);
     }
+
+    // Macros: offsets on top of the user's values, clamped to each
+    // parameter's range (SPEC_DSP.md Section 2's application order).
+    const auto offsets = currentOffsets();
 
     std::array<bool, Params::numNoteMaskSlots> noteMask {};
     for (int i = 0; i < Params::numNoteMaskSlots; ++i)
         noteMask[(size_t) i] = noteMaskParams[(size_t) i]->load() > 0.5f;
 
-    {
-        const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
-        pitchCorrector.setExpressionParams (flexTuneParam->load(), humanizeParam->load(), bounds.minHz, bounds.maxHz);
-    }
+    pitchCorrector.setExpressionParams (juce::jlimit (0.0f, 100.0f, flexTuneParam->load() + offsets.flexTunePts),
+                                        juce::jlimit (0.0f, 100.0f, humanizeParam->load() + offsets.humanizePts),
+                                        bounds.minHz, bounds.maxHz);
 
     pitchCorrector.setQuantiserParams ((int) std::round (keyParam->load()),
                                         (int) std::round (scaleParam->load()),
                                         noteMask,
-                                        amountParam->load(),
-                                        retuneSpeedParam->load(),
+                                        juce::jlimit (0.0f, 100.0f, amountParam->load() + offsets.amountPts),
+                                        juce::jlimit (Params::retuneSpeedMinMs, Params::retuneSpeedMaxMs,
+                                                      retuneSpeedParam->load() + offsets.retuneSpeedMs),
                                         refTuningParam->load());
 
-    const int latencyModeIndex = (int) std::round (latencyModeParam->load());
-    if (latencyModeIndex != lastReportedLatencyModeIndex)
-    {
-        lastReportedLatencyModeIndex = latencyModeIndex;
-        setLatencySamples (pitchCorrector.getLatencySamples (
-            static_cast<Params::LatencyMode> (latencyModeIndex)));
-    }
+    updateModuleSettings (offsets);
 
     const auto latencyMode = static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex);
+    const int totalLatency = getTotalLatencySamples (latencyMode);
     const float mixAmount = mixParam->load() / 100.0f;
-
-    updateModuleSettings();
-
-    const int numChannels = juce::jmin (totalNumOutputChannels, 2);
     const bool postEq = eqAnalyzerPost.load (std::memory_order_relaxed);
+    const int satLatency = saturator.getLatencySamples();
 
     for (int chunkStart = 0; chunkStart < numSamples; chunkStart += chunkSize)
     {
         const int count = juce::jmin (chunkSize, numSamples - chunkStart);
-        float* wet[2] = { buffer.getWritePointer (0, chunkStart),
-                          numChannels > 1 ? buffer.getWritePointer (1, chunkStart) : nullptr };
+        float* wet[2] = { channels[0] + chunkStart, numChannels > 1 ? channels[1] + chunkStart : nullptr };
         float* dry[2] = { dryScratch.getWritePointer (0), dryScratch.getWritePointer (1) };
 
         // PITCH: per sample. Writes the processed sample back into the
@@ -253,7 +345,7 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             fifo.push (analyzerScratch.data(), count);
         };
 
-        // TONE -> COMP -> DE-ESS
+        // TONE -> COMP -> DE-ESS -> SATURATE -> SPACE
         if (! postEq)
             pushAnalyzer (eqAnalyzerFifo);
 
@@ -267,6 +359,11 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         pushAnalyzer (deEssAnalyzerFifo);
         deEsser.process (wet, numChannels, count);
 
+        saturator.process (wet, numChannels, count);
+        mixDryDelay.process (dry, dry, numChannels, count, satLatency);
+
+        space.process (wet, numChannels, count);
+
         // Global Mix against the latency-aligned dry input, then Output Gain.
         for (int i = 0; i < count; ++i)
         {
@@ -276,6 +373,30 @@ void YoVoxAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             {
                 const float mixed = mixAmount * wet[ch][i] + (1.0f - mixAmount) * dry[ch][i];
                 wet[ch][i] = mixed * out;
+            }
+        }
+
+        // Safety limiter (always delays by its lookahead, on or off).
+        limiter.process (wet, numChannels, count);
+
+        // Global Bypass: the raw input, delayed by exactly the reported
+        // latency, faded in over 20 ms (bit-exact once fully bypassed).
+        for (int i = 0; i < count; ++i)
+        {
+            const float b = bypassMix.getNextValue();
+
+            if (juce::exactlyEqual (b, 0.0f))
+                continue;
+
+            const int samplesBack = (numSamples - 1 - (chunkStart + i)) + totalLatency;
+            int readPos = inputHistoryWritePos - 1 - samplesBack;
+            while (readPos < 0)
+                readPos += inputHistorySize;
+
+            for (int ch = 0; ch < numChannels; ++ch)
+            {
+                const float raw = inputHistory[(size_t) ch][(size_t) readPos];
+                wet[ch][i] = juce::exactlyEqual (b, 1.0f) ? raw : wet[ch][i] + b * (raw - wet[ch][i]);
             }
         }
     }
@@ -306,37 +427,72 @@ ToneEQ::Settings YoVoxAudioProcessor::readToneSettings() const noexcept
     return t;
 }
 
-void YoVoxAudioProcessor::updateModuleSettings() noexcept
+void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) noexcept
 {
-    toneEq.setSettings (readToneSettings());
+    // Every offset below is exactly 0 (and every multiplier exactly 1) at a
+    // macro's neutral position, so the engine then uses the user's values
+    // unchanged (CLAUDE.md ground rule 2, Section 6's macro neutral test).
 
-    // Quick Intensity macros (SPEC_DSP.md Section 4): non-destructive scale
-    // factors on top of the user's Studio values. The three Easy macros are
-    // wired in M7, with the modules they also drive.
-    const auto offsets = MacroEngine::computeOffsets (50.0f, 50.0f, 50.0f,
-                                                      compIntensityParam->load(),
-                                                      deEssIntensityParam->load());
+    // TONE: Clean/Hype moves presence (band 4) and air (band 5).
+    auto tone = readToneSettings();
+    tone.bands[3].gainDb = juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, tone.bands[3].gainDb + o.eqB4GainDb);
+    tone.bands[4].gainDb = juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, tone.bands[4].gainDb + o.eqB5GainDb);
+    toneEq.setSettings (tone);
 
+    // COMP: Clean/Hype offsets, then Quick Compression intensity
+    // (SPEC_DSP.md Section 4: ratio_eff = 1 + (ratio - 1) * I).
     Compressor::Settings c;
-    c.on            = compOnParam->load() > 0.5f;
-    c.thresholdDb   = compThreshParam->load();
-    c.ratio         = 1.0f + (compRatioParam->load() - 1.0f) * offsets.compRatioIntensityScale;
-    c.attackMs      = compAttackParam->load();
-    c.releaseMs     = compReleaseParam->load();
-    c.autoRelease   = compAutoReleaseParam->load() > 0.5f;
-    c.kneeDb        = compKneeParam->load();
-    c.makeupDb      = compMakeupParam->load() * offsets.compMakeupIntensityScale;
-    c.mix           = compMixParam->load() / 100.0f;
+    c.on          = compOnParam->load() > 0.5f;
+    c.thresholdDb = juce::jlimit (Params::compThreshMinDb, Params::compThreshMaxDb, compThreshParam->load() + o.compThreshDb);
+    const float ratio = juce::jlimit (Params::compRatioMin, Params::compRatioMax, compRatioParam->load() + o.compRatio);
+    const float compI = o.compRatioIntensityScale;
+    c.ratio       = juce::exactlyEqual (compI, 1.0f) ? ratio : 1.0f + (ratio - 1.0f) * compI;
+    c.attackMs    = compAttackParam->load();
+    c.releaseMs   = compReleaseParam->load();
+    c.autoRelease = compAutoReleaseParam->load() > 0.5f;
+    c.kneeDb      = compKneeParam->load();
+    c.makeupDb    = compMakeupParam->load() * o.compMakeupIntensityScale;
+    c.mix         = compMixParam->load() / 100.0f;
     c.sidechainHpHz = scHpfParam->load();
     compressor.setSettings (c);
 
+    // DE-ESS: Clean/Hype moves the threshold; Quick Sibilance scales the range.
     DeEsser::Settings d;
     d.on          = deEssOnParam->load() > 0.5f;
-    d.thresholdDb = dsThreshParam->load();
+    d.thresholdDb = juce::jlimit (Params::dsThreshMinDb, Params::dsThreshMaxDb, dsThreshParam->load() + o.dsThreshDb);
     d.frequencyHz = dsFreqParam->load();
-    d.rangeDb     = dsRangeParam->load() * offsets.dsRangeIntensityScale;
+    d.rangeDb     = dsRangeParam->load() * o.dsRangeIntensityScale;
     d.mode        = static_cast<Params::DeEssMode> ((int) std::round (dsModeParam->load()));
     deEsser.setSettings (d);
+
+    // SATURATE: Clean/Hype moves the drive.
+    Saturator::Settings s;
+    s.on    = saturateOnParam->load() > 0.5f;
+    s.drive = juce::jlimit (0.0f, 100.0f, satDriveParam->load() + o.satDrivePts);
+    s.type  = static_cast<Params::SatType> (juce::jlimit (0, 2, (int) std::round (satTypeParam->load())));
+    s.tone  = satToneParam->load();
+    s.mix   = satMixParam->load() / 100.0f;
+    saturator.setSettings (s);
+
+    // SPACE: Dry/Wet Space scales or boosts both mixes and lengthens decay.
+    Space::Settings sp;
+    sp.on = spaceOnParam->load() > 0.5f;
+    sp.reverb.size = revSizeParam->load();
+    sp.reverb.decaySeconds = juce::jlimit (Params::revDecayMinS, Params::revDecayMaxS, revDecayParam->load() * o.revDecayMultiplier);
+    sp.reverb.preDelayMs = revPreDelayParam->load();
+    sp.reverb.damp = revDampParam->load();
+    sp.delay.timeMs = resolveDelayTimeMs();
+    sp.delay.feedback = dlyFeedbackParam->load() / 100.0f;
+    sp.delay.filterHz = dlyFilterParam->load();
+    sp.delay.pingPong = dlyPingPongParam->load() > 0.5f;
+    sp.reverbMix = juce::jlimit (0.0f, 100.0f, revMixParam->load() * o.revMixMultiplier + o.revMixOffsetPts) / 100.0f;
+    sp.delayMix = juce::jlimit (0.0f, 100.0f, dlyMixParam->load() * o.dlyMixMultiplier + o.dlyMixOffsetPts) / 100.0f;
+    sp.reverbDuck = revDuckParam->load() / 100.0f;
+    sp.delayDuck = dlyDuckParam->load() / 100.0f;
+    sp.duckReleaseMs = duckReleaseParam->load();
+    space.setSettings (sp);
+
+    limiter.setEnabled (limiterOnParam->load() > 0.5f);
 }
 
 juce::AudioProcessorEditor* YoVoxAudioProcessor::createEditor()
@@ -361,9 +517,11 @@ void YoVoxAudioProcessor::setStateInformation (const void* data, int sizeInBytes
 
     const int savedVersion = xmlState->getIntAttribute ("stateVersion", 1);
 
-    // No migrations exist yet (only stateVersion 1 has ever shipped). When a
-    // future milestone bumps Params::currentStateVersion, add migration code
-    // here keyed off savedVersion before calling replaceState.
+    // No migrations exist yet (only stateVersion 1 has ever shipped). M7
+    // only added new parameter IDs, which APVTS fills with their defaults
+    // when an older project doesn't have them. When a future milestone
+    // bumps Params::currentStateVersion, add migration code here keyed off
+    // savedVersion before calling replaceState.
     juce::ignoreUnused (savedVersion);
 
     apvts.replaceState (juce::ValueTree::fromXml (*xmlState));

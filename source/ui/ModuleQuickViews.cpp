@@ -133,3 +133,180 @@ void DeEssQuickView::resized()
     const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
     intensityKnob.setBounds (area.withSizeKeepingCentre (size, size));
 }
+
+//==============================================================================
+SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
+{
+    ControlStyle::knob (*this, driveKnob, driveLabel, "Drive", 90);
+    driveKnob.setTextValueSuffix (" %");
+    driveKnob.setTooltip ("How hard the voice drives the saturation. The first 10% fades it in from clean; "
+                          "the level stays about the same as you turn it up.");
+    driveAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::satDrive, driveKnob);
+
+    ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
+    ControlStyle::label (*this, typeLabel, typeBox, "Type");
+    typeBox.setTooltip ("Tape: smooth and warm. Tube: rich, adds even harmonics. Soft Clip: firmer and more forward.");
+    typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::satType, typeBox);
+}
+
+void SaturateQuickView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    auto side = area.removeFromRight (juce::jmin (200, area.getWidth() / 3));
+    typeBox.setBounds (side.withSizeKeepingCentre (side.getWidth() - 20, 28));
+
+    area.removeFromTop (22);
+    const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
+    driveKnob.setBounds (area.withSizeKeepingCentre (size, size));
+}
+
+//==============================================================================
+SpaceQuickView::SpaceQuickView (YoVoxAudioProcessor& p) : processor (p)
+{
+    for (auto* b : { &reverbButton, &delayButton })
+    {
+        ControlStyle::toggle (*this, *b, b->getButtonText());
+        b->setRadioGroupId (0x5ace);
+        b->setClickingTogglesState (false);
+    }
+
+    reverbButton.onClick = [this] { processor.apvts.state.setProperty (Params::spaceQuickSideProperty, 0, nullptr); };
+    delayButton.onClick  = [this] { processor.apvts.state.setProperty (Params::spaceQuickSideProperty, 1, nullptr); };
+
+    struct Spec { const juce::String* id; const char* name; const char* tip; };
+    const std::array<Spec, numKnobs> reverbSpecs {{
+        { &Params::revMix, "Mix", "How much reverb. Up to 50% the dry voice stays at full level." },
+        { &Params::revDecay, "Decay", "How long the reverb tail lasts (seconds)." },
+        { &Params::revPreDelay, "Pre-Delay", "A short gap before the reverb starts, so the words stay clear." },
+        { &Params::revDuck, "Duck", "Turns the reverb down while you sing; it comes back between phrases." } }};
+    const std::array<Spec, numKnobs> delaySpecs {{
+        { &Params::dlyMix, "Mix", "How much delay. Up to 50% the dry voice stays at full level." },
+        { &Params::dlyFeedback, "Feedback", "How many repeats (higher = more echoes)." },
+        { &Params::dlyTime, "Time", "Time between echoes. With Sync on (Studio), pick a note value instead." },
+        { &Params::dlyDuck, "Duck", "Turns the echoes down while you sing; they come back between phrases." } }};
+
+    for (size_t i = 0; i < (size_t) numKnobs; ++i)
+    {
+        ControlStyle::knob (*this, reverbKnobs[i], reverbLabels[i], reverbSpecs[i].name);
+        reverbKnobs[i].setTooltip (reverbSpecs[i].tip);
+        reverbAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
+
+        ControlStyle::knob (*this, delayKnobs[i], delayLabels[i], delaySpecs[i].name);
+        delayKnobs[i].setTooltip (delaySpecs[i].tip);
+        delayAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
+    }
+
+    ControlStyle::combo (*this, noteBox, Params::dlyNoteChoices);
+    noteBox.setTooltip ("Echo time as a note value at the song tempo (Sync is on).");
+    noteAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::dlyNote, noteBox);
+
+    addAndMakeVisible (duckMeter);
+    duckMeter.setTooltip ("How far the effect is turned down right now by ducking (live from the engine).");
+
+    processor.apvts.state.addListener (this);
+    refreshSide();
+    startTimerHz (30);
+}
+
+SpaceQuickView::~SpaceQuickView()
+{
+    processor.apvts.state.removeListener (this);
+}
+
+void SpaceQuickView::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
+{
+    if (tree == processor.apvts.state && property == Params::spaceQuickSideProperty)
+        refreshSide();
+}
+
+void SpaceQuickView::refreshSide()
+{
+    showingDelay = (int) processor.apvts.state.getProperty (Params::spaceQuickSideProperty, 0) == 1;
+    reverbButton.setToggleState (! showingDelay, juce::dontSendNotification);
+    delayButton.setToggleState (showingDelay, juce::dontSendNotification);
+    timerCallback();
+    resized();
+}
+
+void SpaceQuickView::timerCallback()
+{
+    const bool synced = processor.apvts.getRawParameterValue (Params::dlySync)->load() > 0.5f;
+
+    for (size_t i = 0; i < (size_t) numKnobs; ++i)
+    {
+        reverbKnobs[i].setVisible (! showingDelay);
+        reverbLabels[i].setVisible (! showingDelay);
+        const bool hideForSync = (int) i == time && synced;
+        delayKnobs[i].setVisible (showingDelay && ! hideForSync);
+        delayLabels[i].setVisible (showingDelay);
+    }
+
+    noteBox.setVisible (showingDelay && synced);
+    duckMeter.setValueDb (-(showingDelay ? processor.getDelayDuckDb() : processor.getReverbDuckDb()));
+}
+
+void SpaceQuickView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    duckMeter.setBounds (area.removeFromRight (70));
+    area.removeFromRight (8);
+
+    auto buttons = area.removeFromTop (30);
+    auto pair = buttons.withSizeKeepingCentre (juce::jmin (240, buttons.getWidth()), 28);
+    reverbButton.setBounds (pair.removeFromLeft (pair.getWidth() / 2).reduced (2, 0));
+    delayButton.setBounds (pair.reduced (2, 0));
+    area.removeFromTop (12);
+
+    auto knobArea = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 170));
+    ControlStyle::layoutRow (knobArea, { &reverbKnobs[mix], &reverbKnobs[decay], &reverbKnobs[time], &reverbKnobs[duck] }, 130);
+    ControlStyle::layoutRow (knobArea, { &delayKnobs[mix], &delayKnobs[decay], &delayKnobs[time], &delayKnobs[duck] }, 130);
+
+    // The note selector sits where the Time knob is.
+    noteBox.setBounds (delayKnobs[time].getBounds().withSizeKeepingCentre (delayKnobs[time].getWidth(), 28));
+}
+
+//==============================================================================
+EasyControls::EasyControls (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct Spec { const juce::String* id; const char* name; const char* tip; };
+    const std::array<Spec, 3> specs {{
+        { &Params::macroCleanHype, "Clean / Hype",
+          "50% = exactly your settings. Toward Hype: more compression (threshold down to -6 dB, ratio up to +1.5), "
+          "more presence (+2 dB) and air (+3 dB), more drive (+20), and the de-esser works harder (threshold -3 dB). "
+          "Toward Clean: the opposite, more gently." },
+        { &Params::macroNaturalHardTune, "Natural / Hard-Tune",
+          "50% = exactly your settings. Toward Hard-Tune: faster retune (down to 0 ms), more correction (+15), "
+          "less Flex-Tune (-20) and less Humanize (-15) for the robotic sound. Toward Natural: slower and looser." },
+        { &Params::macroDryWetSpace, "Dry / Wet Space",
+          "50% = exactly your settings. Toward Dry: reverb and delay fade out (0% = none). Toward Wet: more reverb "
+          "(+25) and delay (+15) and a 25% longer reverb tail." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], labels[i], specs[i].name);
+        knobs[i].setTextValueSuffix (" %");
+        knobs[i].setDoubleClickReturnValue (true, Params::macroNeutral);
+        knobs[i].setTooltip (specs[i].tip);
+        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+}
+
+void EasyControls::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat();
+    g.setColour (YoVoxColours::panel);
+    g.fillRoundedRectangle (r, 6.0f);
+    g.setColour (YoVoxColours::panelEdge);
+    g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+
+    g.setColour (YoVoxColours::gold);
+    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+    g.drawText ("EASY CONTROLS", getLocalBounds().removeFromLeft (130).reduced (12, 0), juce::Justification::centredLeft);
+}
+
+void EasyControls::resized()
+{
+    auto area = getLocalBounds().reduced (6);
+    area.removeFromLeft (130);
+    ControlStyle::layoutRow (area, { &knobs[0], &knobs[1], &knobs[2] }, 170);
+}

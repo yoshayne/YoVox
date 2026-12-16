@@ -208,3 +208,160 @@ public:
 };
 
 static ModuleViewTestsM6 moduleViewTestsM6;
+
+//==============================================================================
+// M7 UI checks: every module has a view in both modes, Easy Controls are
+// Quick-only views of the three macro parameters, the latency readout shows
+// the engine's reported latency, and the Space Reverb/Delay selector is
+// presentation-only. With YOVOX_SNAPSHOT_DIR set, also writes PNGs.
+class ModuleViewTestsM7 final : public juce::UnitTest
+{
+public:
+    ModuleViewTestsM7() : juce::UnitTest ("Module views - M7", "YoVox") {}
+
+    void runTest() override
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+
+        beginTest ("Saturate and Space have a view in each mode, and only the right one is visible");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            expect (strip != nullptr);
+
+            struct Case { Params::ModuleSlot slot; const char* quickId; const char* studioId; };
+            for (const auto& c : { Case { Params::ModuleSlot::Saturate, "saturateQuickView", "saturateStudioView" },
+                                   Case { Params::ModuleSlot::Space, "spaceQuickView", "spaceStudioView" } })
+            {
+                auto* quick = editor->findChildWithID (c.quickId);
+                auto* studio = editor->findChildWithID (c.studioId);
+                expect (quick != nullptr && studio != nullptr, c.quickId);
+                if (strip == nullptr || quick == nullptr || studio == nullptr)
+                    continue;
+
+                strip->setSelectedModule (c.slot);
+                for (const bool studioMode : { false, true, false })
+                {
+                    p.setStudioMode (studioMode);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                    expect (quick->isVisible() == ! studioMode, c.quickId);
+                    expect (studio->isVisible() == studioMode, c.studioId);
+                    expect (! quick->getBounds().isEmpty() || studioMode);
+                    expect (! studio->getBounds().isEmpty() || ! studioMode);
+                }
+            }
+        }
+
+        beginTest ("Easy Controls: shown in Quick only, and the knobs are the three macro parameters");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* easy = findById<EasyControls> (*editor, "easyControls");
+            expect (easy != nullptr);
+
+            if (easy != nullptr)
+            {
+                p.setStudioMode (false);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                expect (easy->isVisible());
+                p.setStudioMode (true);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                expect (! easy->isVisible());
+
+                const juce::String ids[] = { Params::macroCleanHype, Params::macroNaturalHardTune, Params::macroDryWetSpace };
+                for (int k = 0; k < 3; ++k)
+                {
+                    const float value = 20.0f + 25.0f * (float) k;
+                    easy->getKnob (k).setValue (value, juce::sendNotificationSync);
+                    expectWithinAbsoluteError (plainValue (p, ids[k]), value, 0.05f, ids[k]);
+                }
+
+                // Moving a macro never touches the user's own values (ground rule 2).
+                expectWithinAbsoluteError (plainValue (p, Params::revMix), Params::revMixDefault, 1.0e-4f);
+                expectWithinAbsoluteError (plainValue (p, Params::satDrive), Params::satDriveDefault, 1.0e-4f);
+            }
+        }
+
+        beginTest ("Latency readout shows the engine's reported latency, and the Space selector is presentation-only");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (120); // timer at 30 Hz
+
+            auto* label = findById<juce::Label> (*editor, "latencyLabel");
+            expect (label != nullptr);
+            if (label != nullptr)
+            {
+                const auto expected = "Latency " + juce::String (1000.0 * p.getLatencySamples() / fs, 1) + " ms";
+                expectEquals (label->getText(), expected);
+            }
+
+            std::vector<float> before;
+            for (auto* param : p.getParameters())
+                before.push_back (param->getValue());
+
+            p.apvts.state.setProperty (Params::spaceQuickSideProperty, 1, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+            p.apvts.state.setProperty (Params::spaceQuickSideProperty, 0, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (40);
+
+            size_t i = 0;
+            for (auto* param : p.getParameters())
+                expectEquals (param->getValue(), before[i++], param->getName (40));
+            expectEquals (p.getLatencySamples(), p.getTotalLatencySamples (Params::LatencyMode::Low));
+        }
+
+        const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_SNAPSHOT_DIR", {});
+        if (snapshotDir.isEmpty())
+            return;
+
+        beginTest ("Snapshot the M7 module views");
+        {
+            YoVoxAudioProcessor p;
+            setPlain (p, Params::satDrive, 45.0f);
+            p.prepareToPlay (fs, 512);
+
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            editor->addToDesktop (0);
+            editor->setVisible (true);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            expect (strip != nullptr);
+
+            struct Shot { Params::ModuleSlot slot; bool studio; int spaceSide; const char* name; };
+            for (const auto& shot : { Shot { Params::ModuleSlot::Saturate, false, 0, "m7-saturate-quick" },
+                                      Shot { Params::ModuleSlot::Saturate, true, 0, "m7-saturate-studio" },
+                                      Shot { Params::ModuleSlot::Space, false, 0, "m7-space-quick-reverb" },
+                                      Shot { Params::ModuleSlot::Space, false, 1, "m7-space-quick-delay" },
+                                      Shot { Params::ModuleSlot::Space, true, 0, "m7-space-studio" },
+                                      Shot { Params::ModuleSlot::Pitch, false, 0, "m7-pitch-quick" } })
+            {
+                p.setStudioMode (shot.studio);
+                p.apvts.state.setProperty (Params::spaceQuickSideProperty, shot.spaceSide, nullptr);
+                if (strip != nullptr)
+                    strip->setSelectedModule (shot.slot);
+
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                runAudio (p, 1.0, true); // voice-like tone: ducking and meters move
+
+                const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+                juce::File file (snapshotDir + "/" + shot.name + ".png");
+                file.deleteFile();
+                if (auto stream = file.createOutputStream())
+                    juce::PNGImageFormat().writeImageToStream (image, *stream);
+                expect (file.existsAsFile());
+            }
+
+            editor->removeFromDesktop();
+        }
+    }
+};
+
+static ModuleViewTestsM7 moduleViewTestsM7;

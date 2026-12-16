@@ -7,7 +7,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 ## 1. Parameters
 
 ### 1.1 Global
-`inTrim` (-24..+24 dB), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn`, `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
+`inTrim` (-24..+24 dB), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn` (on by default from M7; ceiling −0.3 dBFS, 1 ms lookahead), `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
 
 ### 1.2 Pitch
 `pitchOn`, `key` (C..B), `scale` (Chromatic, Major, Minor, Dorian, Pentatonic Major/Minor, Blues, Custom), `noteMask[12]`, `retuneSpeed` (0 ms hard/robotic .. 400 ms very natural), `amount` (0..100%), `flexTune` (0..100), `humanize` (0..100), `voiceRange` (Low/Normal/High), `latencyMode` (Low/High-Quality), `refTuning` (A = 415..466 Hz, default 440). `formantShift` is v1.1.
@@ -27,10 +27,10 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
 
 ### 1.6 Saturation
-`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality.
+`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality. (Built in M7 with fixed 4x oversampling and no quality switch, so the latency never changes; see DSP_NOTES M7.)
 
 ### 1.7 Space
-`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
+`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Built in M7 as `dlyTime` (ms, used when sync is off), `dlySync` (on/off), `dlyNote` (note value when synced), and `dlyPingPong`. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
 
 ### 1.8 Vocal Cleanup (M8; added 2026-12-16)
 First module in the chain, before Pitch. `cleanupOn`, `gateThresh`, `gateRange` (how far the gate turns down, dB), `gateRelease`, `plosiveAmount`, `plosiveFreq` (upper edge of the thump band, about 80..250 Hz), `breathAmount` (dB of reduction on breaths), `breathSensitivity`. Planned IDs; finalise at the milestone.

@@ -146,3 +146,37 @@ Per `CLAUDE.md` §8: decisions that didn't need to go back to Shayne, recorded h
 - **Preset library:** Shayne wants well beyond 30 presets, sorted by genre and vocal part, with names that play on artist sounds.
   - Naming guidance is recorded in `CLAUDE.md`'s open questions: no real artist names or other brands in the plugin, a private reference list, and a lawyer review before release.
   - WavMonopoly's packs were looked at only for their naming *approach* (puns on song titles or nicknames). None of their names may be reused.
+
+## M7: Saturate, Space (reverb + delay + ducking), limiter, Easy macros
+
+- **Chain order now:** Input Trim → Pitch → Tone → Comp → De-Ess → Saturate → Space → global Mix (against the latency-aligned dry input) → Output Gain → Safety Limiter → global Bypass blend. Cleanup (M8) and Width (M9) will slot in where the plan says.
+- **Fixed latency = pitch engine + saturator oversampling + limiter lookahead.** At 48 kHz: Low 1000 + 61 + 48 = **1109 samples (23.1 ms)**; High-Quality 2000 + 61 + 48 = **2109 samples (43.9 ms)**. Both parts are always counted, even when Saturate or the limiter is off: an off module is a pure delay of the same length, so bypassing never moves timing (ground rule 3). The dry copy used by the global Mix is delayed by the saturator latency too, so Mix never comb-filters.
+- **The latency test uses the loudest sample.** The oversampling filters are linear-phase, so an impulse rings slightly *before* its main peak. The old "first sample above 0.1" rule found that pre-ring 3 samples early; the test now looks for the peak.
+- **Global Bypass is now delay-matched.** Before M7 it was a straight pass-through with no delay, which made the track jump in time when Bypass was clicked. Now Bypass outputs the input delayed by exactly the reported latency, crossfaded over 20 ms. The chain keeps running underneath, so un-bypassing is seamless. Tested: bypassed output = input delayed by the reported latency, bit-exact.
+- **Saturation design.**
+  - **Oversampling: fixed 4x** (JUCE `dsp::Oversampling`, linear-phase equiripple FIR, maximum quality, whole-sample latency). SPEC_DSP lists oversampling quality as optional; a quality switch would change the latency, so v1 has one setting.
+  - **Tape:** tanh curve with a gentle low-shelf pre/de-emphasis (±6 dB at 250 Hz) and a −1.5 dB high shelf at 9 kHz, so the low mids saturate first like tape.
+  - **Tube:** tanh with a 0.25 bias, which adds even harmonics; a DC blocker removes the offset.
+  - **Soft Clip:** a quintic curve, C2-continuous (its slope and curvature are smooth where it meets the flat part). The first cubic version aliased at −59 dB on a 7 kHz sine; the quintic is at −77 dB.
+  - **Drive** 0..100 maps to 0..24 dB. The first 10 points also fade the effect in, so Drive 0 is exactly clean and small values are subtle.
+  - **Auto gain:** the output is scaled by 2·ref / (f(g·ref) − f(−g·ref)) with ref = 0.25, i.e. the average gain of both halves of the curve at a typical vocal level. That keeps loudness roughly level as Drive moves (Tube was 4.7 dB off before both halves were averaged).
+  - **Tone:** a ±6 dB high shelf at 3 kHz after the shaper. **Mix** blends against a delayed dry copy, so parallel saturation is phase-aligned.
+  - Off, Drive 0 or Mix 0 is the input delayed by the latency, bit-exact. A type change fades out and back in, so it never clicks.
+- **Reverb design (SPEC_DSP 6.7):** an original 8-line feedback delay network.
+  - Line lengths 29.7–73.1 ms (mutually prime in samples) scaled by Size (0.4x–1.6x); an 8x8 Hadamard matrix normalised by 1/√8.
+  - Per-line decay gain from the textbook rule g = 10^(−3·L / (T60·fs)), so Decay is a real T60 in seconds. Measured: 0.8 / 2.0 / 4.0 s settings give 0.79 / 2.00 / 3.77 s.
+  - Damping: one-pole low-pass in each line, from 20 kHz (0%) down to 1.5 kHz (100%).
+  - Slow modulation (0.3 ms) on the lines to avoid metallic ringing; four allpass diffusers (g = 0.6) before the network; pre-delay up to 250 ms.
+  - Size, Pre-Delay and Decay glide, so automation doesn't click. At the maximum 10 s decay the tail falls 120.9 dB in 20 s (stable).
+- **Delay design.**
+  - Up to 4 s. Synced time = beats × 60000 / BPM, from the host tempo (120 BPM if the host gives none). Two new parameters make sync work: `dlySync` (on by default) and `dlyNote` (1/32 to 1/1, with dotted and triplet values; default 1/4). `dlyTime` is used when Sync is off.
+  - Time changes glide over 150 ms (a tape-like pitch bend) instead of clicking.
+  - The feedback path has the Filter low-pass and a fixed 100 Hz high-pass, so repeats get darker and never build up mud. Feedback is capped at 95% (tested: no runaway at maximum).
+  - Ping-pong (`dlyPingPong`) alternates repeats left and right.
+- **Space mix law.** Each effect's Mix is wet/dry within the Space module: dry = min(1, 2·(1 − m)), wet = min(1, 2·m). So 0–50% adds the effect at full dry level, and above 50% the dry fades. An effect with Mix 0 isn't run at all; Space off, or both Mixes 0, is bit-exact.
+- **Ducking (SPEC_DSP 1.7).** A level follower on the vocal (8 ms attack, `duckRelease` release) gives "presence": 0 below −46 dBFS, rising to 1 at −34 dBFS. Each effect's gain is 1 − duck × presence, smoothed over 10 ms, so it never clicks or pumps. Measured with Duck 50%: −6.02 dB while singing, back to 0 dB 1.5 s after the vocal stops. Studio shows each effect's live duck amount from the engine.
+- **Safety limiter.** On by default, ceiling **−0.3 dBFS**, 1 ms lookahead (counted in the fixed latency), 50 ms release. The gain is the minimum needed over the lookahead window, released smoothly and then averaged over the window, so the gain is already down when a peak arrives. A final clamp guarantees the ceiling (measured peak −0.300 dBFS). The release runs in double precision: in single precision it got stuck at 0.99993 and never returned to exactly 1.0. Quiet material is untouched bit for bit. Turning it off makes it a pure delay; on/off crossfades over 20 ms.
+- **Easy macros are now connected** through `MacroEngine::computeOffsets`, applied inside the engine on top of the user's values (ground rule 2): Clean↔Hype (compressor threshold and ratio, presence and air EQ, saturation drive, de-ess threshold), Natural↔Hard-Tune (retune speed, amount, Flex-Tune, Humanize), Dry↔Wet Space (reverb and delay mix, reverb decay), exactly per SPEC_DSP 3. At 50% every offset is exactly zero (tested bit-exact against macros disabled). Results are clamped to each parameter's range. Studio still shows the user's values, with a one-line note saying what the macro adds.
+- **UI.** Saturate and Space have Quick and Studio views. Quick Space has a Reverb/Delay selector (saved with the project as UI state, not a parameter). Quick mode has an Easy Controls row with the three macros. The top bar shows the real reported latency. The right column has IN/OUT level meters; the bottom bar has a Limiter toggle with a live reduction readout.
+- **Display fix.** JUCE's `String (value, 0)` means "default precision", not "no decimals", so the pitch readout showed "−46.3745 cents". Cents, delay time and several parameter labels are now rounded to whole numbers.
+- **Audible change for old projects:** an M6 project reopened in M7 gets the new defaults: light Tape saturation (Drive 20), reverb Mix 15%, delay Mix 10% at 1/4, and the limiter on.

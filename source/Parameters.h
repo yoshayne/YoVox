@@ -69,9 +69,8 @@ namespace Params
     };
 
     // What to show in the module's work area until its real milestone lands.
-    // Pitch (M4), Tone (M6a/b), Comp (M6c) and De-Ess (M6d) have real views,
-    // so their entries are never shown; they're kept only so the array stays
-    // indexed by ModuleSlot.
+    // Every module has a real view since M7, so these entries are never
+    // shown; they're kept only so the array stays indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
         juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
         juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
@@ -305,6 +304,88 @@ namespace Params
     // never turns into a lisp (SPEC_DSP.md 6.6).
     constexpr float dsRangeMaxDb = 12.0f,   dsRangeDefaultDb = 8.0f;
 
+    // --- Saturation (SPEC_DSP.md 1.6, 6.7) -----------------------------------
+    static const juce::String satDrive { "satDrive" };
+    static const juce::String satType  { "satType" };
+    static const juce::String satTone  { "satTone" };
+    static const juce::String satMix   { "satMix" };
+
+    enum class SatType { Tape = 0, Tube = 1, SoftClip = 2 };
+    static const juce::StringArray satTypeChoices { "Tape", "Tube", "Soft Clip" };
+
+    constexpr float satDriveDefault = 20.0f;    // 0..100 points
+    constexpr float satDriveMaxDb = 24.0f;      // drive 100 = +24 dB into the shaper
+    constexpr float satDriveFadeInPts = 10.0f;  // the first 10 points fade the effect in from clean
+    constexpr float satToneDefault = 50.0f;     // 0 = darker, 50 = flat, 100 = brighter
+    constexpr float satToneMaxDb = 6.0f;        // tone shelf range at the ends
+    constexpr float satToneShelfHz = 3000.0f;
+    constexpr float satMixDefault = 100.0f;
+    constexpr int satOversamplingOrder = 2;     // 2^2 = 4x oversampling (fixed in v1)
+
+    // --- Space: reverb, delay, ducking (SPEC_DSP.md 1.7, 6.8) ----------------
+    static const juce::String revSize     { "revSize" };
+    static const juce::String revDecay    { "revDecay" };
+    static const juce::String revPreDelay { "revPreDelay" };
+    static const juce::String revDamp     { "revDamp" };
+    static const juce::String revMix      { "revMix" };
+
+    static const juce::String dlyTime     { "dlyTime" };
+    static const juce::String dlySync     { "dlySync" };
+    static const juce::String dlyNote     { "dlyNote" };
+    static const juce::String dlyFeedback { "dlyFeedback" };
+    static const juce::String dlyFilter   { "dlyFilter" };
+    static const juce::String dlyMix      { "dlyMix" };
+    static const juce::String dlyPingPong { "dlyPingPong" };
+
+    static const juce::String revDuck     { "revDuck" };
+    static const juce::String dlyDuck     { "dlyDuck" };
+    static const juce::String duckRelease { "duckRelease" };
+
+    constexpr float revSizeDefault = 50.0f;
+    constexpr float revDecayMinS = 0.3f, revDecayMaxS = 10.0f, revDecayDefaultS = 1.8f;
+    constexpr float revPreDelayMaxMs = 250.0f, revPreDelayDefaultMs = 20.0f;
+    constexpr float revDampDefault = 50.0f;
+    constexpr float revMixDefault = 15.0f;
+
+    constexpr float dlyTimeMinMs = 1.0f, dlyTimeMaxMs = 2000.0f, dlyTimeDefaultMs = 250.0f;
+    constexpr float dlySyncedMaxMs = 4000.0f;   // a synced note at a slow tempo may be longer than dlyTimeMaxMs
+    constexpr float dlyFeedbackMax = 95.0f, dlyFeedbackDefault = 25.0f; // never 100%: no runaway feedback
+    constexpr float dlyFilterMinHz = 1000.0f, dlyFilterMaxHz = 20000.0f, dlyFilterDefaultHz = 5000.0f;
+    constexpr float dlyFeedbackHighPassHz = 100.0f; // fixed low cut on the echoes (keeps repeats from getting muddy)
+    constexpr float dlyMixDefault = 10.0f;
+
+    // Tempo-synced note values, in beats (quarter notes). T = triplet, D = dotted.
+    static const juce::StringArray dlyNoteChoices {
+        "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2", "1/1"
+    };
+    static const std::array<double, 12> dlyNoteBeats {
+        0.125, 1.0 / 6.0, 0.25, 0.375, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 2.0, 4.0
+    };
+    constexpr int dlyNoteDefaultIndex = 8; // 1/4
+    constexpr double defaultBpm = 120.0;   // used when the host gives no tempo
+
+    // Ducking (added to M7 on 2026-12-16): the effects drop while the vocal
+    // is present and come back between phrases. The amount is how far they
+    // drop (100% = silent while singing). "Present" is judged from the
+    // Space module's input level: fully ducked at duckFullDb and above,
+    // not ducked at duckFullDb - duckKneeDb and below.
+    constexpr float revDuckDefault = 30.0f;
+    constexpr float dlyDuckDefault = 50.0f;
+    constexpr float duckReleaseMinMs = 50.0f, duckReleaseMaxMs = 2000.0f, duckReleaseDefaultMs = 400.0f;
+    constexpr float duckAttackMs = 8.0f;
+    constexpr float duckFullDb = -34.0f;
+    constexpr float duckKneeDb = 12.0f;
+
+    // Which effect the Quick Space knobs edit (0 = Reverb, 1 = Delay).
+    // Presentation state saved with the project, never an audio parameter.
+    static const juce::Identifier spaceQuickSideProperty { "spaceQuickSide" };
+
+    // --- Output safety limiter (SPEC_DSP.md 1.1, 6.9) -------------------------
+    static const juce::String limiterOn { "limiterOn" };
+    constexpr float limiterCeilingDb = -0.3f;
+    constexpr double limiterLookaheadSeconds = 0.001; // 1 ms, counted in the constant latency
+    constexpr double limiterReleaseSeconds = 0.05;
+
     // The XML state's stateVersion attribute (CLAUDE.md Section 2, SPEC_DSP.md
     // 1.1). Bump this and write migration code in PluginProcessor if the saved
     // state's structure ever needs to change.
@@ -336,7 +417,7 @@ namespace Params
                 defaultValue,
                 juce::AudioParameterFloatAttributes()
                     .withLabel ("%")
-                    .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 0); })));
+                    .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
         };
 
         auto addBool = [&params] (const juce::String& id, const juce::String& name, bool defaultValue)
@@ -393,7 +474,7 @@ namespace Params
                  return r; }(), retuneSpeedDefaultMs,
             juce::AudioParameterFloatAttributes()
                 .withLabel ("ms")
-                .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 0); })));
+                .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
 
         addPercentFloat (amount, "Correction Amount", amountDefaultPercent);
         addPercentFloat (flexTune, "Flex-Tune", flexTuneDefault);
@@ -412,7 +493,7 @@ namespace Params
                     .withLabel ("Hz")
                     .withStringFromValueFunction ([] (float v, int)
                     {
-                        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " k" : juce::String (v, 0);
+                        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " k" : juce::String (juce::roundToInt (v));
                     })));
         };
 
@@ -469,6 +550,44 @@ namespace Params
         params.push_back (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { dsMode, currentStateVersion }, "De-Ess Mode", deEssModeChoices,
             static_cast<int> (DeEssMode::Split)));
+
+        // Saturation
+        addPercentFloat (satDrive, "Saturate Drive", satDriveDefault);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { satType, currentStateVersion }, "Saturate Type", satTypeChoices,
+            static_cast<int> (SatType::Tape)));
+        addPercentFloat (satTone, "Saturate Tone", satToneDefault);
+        addPercentFloat (satMix, "Saturate Mix", satMixDefault);
+
+        // Space: reverb
+        addPercentFloat (revSize, "Reverb Size", revSizeDefault);
+        addSkewedFloat (revDecay, "Reverb Decay", revDecayMinS, revDecayMaxS, 2.0f, revDecayDefaultS, "s", 2);
+        addSkewedFloat (revPreDelay, "Reverb Pre-Delay", 0.0f, revPreDelayMaxMs, 40.0f, revPreDelayDefaultMs, "ms", 0);
+        addPercentFloat (revDamp, "Reverb Damping", revDampDefault);
+        addPercentFloat (revMix, "Reverb Mix", revMixDefault);
+
+        // Space: delay
+        addSkewedFloat (dlyTime, "Delay Time", dlyTimeMinMs, dlyTimeMaxMs, 300.0f, dlyTimeDefaultMs, "ms", 0);
+        addBool (dlySync, "Delay Sync", true);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { dlyNote, currentStateVersion }, "Delay Note", dlyNoteChoices, dlyNoteDefaultIndex));
+        params.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { dlyFeedback, currentStateVersion }, "Delay Feedback",
+            juce::NormalisableRange<float> (0.0f, dlyFeedbackMax, 0.1f), dlyFeedbackDefault,
+            juce::AudioParameterFloatAttributes()
+                .withLabel ("%")
+                .withStringFromValueFunction ([] (float v, int) { return juce::String (juce::roundToInt (v)); })));
+        addHzFloat (dlyFilter, "Delay Filter", dlyFilterMinHz, dlyFilterMaxHz, 5000.0f, dlyFilterDefaultHz);
+        addPercentFloat (dlyMix, "Delay Mix", dlyMixDefault);
+        addBool (dlyPingPong, "Delay Ping-Pong", false);
+
+        // Space: ducking
+        addPercentFloat (revDuck, "Reverb Duck", revDuckDefault);
+        addPercentFloat (dlyDuck, "Delay Duck", dlyDuckDefault);
+        addSkewedFloat (duckRelease, "Duck Release", duckReleaseMinMs, duckReleaseMaxMs, 400.0f, duckReleaseDefaultMs, "ms", 0);
+
+        // Output safety limiter
+        addBool (limiterOn, "Limiter On", true);
 
         return { params.begin(), params.end() };
     }

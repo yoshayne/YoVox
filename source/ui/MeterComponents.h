@@ -15,7 +15,7 @@ namespace YoVoxColours
 
 // Gain-reduction style bar: fills downward from the top as reduction grows,
 // with a short peak-hold line and a numeric readout.
-class ReductionMeter final : public juce::Component
+class ReductionMeter final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit ReductionMeter (juce::String title, float maxDb = 24.0f);
@@ -34,7 +34,7 @@ private:
 };
 
 // Level bar with a threshold marker, e.g. the de-esser's detector level.
-class LevelMeter final : public juce::Component
+class LevelMeter final : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit LevelMeter (juce::String title, float minDb = -60.0f, float maxDb = 0.0f);

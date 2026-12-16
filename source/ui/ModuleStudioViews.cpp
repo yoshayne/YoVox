@@ -471,3 +471,258 @@ void DeEssStudioView::resized()
         k->setBounds (row.removeFromLeft (width).reduced (4, 0));
     modeBox.setBounds (row.removeFromLeft (width).reduced (6, 0).withSizeKeepingCentre (width - 12, 26));
 }
+
+//==============================================================================
+void SatCurve::setCurve (Params::SatType newType, float newDrive)
+{
+    if (newType == type && std::abs (newDrive - drive) < 0.01f)
+        return;
+    type = newType;
+    drive = newDrive;
+    repaint();
+}
+
+void SatCurve::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (4.0f);
+    g.setColour (YoVoxColours::panel);
+    g.fillRoundedRectangle (r, 6.0f);
+
+    auto plot = r.reduced (14.0f);
+    const float range = 1.5f;
+    auto toPoint = [&plot, range] (float x, float y)
+    {
+        return juce::Point<float> (plot.getX() + (x + range) / (2.0f * range) * plot.getWidth(),
+                                   plot.getBottom() - (y + range) / (2.0f * range) * plot.getHeight());
+    };
+
+    g.setColour (juce::Colours::white.withAlpha (0.12f));
+    g.drawLine ({ toPoint (-range, 0.0f), toPoint (range, 0.0f) });
+    g.drawLine ({ toPoint (0.0f, -range), toPoint (0.0f, range) });
+    g.drawLine ({ toPoint (-range, -range), toPoint (range, range) }, 1.0f); // clean (no saturation)
+
+    // The engine's curve: shape(g x) with the same auto gain and fade-in.
+    const float gain = std::pow (10.0f, drive * 0.01f * Params::satDriveMaxDb * 0.05f);
+    const float ref = 0.25f;
+    const float comp = 2.0f * ref / (Saturator::shape (type, gain * ref) - Saturator::shape (type, -gain * ref));
+    const float weight = juce::jlimit (0.0f, 1.0f, drive / Params::satDriveFadeInPts);
+
+    juce::Path p;
+    for (int i = 0; i <= 200; ++i)
+    {
+        const float x = -range + 2.0f * range * (float) i / 200.0f;
+        const float y = juce::jlimit (-range, range, x + weight * (Saturator::shape (type, x * gain) * comp - x));
+        const auto pt = toPoint (x, y);
+        if (i == 0) p.startNewSubPath (pt); else p.lineTo (pt);
+    }
+
+    g.setColour (YoVoxColours::gold);
+    g.strokePath (p, juce::PathStrokeType (2.0f));
+
+    g.setColour (YoVoxColours::textDim);
+    g.setFont (juce::Font (juce::FontOptions (12.0f)));
+    g.drawText ("in", plot.removeFromBottom (14.0f), juce::Justification::centredRight);
+}
+
+SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
+{
+    addAndMakeVisible (curve);
+
+    ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
+    ControlStyle::label (*this, typeLabel, typeBox, "Type");
+    typeBox.setTooltip ("Tape: smooth, the lows saturate a little more. Tube: asymmetric, adds even harmonics. "
+                        "Soft Clip: firmer, flattens out completely at full level.");
+    typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::satType, typeBox);
+
+    struct Spec { const juce::String* id; const char* name; const char* tip; };
+    const std::array<Spec, numKnobs> specs {{
+        { &Params::satDrive, "Drive", "How hard the voice drives the curve (up to +24 dB). The level stays about the same." },
+        { &Params::satTone, "Tone", "50 = neutral. Lower = darker, higher = brighter (a 3 kHz shelf on the saturated signal, up to 6 dB)." },
+        { &Params::satMix, "Mix", "Blend of the saturated and the clean voice (parallel saturation)." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
+        knobs[i].setTooltip (specs[i].tip);
+        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+
+    knobs[(size_t) tone].setDoubleClickReturnValue (true, Params::satToneDefault);
+
+    for (auto* l : { &statusNote, &macroNote })
+    {
+        l->setFont (juce::Font (juce::FontOptions (13.0f)));
+        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        addAndMakeVisible (*l);
+    }
+
+    startTimerHz (10);
+}
+
+void SaturateStudioView::timerCallback()
+{
+    const auto type = static_cast<Params::SatType> (juce::jlimit (0, 2, juce::roundToInt (paramValue (processor, Params::satType))));
+    curve.setCurve (type, paramValue (processor, Params::satDrive));
+
+    const int samples = processor.getSaturatorLatencySamples();
+    const double ms = 1000.0 * samples / juce::jmax (1.0, processor.getCurrentSampleRate());
+    statusNote.setText ("4x oversampling with linear-phase filters (no aliasing). Its " + juce::String (samples) + " samples ("
+                            + juce::String (ms, 2) + " ms) are part of the fixed latency, on or off.",
+                        juce::dontSendNotification);
+
+    const auto offsets = MacroEngine::computeOffsets (paramValue (processor, Params::macroCleanHype), 50.0f, 50.0f, 100.0f, 100.0f);
+    const bool atNeutral = std::abs (offsets.satDrivePts) < 0.05f;
+    macroNote.setText (atNeutral
+                           ? juce::String ("Easy Clean / Hype is at 50%: the engine uses exactly this Drive value.")
+                           : "Easy Clean / Hype adds " + juce::String (offsets.satDrivePts, 1) + " to Drive in the engine (0 at 50%).",
+                       juce::dontSendNotification);
+}
+
+void SaturateStudioView::resized()
+{
+    auto area = getLocalBounds();
+    macroNote.setBounds (area.removeFromBottom (20));
+    statusNote.setBounds (area.removeFromBottom (20));
+    area.removeFromBottom (6);
+
+    curve.setBounds (area.removeFromLeft (juce::jmin (area.getHeight(), area.getWidth() / 3)));
+    area.removeFromLeft (16);
+
+    auto row = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 160));
+    row.removeFromTop (20);
+    const int width = juce::jmin (130, row.getWidth() / 4);
+    auto cells = row.withSizeKeepingCentre (width * 4, row.getHeight());
+    typeBox.setBounds (cells.removeFromLeft (width).reduced (6, 0).withSizeKeepingCentre (width - 12, 28));
+    for (auto& k : knobs)
+        k.setBounds (cells.removeFromLeft (width).reduced (4, 0));
+}
+
+//==============================================================================
+SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct Spec { const juce::String* id; const char* name; const char* tip; };
+
+    const std::array<Spec, numReverbKnobs> reverbSpecs {{
+        { &Params::revSize, "Size", "Room size (scales every reverb line)." },
+        { &Params::revDecay, "Decay", "Time for the tail to fall 60 dB (seconds)." },
+        { &Params::revPreDelay, "Pre-Delay", "Gap before the reverb starts, keeps words clear." },
+        { &Params::revDamp, "Damping", "How quickly the highs die away in the tail (higher = darker)." },
+        { &Params::revMix, "Mix", "Up to 50% the dry voice stays at full level; 100% = reverb only." },
+        { &Params::revDuck, "Duck", "How far the reverb drops while you sing (100% = silent)." } }};
+
+    const std::array<Spec, numDelayKnobs> delaySpecs {{
+        { &Params::dlyTime, "Time", "Time between echoes (ms) when Sync is off." },
+        { &Params::dlyFeedback, "Feedback", "How many repeats (max 95%, so it never runs away)." },
+        { &Params::dlyFilter, "Filter", "Low-pass on the echoes: lower = darker repeats." },
+        { &Params::dlyMix, "Mix", "Up to 50% the dry voice stays at full level; 100% = echoes only." },
+        { &Params::dlyDuck, "Duck", "How far the echoes drop while you sing (100% = silent)." } }};
+
+    for (size_t i = 0; i < reverbSpecs.size(); ++i)
+    {
+        ControlStyle::knob (*this, reverbKnobs[i], reverbLabels[i], reverbSpecs[i].name, 72);
+        reverbKnobs[i].setTooltip (reverbSpecs[i].tip);
+        reverbAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
+    }
+
+    for (size_t i = 0; i < delaySpecs.size(); ++i)
+    {
+        ControlStyle::knob (*this, delayKnobs[i], delayLabels[i], delaySpecs[i].name, 72);
+        delayKnobs[i].setTooltip (delaySpecs[i].tip);
+        delayAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
+    }
+
+    ControlStyle::combo (*this, noteBox, Params::dlyNoteChoices);
+    noteBox.setTooltip ("Echo time as a note value at the host tempo (T = triplet, D = dotted).");
+    noteAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::dlyNote, noteBox);
+
+    ControlStyle::toggle (*this, syncButton, "Sync");
+    syncButton.setTooltip ("Lock the echo time to the song tempo.");
+    syncAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::dlySync, syncButton);
+    ControlStyle::toggle (*this, pingPongButton, "Ping-Pong");
+    pingPongButton.setTooltip ("Echoes bounce between left and right (stereo tracks).");
+    pingPongAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::dlyPingPong, pingPongButton);
+
+    ControlStyle::knob (*this, releaseKnob, releaseLabel, "Duck Release", 72);
+    releaseKnob.setTooltip ("How fast both effects come back after you stop singing.");
+    releaseAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::duckRelease, releaseKnob);
+
+    addAndMakeVisible (reverbDuckMeter);
+    addAndMakeVisible (delayDuckMeter);
+
+    for (auto* l : { &timeNote, &macroNote })
+    {
+        l->setFont (juce::Font (juce::FontOptions (13.0f)));
+        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        addAndMakeVisible (*l);
+    }
+
+    startTimerHz (30);
+}
+
+void SpaceStudioView::timerCallback()
+{
+    reverbDuckMeter.setValueDb (-processor.getReverbDuckDb());
+    delayDuckMeter.setValueDb (-processor.getDelayDuckDb());
+
+    const bool synced = syncButton.getToggleState();
+    delayKnobs[(size_t) dlyTime].setVisible (! synced);
+    noteBox.setVisible (synced);
+
+    const float ms = processor.resolveDelayTimeMs();
+    timeNote.setText (synced ? "Echo every " + juce::String (juce::roundToInt (ms)) + " ms (" + noteBox.getText() + " at "
+                                   + juce::String (processor.getHostBpm(), 1) + " BPM)"
+                             : "Echo every " + juce::String (juce::roundToInt (ms)) + " ms",
+                      juce::dontSendNotification);
+
+    const int macro = juce::roundToInt (paramValue (processor, Params::macroDryWetSpace));
+    macroNote.setText (macro == 50 ? juce::String ("Easy Dry / Wet Space is at 50%: the engine uses exactly these Mix and Decay values.")
+                                   : "Easy Dry / Wet Space is " + juce::String (macro)
+                                         + "%: the engine " + (macro < 50 ? "scales both Mixes down" : "adds to both Mixes and lengthens Decay")
+                                         + " (your values here are unchanged).",
+                       juce::dontSendNotification);
+}
+
+void SpaceStudioView::paint (juce::Graphics& g)
+{
+    for (auto [panel, title] : { std::pair { reverbPanel, "REVERB" }, std::pair { delayPanel, "DELAY" } })
+    {
+        g.setColour (YoVoxColours::panel);
+        g.fillRoundedRectangle (panel.toFloat(), 6.0f);
+        g.setColour (YoVoxColours::gold);
+        g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
+        g.drawText (title, panel.reduced (10, 6).removeFromTop (16), juce::Justification::topLeft);
+    }
+}
+
+void SpaceStudioView::resized()
+{
+    auto area = getLocalBounds();
+    auto meters = area.removeFromRight (140);
+    delayDuckMeter.setBounds (meters.removeFromRight (70));
+    reverbDuckMeter.setBounds (meters);
+    area.removeFromRight (8);
+
+    macroNote.setBounds (area.removeFromBottom (20));
+    timeNote.setBounds (area.removeFromBottom (20));
+    auto bottom = area.removeFromBottom (juce::jmin (100, area.getHeight() / 4));
+    releaseKnob.setBounds (bottom.withTrimmedTop (20).withSizeKeepingCentre (110, bottom.getHeight() - 20));
+    area.removeFromBottom (6);
+
+    reverbPanel = area.removeFromLeft (area.getWidth() / 2 - 4);
+    area.removeFromLeft (8);
+    delayPanel = area;
+
+    auto rev = reverbPanel.reduced (6).withTrimmedTop (18);
+    const int rowH = rev.getHeight() / 2;
+    ControlStyle::layoutRow (rev.removeFromTop (rowH), { &reverbKnobs[revSize], &reverbKnobs[revDecay], &reverbKnobs[revPreDelay] });
+    ControlStyle::layoutRow (rev, { &reverbKnobs[revDamp], &reverbKnobs[revMix], &reverbKnobs[revDuck] });
+
+    auto dly = delayPanel.reduced (6).withTrimmedTop (18);
+    auto toggles = dly.removeFromTop (28);
+    syncButton.setBounds (toggles.removeFromLeft (toggles.getWidth() / 2).withSizeKeepingCentre (90, 26));
+    pingPongButton.setBounds (toggles.withSizeKeepingCentre (100, 26));
+    const int dRowH = dly.getHeight() / 2;
+    ControlStyle::layoutRow (dly.removeFromTop (dRowH), { &delayKnobs[dlyTime], &delayKnobs[dlyFeedback], &delayKnobs[dlyFilter] });
+    ControlStyle::layoutRow (dly, { &delayKnobs[dlyMix], &delayKnobs[dlyDuck] });
+    noteBox.setBounds (delayKnobs[(size_t) dlyTime].getBounds().withSizeKeepingCentre (delayKnobs[(size_t) dlyTime].getWidth(), 28));
+}

@@ -33,17 +33,22 @@ namespace
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
 
-    // These tests measure the pitch engine alone, so the M6 Tone/Comp/De-Ess
-    // stages after it are switched off before prepareToPlay (off modules
-    // are skipped entirely, i.e. bit-exact).
+    // These tests measure the pitch engine alone, so the Tone, Comp, De-Ess,
+    // Saturate and Space stages after it are switched off before
+    // prepareToPlay (off modules are skipped or become plain delays).
     void isolatePitchStage (YoVoxAudioProcessor& p)
     {
-        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss })
+        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss,
+                           Params::ModuleSlot::Saturate, Params::ModuleSlot::Space })
         {
             auto* param = dynamic_cast<juce::AudioParameterBool*> (p.apvts.getParameter (Params::moduleOnParamId (slot)));
             jassert (param != nullptr);
             *param = false;
         }
+
+        // The safety limiter is a plain delay when off (still in the latency).
+        if (auto* limiter = dynamic_cast<juce::AudioParameterBool*> (p.apvts.getParameter (Params::limiterOn)))
+            *limiter = false;
     }
 
     void setFloatParam (YoVoxAudioProcessor& p, const juce::String& id, float value)

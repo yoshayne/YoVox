@@ -8,7 +8,8 @@
 #include "EqGraph.h"
 #include "MeterComponents.h"
 
-// Quick Mode views for Tone, Comp and De-Ess (SPEC_UI.md 2.1, 2.2).
+// Quick Mode views for Tone, Comp, De-Ess, Saturate and Space, plus the
+// Easy Controls row (SPEC_UI.md 2.1, 2.2).
 // Every control is either a view of a Studio parameter (the Tone sliders
 // are the gains of EQ bands 1, 2, 3 and 5) or one of the declared macro
 // parameters (Compression = quickCompIntensity, Sibilance =
@@ -74,4 +75,77 @@ private:
     ReductionMeter reductionMeter { "Reduction", 12.0f };
     ActivityLight activity;
     juce::Label activityLabel;
+};
+
+//==============================================================================
+// Saturate: Drive knob and type selector (views of satDrive and satType).
+class SaturateQuickView final : public juce::Component
+{
+public:
+    explicit SaturateQuickView (YoVoxAudioProcessor&);
+    void resized() override;
+
+private:
+    YoVoxAudioProcessor& processor;
+    juce::Slider driveKnob;
+    juce::Label driveLabel, typeLabel;
+    juce::ComboBox typeBox;
+    std::unique_ptr<ControlStyle::SliderAttachment> driveAttachment;
+    std::unique_ptr<ControlStyle::ComboAttachment> typeAttachment;
+};
+
+//==============================================================================
+// Space: a Reverb/Delay selector, then Mix, Decay (Feedback for the delay),
+// Pre-Delay (Time for the delay) and Duck for the selected effect. The
+// selector is presentation state; every knob is a view of that effect's
+// own parameter.
+class SpaceQuickView final : public juce::Component,
+                             private juce::Timer,
+                             private juce::ValueTree::Listener
+{
+public:
+    explicit SpaceQuickView (YoVoxAudioProcessor&);
+    ~SpaceQuickView() override;
+    void resized() override;
+
+    bool isShowingDelay() const noexcept { return showingDelay; }
+
+private:
+    void timerCallback() override;
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    void refreshSide();
+
+    YoVoxAudioProcessor& processor;
+    bool showingDelay = false;
+    juce::TextButton reverbButton { "Reverb" }, delayButton { "Delay" };
+
+    enum { mix, decay, time, duck, numKnobs };
+    std::array<juce::Slider, numKnobs> reverbKnobs, delayKnobs;
+    std::array<juce::Label, numKnobs> reverbLabels, delayLabels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> reverbAttachments, delayAttachments;
+    juce::ComboBox noteBox;   // replaces the delay Time knob while Sync is on
+    std::unique_ptr<ControlStyle::ComboAttachment> noteAttachment;
+
+    ReductionMeter duckMeter { "Duck", 24.0f };
+};
+
+//==============================================================================
+// The three Easy macros (SPEC_UI.md 2.2): Clean<->Hype, Natural<->Hard-Tune,
+// Dry<->Wet Space. Each tooltip spells out what the macro moves
+// (SPEC_DSP.md Section 3).
+class EasyControls final : public juce::Component
+{
+public:
+    explicit EasyControls (YoVoxAudioProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    // 0 = Clean/Hype, 1 = Natural/Hard-Tune, 2 = Dry/Wet Space (for tests).
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }
+
+private:
+    YoVoxAudioProcessor& processor;
+    std::array<juce::Slider, 3> knobs;
+    std::array<juce::Label, 3> labels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, 3> attachments;
 };

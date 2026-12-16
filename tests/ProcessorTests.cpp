@@ -42,13 +42,19 @@ namespace
         *param = value;
     }
 
-    // Tests of plain gain staging / pitch alignment switch the M6 stages
-    // (Tone, Comp, De-Ess) off before prepareToPlay; off modules are skipped
-    // entirely, so this leaves exactly the pre-M6 chain.
+    // Tests of plain gain staging / pitch alignment switch the later stages
+    // (Tone, Comp, De-Ess, Saturate, Space) off before prepareToPlay; off
+    // modules are skipped or become plain delays, so this leaves the pitch
+    // engine alone (plus the fixed oversampling/limiter delay).
     void isolatePitchStage (YoVoxAudioProcessor& p)
     {
-        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss })
+        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss,
+                           Params::ModuleSlot::Saturate, Params::ModuleSlot::Space })
             setBoolParam (p, Params::moduleOnParamId (slot), false);
+
+        // The safety limiter would catch these tests' near-full-scale
+        // signals; off, it is a plain delay (still counted in the latency).
+        setBoolParam (p, Params::limiterOn, false);
     }
 }
 
@@ -92,24 +98,44 @@ public:
                     expectWithinAbsoluteError (buffer.getSample (ch, i), 0.5f, 1.0e-6f);
         }
 
-        beginTest ("Bypass is a bit-exact pass-through regardless of gain settings");
+        beginTest ("Bypass is a bit-exact pass-through, delayed by exactly the reported latency, regardless of gain settings");
         {
             YoVoxAudioProcessor processor;
-            processor.prepareToPlay (48000.0, 512);
-
             setFloatParam (processor, Params::inTrim, 12.0f);
             setFloatParam (processor, Params::outGain, -8.0f);
             setBoolParam (processor, Params::bypass, true);
+            processor.prepareToPlay (48000.0, 512);
 
-            juce::AudioBuffer<float> buffer (2, 512);
-            fillConstant (buffer, 0.25f);
-
+            const auto latency = (size_t) processor.getLatencySamples();
+            juce::Random random (7);
             juce::MidiBuffer midi;
-            processor.processBlock (buffer, midi);
+            std::vector<float> in, out;
 
-            for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-                for (int i = 0; i < buffer.getNumSamples(); ++i)
-                    expectEquals (buffer.getSample (ch, i), 0.25f);
+            for (int block = 0; block < 8; ++block)
+            {
+                juce::AudioBuffer<float> buffer (2, 512);
+                for (int i = 0; i < 512; ++i)
+                {
+                    const float x = random.nextFloat() - 0.5f;
+                    buffer.setSample (0, i, x);
+                    buffer.setSample (1, i, x);
+                    in.push_back (x);
+                }
+
+                processor.processBlock (buffer, midi);
+
+                for (int i = 0; i < 512; ++i)
+                {
+                    expectEquals (buffer.getSample (1, i), buffer.getSample (0, i));
+                    out.push_back (buffer.getSample (0, i));
+                }
+            }
+
+            bool exact = true;
+            for (size_t i = 0; i < out.size(); ++i)
+                exact = exact && juce::exactlyEqual (out[i], i < latency ? 0.0f : in[i - latency]);
+
+            expect (exact, "bypassed output was not exactly the input delayed by the reported latency");
         }
 
         beginTest ("Output gain parameter applies the expected linear gain once smoothing settles");
@@ -411,13 +437,18 @@ public:
                     produced += thisBlock;
                 }
 
+                // The loudest output sample is where the impulse came out.
+                // (Not "the first sample above a threshold": the
+                // oversampling filters are linear-phase, so they ring a
+                // little just before the main peak.)
                 int impulsePosition = -1;
+                float loudest = 0.1f;
                 for (int i = 0; i < totalSamples; ++i)
                 {
-                    if (std::abs (output[static_cast<size_t> (i)]) > 0.1f)
+                    if (std::abs (output[static_cast<size_t> (i)]) > loudest)
                     {
+                        loudest = std::abs (output[static_cast<size_t> (i)]);
                         impulsePosition = i;
-                        break;
                     }
                 }
 

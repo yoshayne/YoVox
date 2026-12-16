@@ -33,7 +33,7 @@ namespace
 
     juce::String frequencyLabel (float hz)
     {
-        return hz >= 1000.0f ? juce::String (hz / 1000.0f, 0) + "k" : juce::String ((int) hz);
+        return hz >= 1000.0f ? juce::String (juce::roundToInt (hz / 1000.0f)) + "k" : juce::String ((int) hz);
     }
 }
 

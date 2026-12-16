@@ -1,21 +1,31 @@
 #include "PluginEditor.h"
+#include "ui/ControlStyle.h"
 
 namespace
 {
-    constexpr int defaultWidth  = 960;
-    constexpr int defaultHeight = 760;
+    constexpr int defaultWidth  = 1040;
+    constexpr int defaultHeight = 820;
 }
 
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
       pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
-      toneQuickView (p), compQuickView (p), deEssQuickView (p),
-      toneStudioView (p), compStudioView (p), deEssStudioView (p)
+      toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), spaceQuickView (p),
+      toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), spaceStudioView (p),
+      easyControls (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     titleLabel.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
     addAndMakeVisible (titleLabel);
+
+    latencyLabel.setJustificationType (juce::Justification::centredLeft);
+    latencyLabel.setFont (juce::Font (juce::FontOptions (14.0f)));
+    latencyLabel.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    latencyLabel.setTooltip ("The fixed delay YoVox reports to your DAW (pitch engine + oversampling + limiter "
+                             "lookahead). Your DAW compensates for it automatically. Only Latency Mode changes it.");
+    latencyLabel.setComponentID ("latencyLabel");
+    addAndMakeVisible (latencyLabel);
 
     modeButton.onClick = [this]
     {
@@ -40,23 +50,31 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     moduleMainAreaLabel.setJustificationType (juce::Justification::centred);
     moduleMainAreaLabel.setFont (juce::Font (juce::FontOptions (15.0f)));
     moduleMainAreaLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
-    addAndMakeVisible (moduleMainAreaLabel);
+    addChildComponent (moduleMainAreaLabel);
     addAndMakeVisible (livePitchDisplay);
     addAndMakeVisible (pitchControls);
     addChildComponent (pitchNoteView);
     addChildComponent (keyboardWidget);
 
-    for (auto* view : std::initializer_list<juce::Component*> { &toneQuickView, &compQuickView, &deEssQuickView,
-                                                                 &toneStudioView, &compStudioView, &deEssStudioView })
-        addChildComponent (view);
+    const std::initializer_list<std::pair<juce::Component*, const char*>> views {
+        { &toneQuickView, "toneQuickView" },         { &toneStudioView, "toneStudioView" },
+        { &compQuickView, "compQuickView" },         { &compStudioView, "compStudioView" },
+        { &deEssQuickView, "deEssQuickView" },       { &deEssStudioView, "deEssStudioView" },
+        { &saturateQuickView, "saturateQuickView" }, { &saturateStudioView, "saturateStudioView" },
+        { &spaceQuickView, "spaceQuickView" },       { &spaceStudioView, "spaceStudioView" } };
 
-    toneQuickView.setComponentID ("toneQuickView");
-    toneStudioView.setComponentID ("toneStudioView");
-    compQuickView.setComponentID ("compQuickView");
-    compStudioView.setComponentID ("compStudioView");
-    deEssQuickView.setComponentID ("deEssQuickView");
-    deEssStudioView.setComponentID ("deEssStudioView");
-    updateModuleMainArea (chainStrip.getSelectedModule());
+    for (auto [view, id] : views)
+    {
+        addChildComponent (view);
+        view->setComponentID (id);
+    }
+
+    easyControls.setComponentID ("easyControls");
+    addChildComponent (easyControls);
+    addAndMakeVisible (inMeter);
+    addAndMakeVisible (outMeter);
+    inMeter.setTooltip ("Input level (peak), live from the engine.");
+    outMeter.setTooltip ("Output level (peak) after the safety limiter, live from the engine.");
 
     auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
     {
@@ -83,20 +101,50 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         processorRef.apvts, Params::mix, mixSlider);
 
     addAndMakeVisible (bypassButton);
+    bypassButton.setTooltip ("Hear the input untouched (still delayed by the reported latency, so timing never jumps).");
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         processorRef.apvts, Params::bypass, bypassButton);
+
+    ControlStyle::toggle (*this, limiterButton, "Limiter");
+    limiterButton.setComponentID ("limiterButton");
+    limiterButton.setTooltip ("Safety limiter on the output: peaks never go above "
+                              + juce::String (Params::limiterCeilingDb, 1) + " dBFS. Quiet material is untouched.");
+    limiterAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        processorRef.apvts, Params::limiterOn, limiterButton);
+
+    limiterReadout.setFont (juce::Font (juce::FontOptions (13.0f)));
+    limiterReadout.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    addAndMakeVisible (limiterReadout);
 
     processorRef.apvts.state.addListener (this);
     refreshFromMode();
 
     setResizable (true, true);
-    setResizeLimits (760, 700, 1600, 1200);
+    setResizeLimits (860, 760, 1700, 1300);
     setSize (defaultWidth, defaultHeight);
+    startTimerHz (30);
 }
 
 YoVoxAudioProcessorEditor::~YoVoxAudioProcessorEditor()
 {
     processorRef.apvts.state.removeListener (this);
+}
+
+void YoVoxAudioProcessorEditor::timerCallback()
+{
+    inMeter.setLevelDb (processorRef.getInputPeakDb());
+    outMeter.setLevelDb (processorRef.getOutputPeakDb());
+
+    const int latency = processorRef.getLatencySamples();
+    if (latency != lastShownLatency)
+    {
+        lastShownLatency = latency;
+        const double ms = 1000.0 * latency / juce::jmax (1.0, processorRef.getCurrentSampleRate());
+        latencyLabel.setText ("Latency " + juce::String (ms, 1) + " ms", juce::dontSendNotification);
+    }
+
+    const float gr = processorRef.getLimiterReductionDb();
+    limiterReadout.setText (gr > 0.05f ? "-" + juce::String (gr, 1) + " dB" : juce::String(), juce::dontSendNotification);
 }
 
 void YoVoxAudioProcessorEditor::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged,
@@ -110,18 +158,15 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 {
     const bool studio = processorRef.isStudioMode();
     modeButton.setButtonText (studio ? "Studio" : "Quick");
+    easyControls.setVisible (! studio);
     updateModuleMainArea (chainStrip.getSelectedModule());
 }
 
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
-    // Pitch, Tone, Comp and De-Ess have real views in both modes; Saturate
-    // and Space are still placeholders until M7.
     const bool studio = processorRef.isStudioMode();
     const bool isPitch = slot == Params::ModuleSlot::Pitch;
-    const bool isTone  = slot == Params::ModuleSlot::Tone;
-    const bool isComp  = slot == Params::ModuleSlot::Comp;
-    const bool isDeEss = slot == Params::ModuleSlot::DeEss;
+    auto is = [slot] (Params::ModuleSlot s) { return slot == s; };
 
     livePitchDisplay.setVisible (isPitch);
     pitchControls.setVisible (isPitch);
@@ -129,23 +174,18 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
     pitchNoteView.setVisible (isPitch && studio);
     keyboardWidget.setVisible (isPitch && ! studio);
 
-    toneQuickView.setVisible (isTone && ! studio);
-    toneStudioView.setVisible (isTone && studio);
-    compQuickView.setVisible (isComp && ! studio);
-    compStudioView.setVisible (isComp && studio);
-    deEssQuickView.setVisible (isDeEss && ! studio);
-    deEssStudioView.setVisible (isDeEss && studio);
+    toneQuickView.setVisible (is (Params::ModuleSlot::Tone) && ! studio);
+    toneStudioView.setVisible (is (Params::ModuleSlot::Tone) && studio);
+    compQuickView.setVisible (is (Params::ModuleSlot::Comp) && ! studio);
+    compStudioView.setVisible (is (Params::ModuleSlot::Comp) && studio);
+    deEssQuickView.setVisible (is (Params::ModuleSlot::DeEss) && ! studio);
+    deEssStudioView.setVisible (is (Params::ModuleSlot::DeEss) && studio);
+    saturateQuickView.setVisible (is (Params::ModuleSlot::Saturate) && ! studio);
+    saturateStudioView.setVisible (is (Params::ModuleSlot::Saturate) && studio);
+    spaceQuickView.setVisible (is (Params::ModuleSlot::Space) && ! studio);
+    spaceStudioView.setVisible (is (Params::ModuleSlot::Space) && studio);
 
-    const bool placeholder = ! (isPitch || isTone || isComp || isDeEss);
-    moduleMainAreaLabel.setVisible (placeholder);
-
-    if (placeholder)
-    {
-        const auto index = static_cast<size_t> (slot);
-        moduleMainAreaLabel.setText (
-            Params::moduleDisplayNames[index] + " - view coming in " + Params::moduleComingInMilestone[index],
-            juce::dontSendNotification);
-    }
+    moduleMainAreaLabel.setVisible (false); // every module has a view since M7
 
     resized();
 }
@@ -154,7 +194,7 @@ void YoVoxAudioProcessorEditor::paint (juce::Graphics& g)
 {
     // Flat placeholder background. SPEC_UI.md's "quiet luxury" look (near-black
     // charcoal/graphite, champagne-gold accents) lands with the real LookAndFeel
-    // in a later UI milestone.
+    // in the M11 polish pass.
     g.fillAll (juce::Colour (0xff1a1a1d));
 
     g.setColour (juce::Colours::white.withAlpha (0.08f));
@@ -166,7 +206,8 @@ void YoVoxAudioProcessorEditor::resized()
     auto area = getLocalBounds().reduced (16);
 
     auto topBar = area.removeFromTop (32);
-    titleLabel.setBounds (topBar.removeFromLeft (200));
+    titleLabel.setBounds (topBar.removeFromLeft (90));
+    latencyLabel.setBounds (topBar.removeFromLeft (170));
     modeButton.setBounds (topBar.removeFromRight (90));
     topBar.removeFromRight (8);
     presetNextButton.setBounds (topBar.removeFromRight (28));
@@ -177,23 +218,43 @@ void YoVoxAudioProcessorEditor::resized()
     chainStrip.setBounds (area.removeFromTop (56));
 
     // Bottom section first, so the module area gets whatever height is left.
-    bypassButton.setBounds (area.removeFromBottom (28).withSizeKeepingCentre (120, 24));
+    auto buttonRow = area.removeFromBottom (28);
+    auto buttons = buttonRow.withSizeKeepingCentre (360, 26);
+    bypassButton.setBounds (buttons.removeFromLeft (110));
+    buttons.removeFromLeft (10);
+    limiterButton.setBounds (buttons.removeFromLeft (100));
+    buttons.removeFromLeft (8);
+    limiterReadout.setBounds (buttons);
 
     auto knobArea = area.removeFromBottom (100);
     area.removeFromBottom (24); // room for the slider labels attached above the sliders
-    area.removeFromBottom (12);
+    area.removeFromBottom (8);
 
     const auto knobWidth = knobArea.getWidth() / 3;
     inTrimSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
     mixSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
     outGainSlider.setBounds (knobArea.reduced (20, 0));
 
+    if (! processorRef.isStudioMode())
+    {
+        easyControls.setBounds (area.removeFromBottom (110));
+        area.removeFromBottom (8);
+    }
+
+    // Right meter column (SPEC_UI.md Section 4).
+    auto meterColumn = area.removeFromRight (100);
+    area.removeFromRight (10);
+    inMeter.setBounds (meterColumn.removeFromLeft (50).reduced (2, 0));
+    outMeter.setBounds (meterColumn.reduced (2, 0));
+
     area.removeFromTop (12);
     moduleMainArea = area;
     moduleMainAreaLabel.setBounds (moduleMainArea);
 
     for (auto* view : std::initializer_list<juce::Component*> { &toneQuickView, &compQuickView, &deEssQuickView,
-                                                                 &toneStudioView, &compStudioView, &deEssStudioView })
+                                                                 &saturateQuickView, &spaceQuickView,
+                                                                 &toneStudioView, &compStudioView, &deEssStudioView,
+                                                                 &saturateStudioView, &spaceStudioView })
         view->setBounds (moduleMainArea.reduced (10));
 
     auto pitchArea = moduleMainArea.reduced (8);

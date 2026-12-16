@@ -9,13 +9,27 @@
 #include "dsp/ToneEQ.h"
 #include "dsp/Compressor.h"
 #include "dsp/DeEsser.h"
+#include "dsp/Saturator.h"
+#include "dsp/Space.h"
+#include "dsp/Limiter.h"
+#include "dsp/FixedDelay.h"
+#include "dsp/MacroEngine.h"
 #include "dsp/AnalyzerFifo.h"
 
-// Signal chain so far (CLAUDE.md Section 1):
-//   Input Trim -> PITCH -> TONE (EQ) -> COMP -> DE-ESS -> global Mix -> Output Gain
-// SATURATE, SPACE and the safety limiter arrive in M7. Only the pitch engine
-// adds latency; EQ, compressor and de-esser add none, so the reported
-// latency is unchanged by M6 (SPEC_DSP.md Section 5).
+// The full v1 M7 signal chain (CLAUDE.md Section 1):
+//   Input Trim -> PITCH -> TONE (EQ) -> COMP -> DE-ESS -> SATURATE -> SPACE
+//   -> global Mix -> Output Gain -> Safety Limiter -> meters
+// (CLEANUP and WIDTH join in M8 and M9.)
+//
+// Constant latency (CLAUDE.md ground rule 3, SPEC_DSP.md Section 5): the
+// reported latency is pitch engine + saturation oversampling + limiter
+// lookahead, fixed per latency mode. Saturation and the limiter always
+// delay the audio by their share, on or off; the dry signal for Mix is
+// delayed to match.
+//
+// The three Easy macros and the two intensity macros are applied here as
+// non-destructive offsets on top of the user's own values (ground rule 2,
+// SPEC_DSP.md Sections 2-4); the parameters themselves are never changed.
 class YoVoxAudioProcessor final : public juce::AudioProcessor
 {
 public:
@@ -42,7 +56,10 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+
+    // Reverb and delay ring on after the input stops (longest decay plus the
+    // longest synced delay with feedback is well under this).
+    double getTailLengthSeconds() const override { return 12.0; }
 
     //==============================================================================
     int getNumPrograms() override { return 1; }
@@ -86,6 +103,20 @@ public:
     float getDeEssReductionDb() const noexcept { return deEsser.getReductionDb(); }
     float getDeEssDetectorLevelDb() const noexcept { return deEsser.getDetectorLevelDb(); }
 
+    // M7: lock-free UI data from Space, the limiter and the main meters.
+    float getReverbDuckDb() const noexcept { return space.getReverbDuckDb(); }
+    float getDelayDuckDb() const noexcept { return space.getDelayDuckDb(); }
+    float getVocalPresence() const noexcept { return space.getPresence(); }
+    float getLimiterReductionDb() const noexcept { return limiter.getGainReductionDb(); }
+    float getInputPeakDb() const noexcept { return inputPeakDb.load (std::memory_order_relaxed); }
+    float getOutputPeakDb() const noexcept { return outputPeakDb.load (std::memory_order_relaxed); }
+    int getSaturatorLatencySamples() const noexcept { return saturator.getLatencySamples(); }
+    double getHostBpm() const noexcept { return hostBpm.load (std::memory_order_relaxed); }
+
+    // The delay time the engine uses: dlyTime in ms, or the synced note at
+    // the host tempo (SPEC_DSP.md 1.7).
+    float resolveDelayTimeMs() const noexcept;
+
     // Spectrum feeds (message thread pops; audio thread pushes). The EQ feed
     // carries the signal before or after the EQ (eqAnalyzerSource 0 = Pre,
     // 1 = Post); the de-ess feed carries the de-esser's input.
@@ -95,14 +126,27 @@ public:
 
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load (std::memory_order_relaxed); }
 
-    // The EQ settings the parameters describe (no macros yet), for the
-    // Studio graph's curve: the same values the engine uses (SPEC_DSP.md 6.4).
+    // The EQ settings the parameters describe - the user's own values, with
+    // no macro offsets - for the Studio graph's curve (CLAUDE.md ground
+    // rule 2: Studio always shows the user's values).
     ToneEQ::Settings readToneSettings() const noexcept;
+
+    // The total latency reported for a latency mode (pitch engine +
+    // oversampling + limiter lookahead). Valid after prepareToPlay.
+    int getTotalLatencySamples (Params::LatencyMode mode) const noexcept;
+
+    // Test hook for the macro-neutral test (CLAUDE.md Section 6): with this
+    // off, the engine ignores all five macros. Never used by the plugin.
+    void setMacrosEnabledForTesting (bool enabled) noexcept { macrosEnabled.store (enabled, std::memory_order_relaxed); }
 
     juce::AudioProcessorValueTreeState apvts;
 
 private:
-    void updateModuleSettings() noexcept;
+    void processSegment (float* const* channels, int numChannels, int numSamples);
+    void updateModuleSettings (const MacroEngine::Offsets& offsets) noexcept;
+    MacroEngine::Offsets currentOffsets() const noexcept;
+    void readHostTempo() noexcept;
+
     // Cached raw parameter pointers (SPEC_DSP.md Section 7: read APVTS
     // parameters through cached std::atomic<float>* pointers, never by name,
     // inside processBlock).
@@ -125,6 +169,12 @@ private:
     std::atomic<float>* toneOnParam = nullptr;
     std::atomic<float>* compOnParam = nullptr;
     std::atomic<float>* deEssOnParam = nullptr;
+    std::atomic<float>* saturateOnParam = nullptr;
+    std::atomic<float>* spaceOnParam = nullptr;
+
+    std::atomic<float>* macroCleanHypeParam = nullptr;
+    std::atomic<float>* macroNaturalHardTuneParam = nullptr;
+    std::atomic<float>* macroDryWetSpaceParam = nullptr;
 
     std::atomic<float>* eqHpOnParam = nullptr;
     std::atomic<float>* eqHpFreqParam = nullptr;
@@ -160,14 +210,52 @@ private:
     std::atomic<float>* dsModeParam = nullptr;
     std::atomic<float>* deEssIntensityParam = nullptr;
 
+    std::atomic<float>* satDriveParam = nullptr;
+    std::atomic<float>* satTypeParam = nullptr;
+    std::atomic<float>* satToneParam = nullptr;
+    std::atomic<float>* satMixParam = nullptr;
+
+    std::atomic<float>* revSizeParam = nullptr;
+    std::atomic<float>* revDecayParam = nullptr;
+    std::atomic<float>* revPreDelayParam = nullptr;
+    std::atomic<float>* revDampParam = nullptr;
+    std::atomic<float>* revMixParam = nullptr;
+    std::atomic<float>* dlyTimeParam = nullptr;
+    std::atomic<float>* dlySyncParam = nullptr;
+    std::atomic<float>* dlyNoteParam = nullptr;
+    std::atomic<float>* dlyFeedbackParam = nullptr;
+    std::atomic<float>* dlyFilterParam = nullptr;
+    std::atomic<float>* dlyMixParam = nullptr;
+    std::atomic<float>* dlyPingPongParam = nullptr;
+    std::atomic<float>* revDuckParam = nullptr;
+    std::atomic<float>* dlyDuckParam = nullptr;
+    std::atomic<float>* duckReleaseParam = nullptr;
+    std::atomic<float>* limiterOnParam = nullptr;
+
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inTrimGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassMix; // 1 = bypassed
 
     PitchDetector pitchDetector;
     PitchCorrector pitchCorrector;
     ToneEQ toneEq;
     Compressor compressor;
     DeEsser deEsser;
+    Saturator saturator;
+    Space space;
+    Limiter limiter;
+
+    // The Mix control's dry copy comes out of the pitch stage aligned to
+    // the pitch latency; this adds the saturation oversampling latency so
+    // it still lines up with the processed signal at the Mix point.
+    FixedDelay mixDryDelay;
+
+    // The raw (untrimmed) input, kept so the global Bypass can output it
+    // delayed by exactly the reported latency (bypass never shifts timing).
+    static constexpr int maxSegmentSize = 65536;
+    std::array<std::vector<float>, 2> inputHistory;
+    int inputHistorySize = 1;
+    int inputHistoryWritePos = 0;
 
     // The pitch stage runs per sample; the stages after it run on chunks of
     // up to chunkSize samples, so any host block size works with these
@@ -180,6 +268,9 @@ private:
     AnalyzerFifo deEssAnalyzerFifo;
     std::atomic<bool> eqAnalyzerPost { true };
     std::atomic<double> currentSampleRate { 48000.0 };
+    std::atomic<double> hostBpm { Params::defaultBpm };
+    std::atomic<bool> macrosEnabled { true };
+    std::atomic<float> inputPeakDb { -100.0f }, outputPeakDb { -100.0f };
 
     // Tracks the last latencyMode we reported to the host, so a live change
     // (automation) only calls setLatencySamples() - and triggers the host's

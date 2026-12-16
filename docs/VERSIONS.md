@@ -10,6 +10,8 @@ Checked per `CLAUDE.md` §0 before starting M1. Re-check (do not rely on memory)
 | pluginval | v1.0.4 | https://github.com/Tracktion/pluginval/releases/latest | 2026-12-14 |
 | VST3 SDK | Bundled with JUCE 9.0.7 (no separate copy added) | JUCE repository | 2026-12-14 |
 
+**Re-checked 2026-12-16 (start of M7):** JUCE 9.0.7, CMake 4.5.1 and pluginval v1.0.4 are still the latest stable releases (pluginval v2.0.0 is a beta, not used). No pin changes.
+
 ## CMake policy for this project
 
 We pin CMake's `cmake_minimum_required` to **3.22** (JUCE's stated floor) so the project builds on whatever recent CMake a developer or CI runner has, rather than forcing everyone onto 4.5.1. `macos-latest` and `windows-latest` GitHub Actions runner images both ship CMake well above 3.22, so no explicit CMake install step is needed in CI for now; if a runner image ever regresses below 3.22, add an explicit install step then.

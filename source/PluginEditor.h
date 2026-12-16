@@ -11,15 +11,18 @@
 #include "ui/PitchNoteView.h"
 #include "ui/ModuleQuickViews.h"
 #include "ui/ModuleStudioViews.h"
+#include "ui/MeterComponents.h"
 
-// The Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle and chain
-// strip are real and wired to APVTS/presentation state. Pitch, Tone, Comp
-// and De-Ess have real views in both modes; Saturate and Space show
-// "coming in M7" placeholders until their milestone lands. Per CLAUDE.md
-// ground rule 5, nothing here may change what processBlock does - this
-// editor only reads and writes existing parameters and the uiMode property.
+// The Quick/Studio shell (SPEC_UI.md Sections 2 and 4). Every module has a
+// real view in both modes since M7. Quick mode adds the Easy Controls row.
+// The top bar shows the real reported latency; the right column has the IN
+// and OUT meters; the bottom bar has Input Trim, Mix, Output Gain, Bypass
+// and the safety Limiter. Per CLAUDE.md ground rule 5, nothing here may
+// change what processBlock does - this editor only reads and writes
+// existing parameters and presentation properties.
 class YoVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
-                                         private juce::ValueTree::Listener
+                                         private juce::ValueTree::Listener,
+                                         private juce::Timer
 {
 public:
     explicit YoVoxAudioProcessorEditor (YoVoxAudioProcessor&);
@@ -31,6 +34,7 @@ public:
 private:
     void refreshFromMode();
     void updateModuleMainArea (Params::ModuleSlot slot);
+    void timerCallback() override;
 
     // juce::ValueTree::Listener - watches apvts.state for uiMode changes made
     // via state reload/automation/host, not just via modeButton's own click.
@@ -43,7 +47,10 @@ private:
 
     YoVoxAudioProcessor& processorRef;
 
+    juce::TooltipWindow tooltipWindow { this, 600 };
+
     juce::Label titleLabel;
+    juce::Label latencyLabel;
     juce::TextButton modeButton;
 
     // Inert preset-selector skeleton (SPEC_UI.md Section 4's top bar). Not
@@ -54,21 +61,28 @@ private:
 
     ChainStrip chainStrip;
 
-    // Placeholder main area for whichever module tab is selected, or the real
-    // Pitch view (live readout + controls) when the Pitch tab is selected.
+    // Shown only if a module ever has no view (kept for future modules).
     juce::Label moduleMainAreaLabel;
     LivePitchDisplay livePitchDisplay;
     PitchControls pitchControls;
     PitchNoteView pitchNoteView;     // Studio: scrolling note view
     KeyboardWidget keyboardWidget;   // Quick: scale-aware keyboard
-    // M6: Tone / Comp / De-Ess views, one per mode.
+
     ToneQuickView toneQuickView;
     CompQuickView compQuickView;
     DeEssQuickView deEssQuickView;
+    SaturateQuickView saturateQuickView;
+    SpaceQuickView spaceQuickView;
     ToneStudioView toneStudioView;
     CompStudioView compStudioView;
     DeEssStudioView deEssStudioView;
+    SaturateStudioView saturateStudioView;
+    SpaceStudioView spaceStudioView;
     juce::Rectangle<int> moduleMainArea;
+
+    EasyControls easyControls;       // Quick mode only
+
+    LevelMeter inMeter { "IN", -60.0f, 0.0f }, outMeter { "OUT", -60.0f, 0.0f };
 
     juce::Slider inTrimSlider;
     juce::Label  inTrimLabel;
@@ -85,6 +99,12 @@ private:
 
     juce::ToggleButton bypassButton { "Bypass" };
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> bypassAttachment;
+
+    juce::TextButton limiterButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
+    juce::Label limiterReadout;
+
+    int lastShownLatency = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessorEditor)
 };

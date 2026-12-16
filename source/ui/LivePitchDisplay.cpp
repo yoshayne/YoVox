@@ -73,7 +73,7 @@ void LivePitchDisplay::timerCallback()
         const auto reading = nearestNote (snapshot.f0Hz, refTuningHz);
 
         noteLabel.setText (reading.name, juce::dontSendNotification);
-        centsLabel.setText ((reading.cents >= 0.0f ? "+" : "") + juce::String (reading.cents, 0) + " cents",
+        centsLabel.setText ((reading.cents >= 0.0f ? "+" : "") + juce::String (juce::roundToInt (reading.cents)) + " cents",
                              juce::dontSendNotification);
         voicingLabel.setText ("VOICED", juce::dontSendNotification);
 
@@ -88,7 +88,7 @@ void LivePitchDisplay::timerCallback()
             const auto targetReading = nearestNote (correction.targetF0Hz, refTuningHz);
             targetLabel.setText ("Target: " + targetReading.name, juce::dontSendNotification);
             correctionLabel.setText ((correction.correctionCents >= 0.0f ? "+" : "")
-                                          + juce::String (correction.correctionCents, 0) + " cents applied",
+                                          + juce::String (juce::roundToInt (correction.correctionCents)) + " cents applied",
                                       juce::dontSendNotification);
         }
         else

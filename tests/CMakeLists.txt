@@ -19,6 +19,7 @@ target_sources(YoVoxTests
         PitchShiftQualityTests.cpp
         ToneDynamicsTests.cpp
         ModuleViewTests.cpp
+        EffectsTestsM7.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -27,6 +28,11 @@ target_sources(YoVoxTests
         ../source/dsp/ToneEQ.cpp
         ../source/dsp/Compressor.cpp
         ../source/dsp/DeEsser.cpp
+        ../source/dsp/Saturator.cpp
+        ../source/dsp/Reverb.cpp
+        ../source/dsp/Delay.cpp
+        ../source/dsp/Space.cpp
+        ../source/dsp/Limiter.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
         ../source/ui/PitchControls.cpp

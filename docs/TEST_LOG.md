@@ -173,3 +173,39 @@ Built and verified locally on Linux. **No cloud build has been run:** the commit
 - **Clean-copy rebuild + ctest:** 100% passed.
 
 **M6 status: built and verified locally. Cloud build (Mac/Windows) not started — waiting for Shayne's go-ahead. Then: Ableton test.**
+
+- **M6 cloud builds (2026-12-16):**
+  - Run 49825350072: Windows passed; the Apple Silicon Mac job was cancelled twice for lack of a free machine.
+  - Run 49839544644 (manual, `mac_machine = intel`): **passed** — build, unit tests, universal-binary check, pluginval VST3 + AU, and the `YoVox-macOS-built-on-Intel` download (17 MB).
+
+## M7 — Saturate, Space (reverb, delay, ducking), safety limiter, Easy macros
+
+Built and verified locally on Linux (2026-12-16). **No cloud build has been run:** the commit carries `[skip ci]` until Shayne asks for one.
+
+| Test | Result |
+|---|---|
+| Saturation aliasing (4x oversampled), Tape / Tube / Soft Clip at 1, 2.5, 4 and 7 kHz, full drive | worst alias −76.9 dB below the fundamental (Soft Clip at 7 kHz); without oversampling the same sweep reaches −17.6 dB |
+| Saturate off, Drive 0, Mix 0 | input delayed by exactly 61 samples, bit-exact |
+| Reverb stability at maximum decay (10 s) | tail fell 120.9 dB over 20 s (ideal 120 dB); never grows |
+| Reverb Decay 0.8 / 2.0 / 4.0 s | measured T60 0.79 / 2.00 / 3.77 s |
+| Delay timing, feedback 95%, sync at 120 BPM, ping-pong | echo at the set time; no runaway; 1/4 = 500 ms; repeats alternate sides |
+| Ducking, Duck 50% | reverb −6.02 dB while singing, −0.00 dB 1.5 s after the vocal stops; no steps (smoothed) |
+| Space off; both Mixes 0 | bit-exact |
+| Limiter on a hot signal | peak −0.300 dBFS (ceiling −0.3); quiet signal untouched bit for bit; returns to exactly unity after a peak |
+| Chain bypass null (every module off, limiter off, Mix 100%) | output = input delayed by the reported latency, bit-exact |
+| Global Bypass | output = input delayed by the reported latency, bit-exact, both channels identical |
+| Latency, impulse test | Low 1109 samples (23.10 ms), High-Quality 2109 samples (43.94 ms) at 48 kHz; unchanged with every module and the limiter toggled and every macro moved |
+| Easy macros at 50% vs macros disabled | bit-identical |
+| Easy macros at 0% / 100% | each moves its target parameters the way SPEC_DSP 3 says |
+| Full default chain at 44.1 / 96 / 192 kHz, mono and stereo | finite, bounded, limiter holds the ceiling |
+| UI: Saturate and Space views | one view per mode, only the right one visible |
+| UI: Easy Controls | visible in Quick only; the three knobs are the three macro parameters; user values untouched |
+| UI: latency readout | equals the engine's reported latency |
+| UI: Space Reverb/Delay selector | changes no parameter |
+
+- **Older tests:** all pass (83 test groups). Pitch-only and gain-staging tests now also switch off Saturate, Space and the limiter, which would otherwise colour their test signals.
+- **CPU (container, 48 kHz stereo, Release):** Saturate 2.4–3.3%, Space (reverb + delay + ducking) 0.7–1.0%, Limiter 0.1%. Whole default chain 18–27% of one core (pitch about 16% of that); this shared container's timing varies between runs.
+- **UI verified by screenshot** under Xvfb with live audio: Saturate Quick/Studio, Space Quick (Reverb and Delay sides)/Studio, Pitch Quick with the Easy Controls row, latency readout, IN/OUT meters and the Limiter toggle.
+- **pluginval** v1.0.4, strictness 5, on the M7 VST3 (Linux, Xvfb): **SUCCESS**.
+
+**M7 status: built and verified locally. Cloud build (Mac/Windows) not started — waiting for Shayne's go-ahead. Then: Ableton test.**
