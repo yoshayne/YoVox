@@ -3,17 +3,17 @@ name: Build
 on:
   push:
   pull_request:
-  # Manual run from the Actions tab (or the API). "intel" builds only the
-  # Mac plugin, on GitHub's Intel Mac: the fallback for when no Apple
-  # Silicon Mac is free (Shayne's decision, 2026-12-16). It makes the same
-  # universal plugin.
+  # Manual run from the Actions tab (or the API). "intel" (the default,
+  # Shayne's decision 2026-12-16, M7 build) builds the Mac plugin on
+  # GitHub's Intel Mac, which is usually free, plus Windows. It makes the
+  # same universal plugin; "apple-silicon" uses macos-latest instead.
   workflow_dispatch:
     inputs:
       mac_machine:
         description: "Mac build machine"
         type: choice
-        options: [apple-silicon, intel]
-        default: apple-silicon
+        options: [intel, apple-silicon]
+        default: intel
 
 jobs:
   build:
@@ -27,8 +27,9 @@ jobs:
         # still universal (Apple Silicon + Intel inside; "Verify universal
         # binary" checks it); its tests and pluginval run on the Apple
         # Silicon half. Pushes no longer build on the Intel Mac
-        # (macos-26-intel); a manual run with mac_machine = intel does.
-        include: ${{ fromJSON(inputs.mac_machine == 'intel' && '[{"os":"macos-26-intel","artifact":"YoVox-macOS-built-on-Intel"}]' || '[{"os":"macos-latest","artifact":"YoVox-macOS-built-on-AppleSilicon"},{"os":"windows-latest","artifact":"YoVox-windows-latest"}]') }}
+        # (macos-26-intel); a manual run with mac_machine = intel (the
+        # default) does, together with Windows.
+        include: ${{ fromJSON(inputs.mac_machine == 'intel' && '[{"os":"macos-26-intel","artifact":"YoVox-macOS-built-on-Intel"},{"os":"windows-latest","artifact":"YoVox-windows-latest"}]' || '[{"os":"macos-latest","artifact":"YoVox-macOS-built-on-AppleSilicon"},{"os":"windows-latest","artifact":"YoVox-windows-latest"}]') }}
 
     env:
       # Pinned exact versions (see docs/VERSIONS.md). Bump both together,
