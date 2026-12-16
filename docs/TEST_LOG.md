@@ -247,4 +247,6 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
   - **Intel Mac: the build succeeded, but 1 of 111 unit-test checks failed:** the on-screen "Latency 23.1 ms" readout was still blank when the test looked, 120 ms after opening the window. The label was only filled on the editor's first timer tick, and M8's extra views meant the busy shared Mac hadn't delivered that tick in time. Not a sound problem; pluginval did not run on the Mac.
   - **Fix:** the window now fills the latency label the moment it opens. Tests that wait for timer-driven displays (latency label, strip summaries) now wait until the value appears, for up to 3 s, instead of a fixed short wait. Re-run started on the fixed commit.
 
-**M8 status: built and verified locally. Next: the cloud re-run, then Shayne's Ableton test (and the M7 one).**
+- **M8 cloud build, run 49898251693** (manual, Intel Mac + Windows, commit 55358e4): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. Use these, not the downloads from run 49892203914.
+
+**M8 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test (and the M7 one).**
