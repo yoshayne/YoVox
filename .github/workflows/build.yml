@@ -3,6 +3,17 @@ name: Build
 on:
   push:
   pull_request:
+  # Manual run from the Actions tab (or the API). "intel" builds only the
+  # Mac plugin, on GitHub's Intel Mac: the fallback for when no Apple
+  # Silicon Mac is free (Shayne's decision, 2026-12-16). It makes the same
+  # universal plugin.
+  workflow_dispatch:
+    inputs:
+      mac_machine:
+        description: "Mac build machine"
+        type: choice
+        options: [apple-silicon, intel]
+        default: apple-silicon
 
 jobs:
   build:
@@ -15,15 +26,9 @@ jobs:
         # decision, 2026-12-16, for the M6 build onward). The Mac plugin is
         # still universal (Apple Silicon + Intel inside; "Verify universal
         # binary" checks it); its tests and pluginval run on the Apple
-        # Silicon half. The Intel Mac job (macos-26-intel) was dropped; to
-        # bring it back, add:
-        #   - os: macos-26-intel
-        #     artifact: YoVox-macOS-built-on-Intel
-        include:
-          - os: macos-latest
-            artifact: YoVox-macOS-built-on-AppleSilicon
-          - os: windows-latest
-            artifact: YoVox-windows-latest
+        # Silicon half. Pushes no longer build on the Intel Mac
+        # (macos-26-intel); a manual run with mac_machine = intel does.
+        include: ${{ fromJSON(inputs.mac_machine == 'intel' && '[{"os":"macos-26-intel","artifact":"YoVox-macOS-built-on-Intel"}]' || '[{"os":"macos-latest","artifact":"YoVox-macOS-built-on-AppleSilicon"},{"os":"windows-latest","artifact":"YoVox-windows-latest"}]') }}
 
     env:
       # Pinned exact versions (see docs/VERSIONS.md). Bump both together,
@@ -65,8 +70,9 @@ jobs:
             exit 1
           fi
 
-      # The Intel build machine can only run the Intel half of the plugin, so
-      # make sure the Apple Silicon half is really in every built bundle.
+      # Each Mac build machine can only run its own half of the plugin, so
+      # make sure both halves (Apple Silicon and Intel) are really in every
+      # built bundle.
       - name: Verify universal binary
         if: runner.os == 'macOS'
         run: |

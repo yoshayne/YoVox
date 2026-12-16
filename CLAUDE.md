@@ -142,7 +142,7 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 ## 7. CI and release notes
 
-- `.github/workflows/build.yml`: matrix `macos-latest` (Apple Silicon; the Mac plugin is still a universal binary) and `windows-latest` (Shayne's decision, 2026-12-16, from the M6 build on; the extra Intel Mac job `macos-26-intel` was dropped and can be re-added if needed); configure, build Release, run unit tests, run pluginval, upload artifacts.
+- `.github/workflows/build.yml`: matrix `macos-latest` (Apple Silicon; the Mac plugin is still a universal binary) and `windows-latest` (Shayne's decision, 2026-12-16, from the M6 build on; the extra Intel Mac job `macos-26-intel` was dropped from pushes; a manual run with `mac_machine = intel` builds the Mac plugin on it when no Apple Silicon Mac is free); configure, build Release, run unit tests, run pluginval, upload artifacts.
 - Apple: Developer ID certificate, hardened runtime, notarize with `notarytool`, staple. Windows: code-signing certificate (EV preferred). Store all certificates and passwords only in GitHub Secrets. Never commit secrets, certificates, or license keys.
 
 ---
