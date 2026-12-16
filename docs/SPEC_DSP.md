@@ -45,7 +45,13 @@ First module in the chain, after Input Trim and before Pitch. Final IDs (built i
 - Every amount defaults to 0, so a new instance and old projects sound exactly as before.
 
 ### 1.9 Vocal Width (M9; added 2026-12-16)
-After Saturate, before Space. `widthOn`, `dblAmount` (level of the doubled copies), `dblDetune` (cents of micro-pitch spread), `dblDelay` (ms), `stereoSpread` (0..100%), `widthMix`. Planned IDs; finalise at the milestone.
+After Saturate, before Space. Final IDs (built in M9):
+- `widthOn` (module on/off)
+- `dblAmount` 0..100%, default 0 (level of each doubled copy; 100% = as loud as the lead; 0 = off, bit-exact). Quick "Double".
+- `dblDetune` 0..25 cents, default 8 (copy A this much up, copy B this much down)
+- `dblDelay` 12..40 ms, default 20 (copy A's average offset; copy B sits 1.37x further)
+- `stereoSpread` 0..100%, default 100 (0 = copies in the centre, 100 = hard left/right). Quick "Width".
+- The planned `widthMix` was dropped: `dblAmount` already sets how much of the copies is heard, and the lead is never changed, so a separate mix would duplicate it (ground rule 1).
 
 ### 1.10 Dynamic EQ bands (M10; added 2026-12-16)
 Per Tone band n = 1..5: `eqB{n}Dyn` (on/off, default off), `eqB{n}DynThresh`, `eqB{n}DynRange` (max cut or boost, dB), `eqB{n}DynAttack`, `eqB{n}DynRelease`. With `eqB{n}Dyn` off the band is exactly the static M6 band. Planned IDs; finalise at the milestone.
@@ -166,7 +172,18 @@ Zero latency. Detection is linked across channels; decisions are made every 8 sa
 - When every gain is back at exactly 0 dB, the samples are passed through untouched (bit-exact).
 
 ### 6.11 Vocal Width (M9)
-Doubler: two or more short, slowly modulated delay taps (about 10–40 ms) with small, independent pitch offsets (a few cents, micro-pitch), panned left and right. Stereo spread: mid/side balance of the doubled signal. Mono check: at the default settings, the left+right sum must not sound hollow (no strong comb filtering). Needs a stereo output bus; on a mono track the width collapses to the centre. Zero latency.
+Zero latency. Built from the centre of the input, (L+R)/2.
+- **Two copies.** Copy A is `dblDelay` behind the lead on average, copy B 1.37 times further, so the two never line up.
+- **Micro-pitch.** Each copy goes through a two-head delay-line pitch shifter. Two read heads sweep through a 20 ms window at the rate that gives ±`dblDetune` cents (A up, B down). They crossfade with sin²/cos² gains, which always add up to 1, so each head is silent at the moment its delay jumps. At 0 cents the heads stand still and the copy is a single clean tap.
+- **Wander.** Each copy's timing also wanders slowly, ±0.6 ms at 0.13 Hz and 0.21 Hz, so it breathes like a second take.
+- **Placement:**
+  - left += Double × ((1+w)/2·A + (1−w)/2·B)
+  - right += Double × ((1−w)/2·A + (1+w)/2·B)
+
+  So left + right = lead + Double·(A+B) at any Width: **Width never changes the mono sum**.
+- **Mono safety.** Because the detune and wander keep moving the comb notches between the lead and the copies, the long-term mono response stays flat. Measured ripple at the defaults is 1.4 dB, against 9.0 dB for a plain fixed-delay double.
+- **The lead is untouched.** On a mono track the copies are added to the one channel.
+- **Correlation meter.** The left/right correlation of the output (0.3 s average) is published for the mono-safety meter.
 
 ### 6.12 Dynamic EQ (M10)
 A band switched to dynamic changes its gain with the level in its own frequency region: the detector is a band-pass at the band's frequency (as in the de-esser), and the gain moves toward the band's set gain or by up to its range when the detector passes the threshold, with attack/release smoothing. Reuse the de-esser's band detector and the EQ's smoothed coefficient updates (no zipper noise). The Studio graph shows the live dynamic gain published by the audio thread. Automatic resonance suppression is v1.1.

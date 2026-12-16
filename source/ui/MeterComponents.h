@@ -61,3 +61,17 @@ public:
 private:
     bool active = false;
 };
+
+// Left/right correlation (mono-safety) meter, -1 .. +1. +1 means both sides
+// are the same (mono); near 0 means very wide; below 0 means the sides
+// partly cancel when summed to mono. The bar is gold from 0 up, red below.
+class CorrelationMeter final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    void setCorrelation (float value);
+    float getDisplayedValue() const noexcept { return displayed; }
+    void paint (juce::Graphics&) override;
+
+private:
+    float displayed = 1.0f;
+};

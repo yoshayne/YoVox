@@ -718,6 +718,64 @@ void SaturateStudioView::resized()
 }
 
 //==============================================================================
+WidthStudioView::WidthStudioView (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct Spec { const juce::String* id; const char* name; double resetTo; const char* tip; };
+    const std::array<Spec, numKnobs> specs {{
+        { &Params::dblAmount, "Double", Params::dblAmountDefault,
+          "How loud the two doubled copies are (100% = each as loud as the lead). 0 = off, bit-exact." },
+        { &Params::dblDetune, "Detune", Params::dblDetuneDefaultCents,
+          "Micro-pitch: one copy is this many cents higher, the other this many lower. "
+          "A few cents keeps the copies from sounding like an echo." },
+        { &Params::dblDelay, "Delay", Params::dblDelayDefaultMs,
+          "How far behind the lead the first copy sits on average (the second sits 1.37x further)." },
+        { &Params::stereoSpread, "Width", Params::stereoSpreadDefault,
+          "0 = copies in the centre, 100 = hard left and right. The lead stays centred; the mono sum never changes." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
+        knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
+        knobs[i].setTooltip (specs[i].tip);
+        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+
+    correlationMeter.setTooltip ("Measured on the Width output. +1 = mono. Around +0.3 to +0.8 = wide and mono-safe. "
+                                 "Below 0, parts would cancel when the mix is played in mono.");
+    addAndMakeVisible (correlationMeter);
+
+    note.setFont (juce::Font (juce::FontOptions (13.0f)));
+    note.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    note.setJustificationType (juce::Justification::centred);
+    note.setText ("Width only moves the copies between the centre and the sides, so the mono sum stays the same "
+                  "at every Width setting. On a mono track the copies stay in the centre.",
+                  juce::dontSendNotification);
+    addAndMakeVisible (note);
+
+    startTimerHz (30);
+}
+
+void WidthStudioView::timerCallback()
+{
+    correlationMeter.setCorrelation (processor.getWidthCorrelation());
+}
+
+void WidthStudioView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    note.setBounds (area.removeFromBottom (20));
+    area.removeFromBottom (8);
+    correlationMeter.setBounds (area.removeFromBottom (64).withSizeKeepingCentre (juce::jmin (area.getWidth(), 520), 64));
+    area.removeFromBottom (12);
+
+    auto row = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 640), juce::jmin (area.getHeight(), 180));
+    row.removeFromTop (20);
+    const int width = row.getWidth() / numKnobs;
+    for (auto& k : knobs)
+        k.setBounds (row.removeFromLeft (width).reduced (6, 0));
+}
+
+//==============================================================================
 SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
 {
     struct Spec { const juce::String* id; const char* name; const char* tip; };

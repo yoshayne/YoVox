@@ -65,7 +65,7 @@ The detailed workspace. The chain strip stays at the top; the selected module fi
 - **Saturate Studio:** type, drive, tone, mix, oversampling status or quality if exposed.
 - **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong, and ducking amount per effect with a shared release (M7).
 - **Cleanup Studio (M8):** gate threshold/range/release with a level meter and threshold marker; plosive amount and frequency; breath amount and sensitivity; activity readouts from the engine.
-- **Width Studio (M9):** doubler amount, detune, delay, stereo spread, mix; a left/right correlation (mono-safety) meter.
+- **Width Studio (M9):** Double, Detune, Delay and Width knobs; a live left/right correlation (mono-safety) meter from the engine. (Built without a separate mix knob: Double is the amount; see SPEC_DSP 1.9.)
 - **Tone Studio dynamic bands (M10):** a Dynamic switch in the band panel with threshold, range, attack and release; the graph shows each dynamic band's live gain from the engine.
 
 Studio provides precise numeric readouts and double-click value entry where practical. All meaningful controls are host-automatable.

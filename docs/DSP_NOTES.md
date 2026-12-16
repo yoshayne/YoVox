@@ -227,3 +227,19 @@ Built 2026-12-16. Full algorithm in `SPEC_DSP.md` §6.10; parameter IDs in §1.8
 - **Latency unchanged:** the Exciter uses the same oversampling filters as the saturator and adds onto its already-delayed output, so it needs no extra delay. Total stays 1109 / 2109 samples.
 - **Not part of any Easy macro.** Clean/Hype still moves only Drive.
 - **Tune by ear:** the 3 kHz band edge, the +12..+30 dB drive range and the 0.5 maximum level are starting values.
+
+## M9: Vocal Width (doubler, micro-pitch, stereo spread)
+
+Built 2026-12-16. Algorithm in `SPEC_DSP.md` §6.11; parameter IDs in §1.9.
+
+- **Placement in the chain:** after Saturate (including the Exciter), before Space, as planned. Zero latency. The strip has eight tabs now.
+- **New parameters at the end of the parameter list.** `widthOn` and the four Width parameters are added last, like Cleanup's, so no existing parameter moves in the host's list.
+- **Mono-safe by design, not by luck.** Width only moves the copies between the centre and the sides; the formula keeps left + right identical at every Width setting (tested to 1e-7). What could still sound hollow in mono is the lead plus delayed copies (a comb filter). The detune and the slow timing wander keep those notches moving, so on average there is no fixed notch.
+  - Measured over 300 Hz–8 kHz at 2.9 Hz resolution: 1.4 dB of ripple at the defaults.
+  - At Detune 0 it is 3.7 dB, because the wander still moves the notches.
+  - A plain fixed-delay double measures 9.0 dB (theory: 9.5 dB).
+- **`widthMix` dropped.** Double already sets how much of the copies you hear, and the lead is never changed, so a mix knob would have been a second control for the same thing (ground rule 1).
+- **"Width 0 = bit-exact" (acceptance test)** is met by Double 0, the default. With no copies there is nothing to spread. The Width knob at 0 puts existing copies in the centre, which is a real sound, not a bypass. Module off is also bit-exact.
+- **Detune test detail.** The two read heads sit 10 ms apart. At frequencies where 10 ms is an odd number of half-cycles, the heads are out of step during a crossfade, and the copy dips briefly in level. That is a normal, mild trait of two-head shifters, and it's part of what makes a double sound "alive". The pitch test uses 500 Hz (heads in step), so it measures pitch only.
+- **Not tied to any Easy macro.**
+- **Tune by ear:** the 1.37 ratio between the copies, the 20 ms window, and the ±0.6 ms wander are starting values.

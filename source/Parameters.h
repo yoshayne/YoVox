@@ -59,17 +59,19 @@ namespace Params
     // Cleanup (M8) is first in the chain, so it is first here; its
     // parameter is still added at the END of the layout (see
     // createParameterLayout) so existing parameters keep their positions.
-    enum class ModuleSlot { Cleanup, Pitch, Tone, Comp, DeEss, Saturate, Space, count };
+    // Width (M9) sits between Saturate and Space in the chain; its parameter
+    // is also added at the end, for the same reason.
+    enum class ModuleSlot { Cleanup, Pitch, Tone, Comp, DeEss, Saturate, Width, Space, count };
     constexpr int numModuleSlots = static_cast<int> (ModuleSlot::count);
 
     static const std::array<juce::String, numModuleSlots> moduleOnParamIds {
         juce::String ("cleanupOn"), juce::String ("pitchOn"), juce::String ("toneOn"), juce::String ("compOn"),
-        juce::String ("deEssOn"), juce::String ("saturateOn"), juce::String ("spaceOn")
+        juce::String ("deEssOn"), juce::String ("saturateOn"), juce::String ("widthOn"), juce::String ("spaceOn")
     };
 
     static const std::array<juce::String, numModuleSlots> moduleDisplayNames {
         juce::String ("Cleanup"), juce::String ("Pitch"), juce::String ("Tone"), juce::String ("Comp"),
-        juce::String ("De-Ess"), juce::String ("Saturate"), juce::String ("Space")
+        juce::String ("De-Ess"), juce::String ("Saturate"), juce::String ("Width"), juce::String ("Space")
     };
 
     // What to show in the module's work area until its real milestone lands.
@@ -77,7 +79,7 @@ namespace Params
     // shown; they're kept only so the array stays indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
         juce::String ("M8"), juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
-        juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
+        juce::String ("M6d"), juce::String ("M7"), juce::String ("M9"), juce::String ("M7")
     };
 
     inline const juce::String& moduleOnParamId (ModuleSlot slot)
@@ -440,6 +442,30 @@ namespace Params
     // level: 32 dB at sensitivity 0%, 12 dB at 100% (22 dB at the default).
     constexpr float breathBelowVocalAt0Db = 32.0f, breathBelowVocalAt100Db = 12.0f;
 
+    // --- Vocal Width (M9; SPEC_DSP.md 1.9, 6.11) -------------------------------
+    // After Saturate, before Space. Two doubled copies of the voice, each a
+    // little later and detuned by a few cents (one up, one down), placed
+    // between the centre (Width 0) and hard left/right (Width 100). The lead
+    // itself stays as it is. Double 0 (the default) adds nothing: bit-exact.
+    static const juce::String dblAmount    { "dblAmount" };
+    static const juce::String dblDetune    { "dblDetune" };
+    static const juce::String dblDelay     { "dblDelay" };
+    static const juce::String stereoSpread { "stereoSpread" };
+
+    constexpr float dblAmountDefault = 0.0f;       // 0..100 %; 100 = each copy as loud as the lead
+    constexpr float dblDetuneMaxCents = 25.0f, dblDetuneDefaultCents = 8.0f;
+    constexpr float dblDelayMinMs = 12.0f, dblDelayMaxMs = 40.0f, dblDelayDefaultMs = 20.0f; // average offset of the first copy
+    constexpr float stereoSpreadDefault = 100.0f;  // 0 = copies in the centre, 100 = hard left/right
+    // The second copy is this much later than the first, so the two never line up.
+    constexpr float dblSecondDelayRatio = 1.37f;
+    // The pitch shifter's window: its two crossfading read heads sweep from
+    // half this much before to half after the copy's average offset.
+    constexpr float dblShifterWindowMs = 20.0f;
+    // A slow wander of each copy's timing (+/- this much), so the doubles
+    // breathe like a second take instead of sitting at a fixed offset.
+    constexpr float dblWanderMs = 0.6f;
+    constexpr float dblWanderHzLeft = 0.13f, dblWanderHzRight = 0.21f;
+
     // --- Output safety limiter (SPEC_DSP.md 1.1, 6.9) -------------------------
     static const juce::String limiterOn { "limiterOn" };
     constexpr float limiterCeilingDb = -0.3f;
@@ -495,9 +521,10 @@ namespace Params
             juce::ParameterID { latencyMode, currentStateVersion }, "Latency Mode",
             latencyModeChoices, latencyModeDefaultIndex));
 
-        // cleanupOn (slot 0) is added at the end of the layout instead.
+        // cleanupOn and widthOn are added at the end of the layout instead.
         for (int i = 1; i < numModuleSlots; ++i)
-            addBool (moduleOnParamIds[static_cast<size_t> (i)], moduleDisplayNames[static_cast<size_t> (i)] + " On", true);
+            if (i != static_cast<int> (ModuleSlot::Width))
+                addBool (moduleOnParamIds[static_cast<size_t> (i)], moduleDisplayNames[static_cast<size_t> (i)] + " On", true);
 
         addPercentFloat (macroCleanHype, "Clean / Hype", macroCleanHypeDefault);
         addPercentFloat (macroNaturalHardTune, "Natural / Hard-Tune", macroNaturalHardTuneDefault);
@@ -665,6 +692,13 @@ namespace Params
 
         // Exciter (added after M8), last for the same reason.
         addPercentFloat (satExcite, "Saturate Excite", satExciteDefault);
+
+        // Vocal Width (M9), last for the same reason.
+        addBool (moduleOnParamId (ModuleSlot::Width), "Width On", true);
+        addPercentFloat (dblAmount, "Double Amount", dblAmountDefault);
+        addSkewedFloat (dblDetune, "Double Detune", 0.0f, dblDetuneMaxCents, 8.0f, dblDetuneDefaultCents, "cents", 1);
+        addSkewedFloat (dblDelay, "Double Delay", dblDelayMinMs, dblDelayMaxMs, 20.0f, dblDelayDefaultMs, "ms", 1);
+        addPercentFloat (stereoSpread, "Stereo Spread", stereoSpreadDefault);
 
         return { params.begin(), params.end() };
     }

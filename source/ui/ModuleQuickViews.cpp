@@ -278,6 +278,35 @@ void SaturateQuickView::resized()
 }
 
 //==============================================================================
+WidthQuickView::WidthQuickView (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct Spec { const juce::String* id; const char* name; double resetTo; const char* tip; };
+    const std::array<Spec, 2> specs {{
+        { &Params::dblAmount, "Double", 0.0,
+          "How loud the doubled copies are (a second and third take, a little later and detuned). 0 = off." },
+        { &Params::stereoSpread, "Width", 100.0,
+          "Where the copies sit: 0 = in the centre with the lead, 100 = hard left and right. "
+          "The lead stays in the centre, and the mono sum never changes." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], labels[i], specs[i].name, 90);
+        knobs[i].setTextValueSuffix (" %");
+        knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
+        knobs[i].setTooltip (specs[i].tip);
+        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+}
+
+void WidthQuickView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    area.removeFromTop (22);
+    auto knobArea = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 520), juce::jmin (area.getHeight(), 220));
+    ControlStyle::layoutRow (knobArea, { &knobs[0], &knobs[1] }, 200);
+}
+
+//==============================================================================
 SpaceQuickView::SpaceQuickView (YoVoxAudioProcessor& p) : processor (p)
 {
     for (auto* b : { &reverbButton, &delayButton })

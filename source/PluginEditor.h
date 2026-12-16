@@ -75,12 +75,14 @@ private:
     CompQuickView compQuickView;
     DeEssQuickView deEssQuickView;
     SaturateQuickView saturateQuickView;
+    WidthQuickView widthQuickView;
     SpaceQuickView spaceQuickView;
     CleanupStudioView cleanupStudioView;
     ToneStudioView toneStudioView;
     CompStudioView compStudioView;
     DeEssStudioView deEssStudioView;
     SaturateStudioView saturateStudioView;
+    WidthStudioView widthStudioView;
     SpaceStudioView spaceStudioView;
     juce::Rectangle<int> moduleMainArea;
 

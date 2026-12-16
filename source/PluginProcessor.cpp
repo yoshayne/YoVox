@@ -56,6 +56,11 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     deEssOnParam    = param (Params::moduleOnParamId (Params::ModuleSlot::DeEss));
     saturateOnParam = param (Params::moduleOnParamId (Params::ModuleSlot::Saturate));
     spaceOnParam    = param (Params::moduleOnParamId (Params::ModuleSlot::Space));
+    widthOnParam      = param (Params::moduleOnParamId (Params::ModuleSlot::Width));
+    dblAmountParam    = param (Params::dblAmount);
+    dblDetuneParam    = param (Params::dblDetune);
+    dblDelayParam     = param (Params::dblDelay);
+    stereoSpreadParam = param (Params::stereoSpread);
 
     macroCleanHypeParam       = param (Params::macroCleanHype);
     macroNaturalHardTuneParam = param (Params::macroNaturalHardTune);
@@ -144,6 +149,7 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     saturator.prepare (sampleRate, chunkSize);
     exciter.prepare (sampleRate, chunkSize);
     jassert (exciter.getLatencySamples() == saturator.getLatencySamples());
+    width.prepare (sampleRate);
     space.prepare (sampleRate, chunkSize);
     limiter.prepare (sampleRate);
     mixDryDelay.prepare (saturator.getLatencySamples());
@@ -385,6 +391,9 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
             juce::FloatVectorOperations::copy (pre[ch], wet[ch], count);
         saturator.process (wet, numChannels, count);
         exciter.process (pre, wet, numChannels, count);
+
+        // WIDTH (M9): doubled copies spread left and right; zero latency.
+        width.process (wet, numChannels, count);
         mixDryDelay.process (dry, dry, numChannels, count, satLatency);
 
         space.process (wet, numChannels, count);
@@ -521,6 +530,15 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     exciter.setSettings (ex);
 
     // SPACE: Dry/Wet Space scales or boosts both mixes and lengthens decay.
+    // WIDTH (M9): no macro touches it.
+    Width::Settings w;
+    w.on          = widthOnParam->load() > 0.5f;
+    w.amount      = dblAmountParam->load();
+    w.detuneCents = dblDetuneParam->load();
+    w.delayMs     = dblDelayParam->load();
+    w.spread      = stereoSpreadParam->load();
+    width.setSettings (w);
+
     Space::Settings sp;
     sp.on = spaceOnParam->load() > 0.5f;
     sp.reverb.size = revSizeParam->load();

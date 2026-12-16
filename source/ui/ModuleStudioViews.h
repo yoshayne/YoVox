@@ -216,6 +216,31 @@ private:
 };
 
 //==============================================================================
+// Width (M9): Double, Detune, Delay and Width knobs, and a live left/right
+// correlation (mono-safety) meter from the engine.
+class WidthStudioView final : public juce::Component,
+                              private juce::Timer
+{
+public:
+    explicit WidthStudioView (YoVoxAudioProcessor&);
+    void resized() override;
+
+    enum { amount, detune, delay, spread, numKnobs };
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }
+    float getShownCorrelation() const noexcept { return correlationMeter.getDisplayedValue(); }
+
+private:
+    void timerCallback() override;
+
+    YoVoxAudioProcessor& processor;
+    std::array<juce::Slider, numKnobs> knobs;
+    std::array<juce::Label, numKnobs> knobLabels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> knobAttachments;
+    CorrelationMeter correlationMeter;
+    juce::Label note;
+};
+
+//==============================================================================
 // Separate Reverb and Delay panels, the shared Duck Release, and live
 // ducking meters from the engine.
 class SpaceStudioView final : public juce::Component,

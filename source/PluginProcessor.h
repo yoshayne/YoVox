@@ -12,6 +12,7 @@
 #include "dsp/DeEsser.h"
 #include "dsp/Saturator.h"
 #include "dsp/Exciter.h"
+#include "dsp/Width.h"
 #include "dsp/Space.h"
 #include "dsp/Limiter.h"
 #include "dsp/FixedDelay.h"
@@ -115,6 +116,9 @@ public:
     float getBreathReductionDb() const noexcept { return cleanup.getBreathReductionDb(); }
     float getBreathLimitDb() const noexcept { return cleanup.getBreathLimitDb(); }
 
+    // Width (M9): left/right correlation of the Width output (+1 = mono).
+    float getWidthCorrelation() const noexcept { return width.getCorrelation(); }
+
     // M8: the compressor settings the engine is really using after the
     // Easy macro and Quick Compression intensity (for the Quick note and
     // Studio's "effective" readouts; ground rule 6: from the engine).
@@ -199,6 +203,11 @@ private:
     std::atomic<float>* deEssOnParam = nullptr;
     std::atomic<float>* saturateOnParam = nullptr;
     std::atomic<float>* spaceOnParam = nullptr;
+    std::atomic<float>* widthOnParam = nullptr;
+    std::atomic<float>* dblAmountParam = nullptr;
+    std::atomic<float>* dblDetuneParam = nullptr;
+    std::atomic<float>* dblDelayParam = nullptr;
+    std::atomic<float>* stereoSpreadParam = nullptr;
 
     std::atomic<float>* macroCleanHypeParam = nullptr;
     std::atomic<float>* macroNaturalHardTuneParam = nullptr;
@@ -272,6 +281,7 @@ private:
     Compressor compressor;
     DeEsser deEsser;
     Saturator saturator;
+    Width width;      // M9: after Saturate, before Space; zero latency
     Exciter exciter;  // part of the Saturate stage; same latency as the saturator
     Space space;
     Limiter limiter;

@@ -133,6 +133,24 @@ private:
 };
 
 //==============================================================================
+// Width (M9): Double and Width knobs (views of dblAmount and stereoSpread).
+class WidthQuickView final : public juce::Component
+{
+public:
+    explicit WidthQuickView (YoVoxAudioProcessor&);
+    void resized() override;
+
+    // 0 = Double, 1 = Width (for tests).
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }
+
+private:
+    YoVoxAudioProcessor& processor;
+    std::array<juce::Slider, 2> knobs;
+    std::array<juce::Label, 2> labels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, 2> attachments;
+};
+
+//==============================================================================
 // Space: a Reverb/Delay selector, then Mix, Decay (Feedback for the delay),
 // Pre-Delay (Time for the delay) and Duck for the selected effect. The
 // selector is presentation state; every knob is a view of that effect's

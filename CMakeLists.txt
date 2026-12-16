@@ -59,6 +59,7 @@ target_sources(YoVox
         source/dsp/DeEsser.cpp
         source/dsp/Saturator.cpp
         source/dsp/Exciter.cpp
+        source/dsp/Width.cpp
         source/dsp/Reverb.cpp
         source/dsp/Delay.cpp
         source/dsp/Space.cpp

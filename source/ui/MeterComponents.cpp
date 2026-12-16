@@ -128,3 +128,48 @@ void ActivityLight::paint (juce::Graphics& g)
     g.setColour (active ? YoVoxColours::gold : juce::Colours::white.withAlpha (0.15f));
     g.fillEllipse (r);
 }
+
+//==============================================================================
+void CorrelationMeter::setCorrelation (float value)
+{
+    const float v = juce::jlimit (-1.0f, 1.0f, value);
+    if (std::abs (v - displayed) < 0.005f)
+        return;
+    displayed = v;
+    repaint();
+}
+
+void CorrelationMeter::paint (juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat();
+    auto titleArea = area.removeFromTop (18.0f);
+    auto valueArea = area.removeFromBottom (20.0f);
+
+    g.setColour (YoVoxColours::textDim);
+    g.setFont (juce::Font (juce::FontOptions (13.0f)));
+    g.drawText ("Mono safety (L/R correlation)", titleArea, juce::Justification::centred);
+
+    auto bar = area.reduced (4.0f, 4.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.35f));
+    g.fillRoundedRectangle (bar, 3.0f);
+
+    const auto xOf = [&bar] (float v) { return bar.getX() + bar.getWidth() * (v + 1.0f) * 0.5f; };
+    const float zeroX = xOf (0.0f), valueX = xOf (displayed);
+
+    g.setColour (displayed >= 0.0f ? YoVoxColours::gold : juce::Colour (0xffd9534f));
+    g.fillRect (juce::Rectangle<float>::leftTopRightBottom (juce::jmin (zeroX, valueX), bar.getY(),
+                                                            juce::jmax (zeroX, valueX), bar.getBottom()));
+
+    g.setColour (juce::Colours::white.withAlpha (0.35f));
+    for (float tick : { -1.0f, -0.5f, 0.0f, 0.5f, 1.0f })
+        g.drawVerticalLine (juce::roundToInt (xOf (tick)), bar.getY(), bar.getBottom());
+
+    g.setColour (juce::Colours::white.withAlpha (0.6f));
+    g.setFont (juce::Font (juce::FontOptions (11.0f)));
+    g.drawText ("-1", juce::Rectangle<float> (bar.getX(), valueArea.getY(), 30.0f, valueArea.getHeight()), juce::Justification::centredLeft);
+    g.drawText ("+1", juce::Rectangle<float> (bar.getRight() - 30.0f, valueArea.getY(), 30.0f, valueArea.getHeight()), juce::Justification::centredRight);
+
+    g.setColour (juce::Colours::white);
+    g.setFont (juce::Font (juce::FontOptions (14.0f)));
+    g.drawText ((displayed >= 0.0f ? "+" : "") + juce::String (displayed, 2), valueArea, juce::Justification::centred);
+}

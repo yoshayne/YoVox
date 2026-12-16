@@ -663,3 +663,134 @@ public:
 };
 
 static ModuleViewTestsM8 moduleViewTestsM8;
+
+//==============================================================================
+class ModuleViewTestsM9 final : public juce::UnitTest
+{
+public:
+    ModuleViewTestsM9() : juce::UnitTest ("Module views - M9", "YoVox") {}
+
+    void runTest() override
+    {
+        beginTest ("Width has a view in each mode, between Saturate and Space in the strip");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            auto* quick = findById<WidthQuickView> (*editor, "widthQuickView");
+            auto* studio = findById<WidthStudioView> (*editor, "widthStudioView");
+            expect (strip != nullptr && quick != nullptr && studio != nullptr);
+
+            expect (static_cast<int> (Params::ModuleSlot::Width) == static_cast<int> (Params::ModuleSlot::Saturate) + 1);
+            expect (static_cast<int> (Params::ModuleSlot::Space) == static_cast<int> (Params::ModuleSlot::Width) + 1);
+            expectEquals (Params::moduleDisplayNames[(size_t) Params::ModuleSlot::Width], juce::String ("Width"));
+
+            if (strip != nullptr && quick != nullptr && studio != nullptr)
+            {
+                strip->setSelectedModule (Params::ModuleSlot::Width);
+                for (const bool studioMode : { false, true, false })
+                {
+                    p.setStudioMode (studioMode);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                    expect (quick->isVisible() == ! studioMode);
+                    expect (studio->isVisible() == studioMode);
+                }
+            }
+        }
+
+        beginTest ("Quick Double / Width and the Studio knobs are views of the same parameters");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* quick = findById<WidthQuickView> (*editor, "widthQuickView");
+            auto* studio = findById<WidthStudioView> (*editor, "widthStudioView");
+            expect (quick != nullptr && studio != nullptr);
+
+            if (quick != nullptr && studio != nullptr)
+            {
+                quick->getKnob (0).setValue (45.0, juce::sendNotificationSync);
+                quick->getKnob (1).setValue (70.0, juce::sendNotificationSync);
+                expectWithinAbsoluteError (plainValue (p, Params::dblAmount), 45.0f, 0.05f);
+                expectWithinAbsoluteError (plainValue (p, Params::stereoSpread), 70.0f, 0.05f);
+
+                waitUntil ([&] { return std::abs (studio->getKnob (WidthStudioView::amount).getValue() - 45.0) < 0.05; });
+                expectWithinAbsoluteError ((float) studio->getKnob (WidthStudioView::amount).getValue(), 45.0f, 0.05f);
+                expectWithinAbsoluteError ((float) studio->getKnob (WidthStudioView::spread).getValue(), 70.0f, 0.05f);
+
+                studio->getKnob (WidthStudioView::detune).setValue (12.0, juce::sendNotificationSync);
+                studio->getKnob (WidthStudioView::delay).setValue (30.0, juce::sendNotificationSync);
+                expectWithinAbsoluteError (plainValue (p, Params::dblDetune), 12.0f, 0.05f);
+                expectWithinAbsoluteError (plainValue (p, Params::dblDelay), 30.0f, 0.05f);
+            }
+        }
+
+        beginTest ("The mono-safety meter shows the engine's correlation; the strip summary is live");
+        {
+            YoVoxAudioProcessor p;
+            setPlain (p, Params::dblAmount, 60.0f);
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* studio = findById<WidthStudioView> (*editor, "widthStudioView");
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            expect (studio != nullptr && strip != nullptr);
+
+            if (studio != nullptr && strip != nullptr)
+            {
+                p.setStudioMode (true);
+                strip->setSelectedModule (Params::ModuleSlot::Width);
+                runAudio (p, 1.5, true);
+                const float engine = p.getWidthCorrelation();
+                waitUntil ([&] { return std::abs (studio->getShownCorrelation() - engine) < 0.01f; });
+                logMessage ("  engine correlation " + juce::String (engine, 3) + ", meter shows "
+                            + juce::String (studio->getShownCorrelation(), 3));
+                expectLessThan (engine, 0.95f, "the doubles make the output wider than mono");
+                expectWithinAbsoluteError (studio->getShownCorrelation(), engine, 0.01f);
+
+                const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+                waitUntil ([&] { return strip->getSummary (Params::ModuleSlot::Width) == "Dbl 60%" + dot + "W 100"; });
+                expectEquals (strip->getSummary (Params::ModuleSlot::Width), "Dbl 60%" + dot + "W 100");
+            }
+        }
+
+        const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_SNAPSHOT_DIR", {});
+        if (snapshotDir.isEmpty())
+            return;
+
+        beginTest ("Snapshot the M9 views");
+        {
+            YoVoxAudioProcessor p;
+            setPlain (p, Params::dblAmount, 55.0f);
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            editor->addToDesktop (0);
+            editor->setVisible (true);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+
+            for (const bool studioMode : { false, true })
+            {
+                p.setStudioMode (studioMode);
+                if (strip != nullptr)
+                    strip->setSelectedModule (Params::ModuleSlot::Width);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                runAudio (p, 1.5, true);
+
+                const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+                juce::File file (snapshotDir + (studioMode ? "/m9-width-studio.png" : "/m9-width-quick.png"));
+                file.deleteFile();
+                if (auto stream = file.createOutputStream())
+                    juce::PNGImageFormat().writeImageToStream (image, *stream);
+                expect (file.existsAsFile());
+            }
+
+            editor->removeFromDesktop();
+        }
+    }
+};
+
+static ModuleViewTestsM9 moduleViewTestsM9;

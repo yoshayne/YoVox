@@ -266,3 +266,30 @@ Built and verified locally on Linux (2026-12-16). No cloud build yet.
 | UI | Excite knob in Saturate Quick and Studio, same `satExcite` parameter; the type list is still Tape / Tube / Soft Clip; strip summary shows "Ex N" |
 
 - All 107 test groups pass. Full default chain 21.8% of one core (Excite is off by default).
+
+## M9 — Vocal Width (doubler, micro-pitch, stereo spread)
+
+Built and verified locally on Linux (2026-12-16). **No cloud build has been run:** the commit carries `[skip ci]` until Shayne asks for one.
+
+| Test | Result |
+|---|---|
+| Double 0 (various settings), and Width off | bit-exact |
+| Width switched off mid-stream | glides out without a click; bit-exact after 50 ms |
+| Detune 8 / 20 cents | copy A +7.94 / +19.94 cents, copy B −8.00 / −20.00 cents |
+| Delay 20 ms, Detune 0 | copy A at 20.00 ms, copy B at 28.00 ms (27.4 + wander) |
+| Stereo width, Double 60% | L/R correlation 0.791 at Width 100% (input 1.000); 1.0000 at Width 0% |
+| Width never changes the mono sum | largest difference between Width 0 and 100: 0.00000012 |
+| Mono collapse, Double 50%, white noise, 300 Hz–8 kHz at 2.9 Hz resolution | ripple 1.38 dB at the defaults; 3.67 dB at Detune 0; plain fixed-delay double 9.00 dB |
+| Host buffer sizes 1 / 32 / 333 / 2048 | identical output |
+| Mono track | copies added to the one channel; correlation 1 |
+| Latency, both modes | unchanged: 1109 / 2109 samples; impulse arrives exactly at the reported latency; Width at defaults identical to Width off |
+| UI: Width views | one per mode; tab between Saturate and Space; Quick Double / Width and the Studio knobs are the same parameters |
+| UI: mono-safety meter | shows the engine's correlation (0.875 engine, 0.875 shown) |
+| UI: strip summary | "Dbl 60% · W 100" |
+
+- **All tests pass** (120 test groups).
+- **CPU (container, 48 kHz stereo, Release):** Width 0.75% at full Double. Full default chain 19.1% of one core (Width is silent by default).
+- **UI verified by screenshot** under Xvfb with live audio: Width Quick and Studio, the eight-tab strip.
+- **pluginval** v1.0.4, strictness 5, on the M9 VST3 (Linux, Xvfb): **SUCCESS**.
+
+**M9 status: built and verified locally. Next: Shayne's Ableton test.**
