@@ -128,3 +128,48 @@ All other results are unchanged: harmonic/residual 53 dB, 20 ms note jumps, Flex
   - **windows-latest** (11 min): passed.
   - Unit tests, the universal-binary check and pluginval strictness 5 (VST3 + AU on Mac, VST3 on Windows) all passed.
   - The two earlier Intel runs (49612127170, 49646021251) failed only at AU pluginval, with "No types found": macOS had not yet registered the AU. Those failures are now fixed.
+
+## M6 (a–d) — Tone EQ, compressor, de-esser, Studio EQ graph and analyzer
+
+Built and verified locally on Linux. **No cloud build has been run:** the commits carry `[skip ci]` until Shayne asks for one.
+
+- **New tests (all passing): `ToneDynamicsTests`, `ModuleViewTests`.**
+
+  | Test | Result |
+  |---|---|
+  | Default EQ (all bands 0 dB, HP/LP off), random noise, block size 37 | bit-exact pass-through |
+  | Bell +6 dB at 1 kHz | +6 dB at the centre (±0.1), flat at 60 Hz and 15 kHz (±0.2) |
+  | Low shelf +6 dB at 200 Hz / high shelf −6 dB at 4 kHz | reach their gain (±0.3 / ±0.4), flat far away |
+  | HP 200 Hz and LP 4 kHz, 12 and 24 dB/oct | −3.0 dB at the corner; match the textbook digital Butterworth curve within 0.15 dB; HP one octave below −12.3 / −24.1 dB |
+  | Drawn curve vs measured audio (HP 24 + five bands) | within 0.1 dB at 60 Hz–12 kHz |
+  | Zipper test: gain sweep −12→+12 dB, type switch, band off/on, on a 1 kHz tone | no clicks (2nd-difference bound) |
+  | Compressor static curve, −40…0 dB, −20 dB threshold, 4:1 | measured gain reduction = gain computer within 0.5 dB; GR meter = measured drop within 0.5 dB |
+  | Soft knee | continuous, never boosts, between hard knee and its textbook dip |
+  | Quick Compression 0%; compressor off | bit-exact |
+  | Loud entry + intensity sweep 0→100% | no jumps |
+  | Auto release | recovers faster after a 20 ms burst than after 2 s of compression |
+  | De-esser: 6.5 kHz vs 500 Hz at −10 dBFS | > 6 dB vs < 0.5 dB reduction |
+  | Range 4 / 8 / 12 / 24 dB at 0 dBFS | never more than the range, capped at 12 dB |
+  | Quick Sibilance 0%; de-esser off | bit-exact |
+  | Split mode at maximum (12 dB, −60 dB threshold) | 250 Hz < 0.1 dB, 1 kHz < 0.3 dB change; 7 kHz −8 to −12 dB. Wideband ducks 250 Hz by > 6 dB, as it should |
+  | De-ess readout vs measured drop | within 0.5 dB |
+  | Bypass null: every module off, Mix 100%, Low and High-Quality | output = input delayed by exactly the reported latency, bit-exact |
+  | Latency with Tone/Comp/De-Ess toggled and intensities moved | reported and measured latency unchanged |
+  | Full chain, block sizes 1 / 37 / 512 / 1000 / 4096 | identical output (< 1e-5), finite |
+  | Quick/Studio switched every block, whole default chain running | bit-identical audio |
+  | Quick Low/Low Mid/High Mid/Air | the same parameters as EQ bands 1/2/3/5 gain, both ways |
+  | Dragging the band-3 node in the Studio graph | changes `eqB3Freq`/`eqB3Gain`; Quick High Mid shows the new value |
+  | Save/restore | every parameter (over 60, all M6 ones included) plus the analyzer/range UI state |
+
+- **Older tests:** unchanged results. Harmonic quality 53 dB and the 20 ms note jump still pass, as do the scale exclusivity and Flex/Humanize figures.
+- **CPU (container, 48 kHz stereo, Release):**
+  - Tone, with HP + LP at 24 dB and all five bands active: 0.38% of one core.
+  - Comp, with auto release: 0.21%.
+  - De-Ess: 0.21%.
+  - Pitch on: about 15.7% (detector 13.2%, shifter 2.3%), the same as before.
+- **Latency:** unchanged (Low 1000, High-Quality 2000 samples at 48 kHz). The impulse test is exact, and toggling the new modules doesn't move it.
+- **UI verified by screenshot:** all six new views (Tone, Comp and De-Ess, each in Quick and Studio), rendered with live audio through the engine under Xvfb. Engine values shown include the analyzer, gain-reduction meter, de-ess band highlight and level and reduction meters.
+- **pluginval** v1.0.4, strictness 5, on the M6 VST3 (Linux, Xvfb): **SUCCESS**, with and without the editor tests.
+- **Clean-copy rebuild + ctest:** 100% passed.
+
+**M6 status: built and verified locally. Cloud build (Mac/Windows) not started — waiting for Shayne's go-ahead. Then: Ableton test.**

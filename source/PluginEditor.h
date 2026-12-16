@@ -9,11 +9,13 @@
 #include "ui/KeyboardWidget.h"
 #include "ui/PitchControls.h"
 #include "ui/PitchNoteView.h"
+#include "ui/ModuleQuickViews.h"
+#include "ui/ModuleStudioViews.h"
 
 // The Quick/Studio shell (SPEC_UI.md Section 2). The mode toggle and chain
-// strip are real and wired to APVTS/presentation state. Pitch has a real
-// view in both modes (live readout + controls); the other modules show
-// "coming in M#" placeholders until their milestones land. Per CLAUDE.md
+// strip are real and wired to APVTS/presentation state. Pitch, Tone, Comp
+// and De-Ess have real views in both modes; Saturate and Space show
+// "coming in M7" placeholders until their milestone lands. Per CLAUDE.md
 // ground rule 5, nothing here may change what processBlock does - this
 // editor only reads and writes existing parameters and the uiMode property.
 class YoVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
@@ -59,6 +61,13 @@ private:
     PitchControls pitchControls;
     PitchNoteView pitchNoteView;     // Studio: scrolling note view
     KeyboardWidget keyboardWidget;   // Quick: scale-aware keyboard
+    // M6: Tone / Comp / De-Ess views, one per mode.
+    ToneQuickView toneQuickView;
+    CompQuickView compQuickView;
+    DeEssQuickView deEssQuickView;
+    ToneStudioView toneStudioView;
+    CompStudioView compStudioView;
+    DeEssStudioView deEssStudioView;
     juce::Rectangle<int> moduleMainArea;
 
     juce::Slider inTrimSlider;

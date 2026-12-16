@@ -41,6 +41,15 @@ namespace
         jassert (param != nullptr);
         *param = value;
     }
+
+    // Tests of plain gain staging / pitch alignment switch the M6 stages
+    // (Tone, Comp, De-Ess) off before prepareToPlay; off modules are skipped
+    // entirely, so this leaves exactly the pre-M6 chain.
+    void isolatePitchStage (YoVoxAudioProcessor& p)
+    {
+        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss })
+            setBoolParam (p, Params::moduleOnParamId (slot), false);
+    }
 }
 
 // M1 acceptance tests (CLAUDE.md Section 4, Section 6): plain pass-through,
@@ -61,6 +70,7 @@ public:
             // pitchOn is turned off here so this test keeps checking plain
             // gain-staging, not pitch behaviour on a non-periodic DC signal.
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (48000.0, 512);
             setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
 
@@ -105,6 +115,7 @@ public:
         beginTest ("Output gain parameter applies the expected linear gain once smoothing settles");
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (48000.0, 512);
 
             setFloatParam (processor, Params::outGain, 6.0f);
@@ -297,36 +308,49 @@ public:
 
         beginTest ("Toggling uiMode leaves processBlock output bit-identical");
         {
-            YoVoxAudioProcessor processor;
-            processor.prepareToPlay (48000.0, 512);
+            // Two identical processors with the full default chain running
+            // (Pitch, Tone, Comp, De-Ess all on) get the same input; one of
+            // them flips Quick/Studio every block. Ground rule 5: the audio
+            // must not change at all.
+            YoVoxAudioProcessor steady, toggled;
 
-            setFloatParam (processor, Params::inTrim, 4.0f);
-            setFloatParam (processor, Params::outGain, -2.0f);
-            setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
-
-            juce::MidiBuffer midi;
-
-            // Run a few blocks so the gain smoothing settles before comparing.
-            for (int block = 0; block < 4; ++block)
+            for (auto* p : { &steady, &toggled })
             {
-                juce::AudioBuffer<float> warmup (2, 512);
-                fillConstant (warmup, 0.4f);
-                processor.processBlock (warmup, midi);
+                setFloatParam (*p, Params::inTrim, 4.0f);
+                setFloatParam (*p, Params::outGain, -2.0f);
+                p->prepareToPlay (48000.0, 512);
             }
 
-            processor.setStudioMode (false);
-            juce::AudioBuffer<float> quickBuffer (2, 512);
-            fillConstant (quickBuffer, 0.4f);
-            processor.processBlock (quickBuffer, midi);
+            juce::MidiBuffer midi;
+            juce::Random random (1234);
+            double phase = 0.0;
+            bool identical = true;
 
-            processor.setStudioMode (true);
-            juce::AudioBuffer<float> studioBuffer (2, 512);
-            fillConstant (studioBuffer, 0.4f);
-            processor.processBlock (studioBuffer, midi);
+            for (int block = 0; block < 40; ++block)
+            {
+                juce::AudioBuffer<float> a (2, 512), b (2, 512);
 
-            for (int ch = 0; ch < quickBuffer.getNumChannels(); ++ch)
-                for (int i = 0; i < quickBuffer.getNumSamples(); ++i)
-                    expectEquals (studioBuffer.getSample (ch, i), quickBuffer.getSample (ch, i));
+                for (int i = 0; i < 512; ++i)
+                {
+                    phase += juce::MathConstants<double>::twoPi * 220.0 / 48000.0;
+                    const float sample = 0.4f * (float) std::sin (phase) + 0.05f * (random.nextFloat() * 2.0f - 1.0f);
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        a.setSample (ch, i, sample);
+                        b.setSample (ch, i, sample);
+                    }
+                }
+
+                toggled.setStudioMode (block % 2 == 0);
+                steady.processBlock (a, midi);
+                toggled.processBlock (b, midi);
+
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int i = 0; i < 512; ++i)
+                        identical = identical && juce::exactlyEqual (a.getSample (ch, i), b.getSample (ch, i));
+            }
+
+            expect (identical, "Quick/Studio toggling changed the audio");
         }
     }
 };
@@ -406,6 +430,7 @@ public:
         beginTest ("Mix blend does not comb-filter: output equals the input delayed by exactly the reported latency");
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (48000.0, 512);
             setBoolParam (processor, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
             setFloatParam (processor, Params::mix, 50.0f);

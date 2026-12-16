@@ -1,8 +1,9 @@
 # Offline / unit tests, built as a plain console app using juce::UnitTestRunner.
 # Kept separate from the plugin target so tests never need a plugin host to run.
 # Links the same JUCE modules as the YoVox plugin target (PluginProcessor.cpp
-# includes PluginEditor.h, which needs the GUI modules' headers even though no
-# window is ever created in these tests).
+# includes PluginEditor.h, which needs the GUI modules' headers; the M6 view
+# tests also create the editor offscreen, and only put it on screen for the
+# optional YOVOX_SNAPSHOT_DIR screenshots).
 
 juce_add_console_app(YoVoxTests
     PRODUCT_NAME "YoVoxTests"
@@ -16,16 +17,34 @@ target_sources(YoVoxTests
         PitchDetectorTests.cpp
         PitchCorrectorTests.cpp
         PitchShiftQualityTests.cpp
+        ToneDynamicsTests.cpp
+        ModuleViewTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
         ../source/dsp/PitchDetector.cpp
         ../source/dsp/PitchCorrector.cpp
+        ../source/dsp/ToneEQ.cpp
+        ../source/dsp/Compressor.cpp
+        ../source/dsp/DeEsser.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
         ../source/ui/PitchControls.cpp
         ../source/ui/PitchNoteView.cpp
         ../source/ui/KeyboardWidget.cpp
+        ../source/ui/MeterComponents.cpp
+        ../source/ui/SpectrumAnalyzer.cpp
+        ../source/ui/EqGraph.cpp
+        ../source/ui/ModuleQuickViews.cpp
+        ../source/ui/ModuleStudioViews.cpp
+)
+
+# Tests only: lets the view tests run the message loop for a few
+# milliseconds (MessageManager::runDispatchLoopUntil) so UI timers fire.
+# The plugin itself is built without this.
+target_compile_definitions(YoVoxTests
+    PRIVATE
+        JUCE_MODAL_LOOPS_PERMITTED=1
 )
 
 target_include_directories(YoVoxTests

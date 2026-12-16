@@ -8,7 +8,9 @@ namespace
 
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
-      pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p)
+      pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
+      toneQuickView (p), compQuickView (p), deEssQuickView (p),
+      toneStudioView (p), compStudioView (p), deEssStudioView (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -31,6 +33,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     addAndMakeVisible (presetPrevButton);
     addAndMakeVisible (presetNextButton);
 
+    chainStrip.setComponentID ("chainStrip");
     addAndMakeVisible (chainStrip);
     chainStrip.onModuleSelected = [this] (Params::ModuleSlot slot) { updateModuleMainArea (slot); };
 
@@ -42,6 +45,17 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     addAndMakeVisible (pitchControls);
     addChildComponent (pitchNoteView);
     addChildComponent (keyboardWidget);
+
+    for (auto* view : std::initializer_list<juce::Component*> { &toneQuickView, &compQuickView, &deEssQuickView,
+                                                                 &toneStudioView, &compStudioView, &deEssStudioView })
+        addChildComponent (view);
+
+    toneQuickView.setComponentID ("toneQuickView");
+    toneStudioView.setComponentID ("toneStudioView");
+    compQuickView.setComponentID ("compQuickView");
+    compStudioView.setComponentID ("compStudioView");
+    deEssQuickView.setComponentID ("deEssQuickView");
+    deEssStudioView.setComponentID ("deEssStudioView");
     updateModuleMainArea (chainStrip.getSelectedModule());
 
     auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
@@ -101,28 +115,39 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
-    // Pitch has a real view in both modes: the live readout plus its
-    // controls (Studio adds the detailed ones). Every other module is still
-    // a placeholder until its milestone.
-    const bool isPitch = slot == Params::ModuleSlot::Pitch;
-
+    // Pitch, Tone, Comp and De-Ess have real views in both modes; Saturate
+    // and Space are still placeholders until M7.
     const bool studio = processorRef.isStudioMode();
+    const bool isPitch = slot == Params::ModuleSlot::Pitch;
+    const bool isTone  = slot == Params::ModuleSlot::Tone;
+    const bool isComp  = slot == Params::ModuleSlot::Comp;
+    const bool isDeEss = slot == Params::ModuleSlot::DeEss;
 
     livePitchDisplay.setVisible (isPitch);
     pitchControls.setVisible (isPitch);
     pitchControls.setStudioMode (studio);
     pitchNoteView.setVisible (isPitch && studio);
     keyboardWidget.setVisible (isPitch && ! studio);
-    resized();
-    moduleMainAreaLabel.setVisible (! isPitch);
 
-    if (! isPitch)
+    toneQuickView.setVisible (isTone && ! studio);
+    toneStudioView.setVisible (isTone && studio);
+    compQuickView.setVisible (isComp && ! studio);
+    compStudioView.setVisible (isComp && studio);
+    deEssQuickView.setVisible (isDeEss && ! studio);
+    deEssStudioView.setVisible (isDeEss && studio);
+
+    const bool placeholder = ! (isPitch || isTone || isComp || isDeEss);
+    moduleMainAreaLabel.setVisible (placeholder);
+
+    if (placeholder)
     {
         const auto index = static_cast<size_t> (slot);
         moduleMainAreaLabel.setText (
             Params::moduleDisplayNames[index] + " - view coming in " + Params::moduleComingInMilestone[index],
             juce::dontSendNotification);
     }
+
+    resized();
 }
 
 void YoVoxAudioProcessorEditor::paint (juce::Graphics& g)
@@ -166,6 +191,10 @@ void YoVoxAudioProcessorEditor::resized()
     area.removeFromTop (12);
     moduleMainArea = area;
     moduleMainAreaLabel.setBounds (moduleMainArea);
+
+    for (auto* view : std::initializer_list<juce::Component*> { &toneQuickView, &compQuickView, &deEssQuickView,
+                                                                 &toneStudioView, &compStudioView, &deEssStudioView })
+        view->setBounds (moduleMainArea.reduced (10));
 
     auto pitchArea = moduleMainArea.reduced (8);
 

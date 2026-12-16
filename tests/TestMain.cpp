@@ -7,7 +7,23 @@ int main (int, char**)
 {
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
-    runner.runTestsInCategory ("YoVox"); // our tests only, not JUCE's own internal ones
+
+    // YOVOX_TEST_FILTER=<text> runs only the test groups whose name contains
+    // <text> (handy while working on one module); unset runs everything.
+    const auto filter = juce::SystemStats::getEnvironmentVariable ("YOVOX_TEST_FILTER", {});
+
+    if (filter.isEmpty())
+    {
+        runner.runTestsInCategory ("YoVox"); // our tests only, not JUCE's own internal ones
+    }
+    else
+    {
+        juce::Array<juce::UnitTest*> selected;
+        for (auto* test : juce::UnitTest::getTestsInCategory ("YoVox"))
+            if (test->getName().containsIgnoreCase (filter))
+                selected.add (test);
+        runner.runTests (selected);
+    }
 
     for (int i = 0; i < runner.getNumResults(); ++i)
     {

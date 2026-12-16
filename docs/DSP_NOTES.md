@@ -84,3 +84,48 @@ Per `CLAUDE.md` §8: decisions that didn't need to go back to Shayne, recorded h
 - **Stale note after a scale change (fixed).** The note-change hysteresis kept the previous target even if the new key/scale no longer allowed it. Starting in Chromatic and then picking a scale could leave the voice pulled to an out-of-scale note until the singer moved well away from it. The previous note now only counts while it is still allowed.
 - **Breathy voices were left uncorrected (fixed).** Breath noise lowers the periodicity score of both the YIN detector and the per-cycle tracker. On a synthetic voice with breath noise 10 dB below the voice, YIN confidence fell to 0.67, below the 0.85 needed to call it voiced, and 98% of the sung time passed through uncorrected. Both now analyse a low-passed copy of the voice: a 4th-order Butterworth (`AnalysisFilter`), cutoff max(1 kHz, 1.5 × the voice-range ceiling). Most breath and air noise sits above that cutoff, while the fundamental and the low harmonics that carry the pitch sit below it. Grains are still cut from the full-bandwidth audio, so the sound you hear is not filtered. After the change, uncorrected time on the very breathy voice is 4%; breath and fricative noise on its own still reads unvoiced (existing tests).
 - Cost of the filter: residual vibrato at Retune 0 rose from 0.1 to 0.5 cents RMS (inaudible), and CPU rose from about 13.6% to 14% of one core.
+
+## M6 (a–d): Tone EQ, compressor, de-esser
+
+- **Built all of M6a–M6d in one pass, at Shayne's request**, while the post-M5 scale and breath fixes still wait for an Ableton test. No cloud (GitHub Actions) build was started: every M6 commit carries `[skip ci]` until Shayne asks for one.
+- **Chain order now:** Input Trim → Pitch → Tone → Comp → De-Ess → global Mix (against the latency-aligned dry input) → Output Gain. Pitch still runs sample by sample. The stages after it run on chunks of up to 256 samples, using a preallocated dry buffer, so any host block size works with no allocation. Tested: block sizes 1, 37, 512, 1000 and 4096 give the same output.
+- **No new latency.** EQ, compressor and de-esser are all zero-latency, so the reported latency is still only the pitch engine's (Low 1000 / High-Quality 2000 samples at 48 kHz). **The compressor has no lookahead in v1 M6.** SPEC_DSP 6.5 lists 0–5 ms lookahead as optional. Adding it would raise the fixed latency for everyone, so it waits until there is a clear need, and it would then be counted in the constant latency.
+- **EQ design (SPEC_DSP 6.4).** Every filter uses the RBJ Audio EQ Cookbook biquads (Bell, Low Shelf, High Shelf, High-pass, Low-pass), run in double precision. 24 dB/oct is two Butterworth sections (Q 0.541 and 1.307). A shelf band's Q works as its steepness; the Studio panel calls it "Slope" for shelves.
+- **EQ smoothing, no zipper noise.** Frequency, gain and Q glide over 30 ms, and the filter settings are recalculated every 16 samples.
+  - A band changing type fades its gain to 0 dB, switches type, then fades back in.
+  - HP/LP on/off and slope changes fade the filter in or out.
+  - Turning the Tone module off fades every band to 0 dB.
+  - Tested: a full gain sweep, type switches and band on/off over a 1 kHz tone show no clicks.
+- **The default EQ is bit-exact.** A band at 0 dB (or switched off, or with Tone off) is skipped once its filter memory has died away. With every band at 0 dB and HP/LP off, the EQ changes no sample at all (tested). The defaults have every band at 0 dB, so the Tone module leaves new projects untouched until someone moves a slider.
+- **The graph uses the same math as the audio.** The Studio curve and the Quick mini-curve come from `ToneEQ::responseDb()`, which uses the same design functions and the same parameter values as the audio. Tested: the measured audio matches the drawn curve within 0.1 dB at 7 frequencies on a busy 5-band + HP setting.
+- **Compressor design.** This follows the published feed-forward, log-domain design in Giannoulis, Massberg & Reiss, "Digital Dynamic Range Compressor Design — A Tutorial and Analysis" (JAES 2012).
+  - Sidechain high-pass: 2nd-order Butterworth at `scHPF`.
+  - Stereo-linked detector: the louder channel drives both.
+  - Detector level is an even blend of a peak envelope (20 ms release) and RMS (15 ms). This is a fixed design constant, not a control.
+  - Soft-knee gain computer.
+  - Attack and release smooth the gain reduction in dB.
+  - Parallel `compMix`.
+- **Auto release** is dual-stage. While the gain reduction is deeper than its own 1-second average (a short peak), it recovers fast (50 ms); otherwise it recovers slowly (600 ms), which avoids pumping on held notes. With Auto Release on, the Release knob is greyed out. Tested: after a 20 ms burst it recovers faster than after 2 s of steady compression.
+- **Quick Compression (`quickCompIntensity`)** follows SPEC_DSP 4 exactly: effective ratio = 1 + (ratio − 1) × I, and effective makeup = makeup × I. At 0% the gain is exactly 1.0 and the audio is untouched bit for bit (tested). Studio shows the user's own values, plus a one-line note saying the engine scales Ratio and Makeup by the Quick setting.
+- **Compressor defaults** are a general vocal setting, per SPEC_DSP 4: −18 dB threshold, 4:1, 10 ms attack, 80 ms release, 6 dB knee, +3 dB makeup, 100% mix, 80 Hz sidechain HPF. Quick Compression defaults to 65%. **Audible change for old projects:** an M5 project reopened in M6 gets these defaults, so compression and de-essing are now on.
+- **De-esser design.**
+  - **Detector:** a 4th-order band-pass (two RBJ 0 dB-peak band-pass sections, Q 1) centred on `dsFreq`, stereo-linked, with a peak envelope (10 ms release).
+  - **Reduction:** 4:1 above `dsThresh` with a 6 dB soft knee, capped at the effective range. Attack 1 ms, release 50 ms.
+  - **Split mode:** out = x − (1 − g)·bp(x), where bp is one RBJ band-pass at `dsFreq`, Q 1.4. Because 1 − bp is exactly the matching notch, this acts as a dynamic bell cut, depth g at `dsFreq`, that can never boost any frequency.
+  - **Wideband mode:** out = x·g.
+- **No lisping.** The de-ess range is capped at 12 dB (the parameter range is 0–12), and the fixed 4:1 ratio keeps the cut proportionate. Tested at maximum (12 dB range, −60 dB threshold, 7 kHz): 250 Hz moves less than 0.1 dB, 1 kHz less than 0.3 dB, while 7 kHz drops by about 12 dB.
+- **Quick Sibilance (`quickDeEssIntensity`):** effective range = `dsRange` × I. At 0% there is no reduction, and the audio is bit-exact (tested).
+- **The three Easy macros (Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space) stay unwired until M7.** Clean↔Hype also drives saturation, and Dry↔Wet drives reverb and delay, none of which exist yet. The milestone table puts "the three Easy macros connected" in M7. MacroEngine is already called with them at their neutral 50%.
+- **Analyzer threading.**
+  - The audio thread pushes mono samples into a lock-free single-producer `AbstractFifo` (16384 samples) and never waits; if the FIFO is full, new samples are dropped.
+  - Two FIFOs: the EQ feed (Pre or Post EQ, chosen by an atomic flag the graph sets) and the de-esser's input.
+  - Each feed is only switched on while its view is on screen, so a closed editor costs the audio thread nothing.
+  - The FFT (4096 points, Hann window, 75% overlap) and display smoothing run on the message thread.
+- **The band panel is docked beside the EQ graph, not floating.** SPEC_UI 7 says a popup must not hide the axis labels, and docking it to the right side meets that every time.
+- **Fixed five bands with "Add Band".** "Add Band" switches on the next band that is off; a band that is off has no node. A per-band On toggle sits in the panel.
+- **EQ graph controls.** Node drag changes frequency and gain; the mouse wheel changes Q; double-click resets gain to 0 dB; HP/LP nodes drag sideways.
+- **The analyzer, Pre/Post choice and display range (12/18/24 dB)** are saved with the project as UI state. They are not parameters and never change the sound.
+- **Quick "customized" dot.** A Quick Tone slider shows a small gold dot when Studio has changed that band's frequency, type or Q from the default, or turned the band off (SPEC_UI 2.1).
+- **Deferred to M8 polish:** the compact Quick-style cards for the other modules in a bottom row of Studio (SPEC_UI 2.3); the final visual styling.
+- **Test-only build setting.** The test program is compiled with `JUCE_MODAL_LOOPS_PERMITTED=1`, so the view tests can run the message loop for a few milliseconds and let UI timers fire. The plugin itself is built without it.
+- **Older tests adjusted.** Pitch-only tests and plain gain-staging tests now switch Tone/Comp/De-Ess off, because the default compressor would otherwise act on their DC or noise test signals. The Quick/Studio switch test is stronger: two processors with the whole default chain running, one switching mode every block, must give bit-identical audio.

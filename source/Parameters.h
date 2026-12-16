@@ -69,9 +69,9 @@ namespace Params
     };
 
     // What to show in the module's work area until its real milestone lands.
-    // Pitch has had a real view in both modes since M4 (live readout plus
-    // PitchControls), so its entry is never shown; it's kept only so the
-    // array stays indexed by ModuleSlot.
+    // Pitch (M4), Tone (M6a/b), Comp (M6c) and De-Ess (M6d) have real views,
+    // so their entries are never shown; they're kept only so the array stays
+    // indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
         juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
         juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
@@ -219,6 +219,92 @@ namespace Params
         return voiceRangeBoundsHz[static_cast<size_t> (juce::jlimit (0, 2, index))];
     }
 
+    // --- Tone EQ (SPEC_DSP.md 1.3, 6.4; CLAUDE.md ground rule 4) -----------
+    // High-pass, low-pass and five bands (Bell / Low Shelf / High Shelf).
+    // Quick's four sliders are views of eqB1Gain, eqB2Gain, eqB3Gain and
+    // eqB5Gain (SPEC_UI.md 2.1); band 4 is Studio-only.
+    static const juce::String eqHpOn    { "eqHpOn" };
+    static const juce::String eqHpFreq  { "eqHpFreq" };
+    static const juce::String eqHpSlope { "eqHpSlope" };
+    static const juce::String eqLpOn    { "eqLpOn" };
+    static const juce::String eqLpFreq  { "eqLpFreq" };
+    static const juce::String eqLpSlope { "eqLpSlope" };
+
+    static const juce::StringArray eqSlopeChoices { "12 dB/oct", "24 dB/oct" };
+    enum class EqSlope { Db12 = 0, Db24 = 1 };
+
+    enum class EqBandType { Bell = 0, LowShelf = 1, HighShelf = 2 };
+    static const juce::StringArray eqBandTypeChoices { "Bell", "Low Shelf", "High Shelf" };
+
+    constexpr int numEqBands = 5;
+
+    // IDs are eqB{n}On / Type / Freq / Gain / Q for n = 1..5 (SPEC_DSP.md 1.3).
+    inline juce::String eqBandParamId (int bandIndex, const char* suffix)
+    {
+        return "eqB" + juce::String (bandIndex + 1) + suffix;
+    }
+
+    struct EqBandDefaults { EqBandType type; float freqHz; float q; };
+    static const std::array<EqBandDefaults, numEqBands> eqBandDefaults {
+        EqBandDefaults { EqBandType::LowShelf,  120.0f,   0.707f },
+        EqBandDefaults { EqBandType::Bell,      350.0f,   1.0f   },
+        EqBandDefaults { EqBandType::Bell,      2500.0f,  1.0f   },
+        EqBandDefaults { EqBandType::Bell,      5500.0f,  1.0f   },
+        EqBandDefaults { EqBandType::HighShelf, 10000.0f, 0.707f }
+    };
+
+    constexpr float eqHpMinHz = 20.0f,   eqHpMaxHz = 300.0f,   eqHpDefaultHz = 80.0f;
+    constexpr float eqLpMinHz = 2000.0f, eqLpMaxHz = 20000.0f, eqLpDefaultHz = 18000.0f;
+    constexpr float eqBandMinHz = 20.0f, eqBandMaxHz = 20000.0f;
+    constexpr float eqGainRangeDb = 12.0f;
+    constexpr float eqQMin = 0.3f, eqQMax = 10.0f;
+
+    // Quick Tone sliders (SPEC_UI.md 2.1): which band each one is a view of.
+    static const std::array<int, 4> quickToneBands { 0, 1, 2, 4 };
+    static const juce::StringArray quickToneNames { "Low", "Low Mid", "High Mid", "Air" };
+
+    // EQ display state saved with the project (SPEC_DSP.md 1.3). Like uiMode
+    // these are plain apvts.state properties, never audio parameters.
+    static const juce::Identifier eqAnalyzerOnProperty     { "eqAnalyzerOn" };
+    static const juce::Identifier eqAnalyzerSourceProperty { "eqAnalyzerSource" }; // 0 = Pre, 1 = Post
+    static const juce::Identifier eqDisplayRangeProperty   { "eqDisplayRange" };   // 12, 18 or 24 dB
+
+    // --- Compressor (SPEC_DSP.md 1.4, 4, 6.5) ---------------------------------
+    static const juce::String compThresh      { "compThresh" };
+    static const juce::String compRatio       { "compRatio" };
+    static const juce::String compAttack      { "compAttack" };
+    static const juce::String compRelease     { "compRelease" };
+    static const juce::String compAutoRelease { "compAutoRelease" };
+    static const juce::String compKnee        { "compKnee" };
+    static const juce::String compMakeup      { "compMakeup" };
+    static const juce::String compMix         { "compMix" };
+    static const juce::String scHPF           { "scHPF" };
+
+    // Defaults are a good general vocal compressor (SPEC_DSP.md 4), so Quick
+    // mode sounds right with no Studio edits.
+    constexpr float compThreshMinDb = -60.0f, compThreshMaxDb = 0.0f,  compThreshDefaultDb = -18.0f;
+    constexpr float compRatioMin = 1.0f,      compRatioMax = 20.0f,    compRatioDefault = 4.0f;
+    constexpr float compAttackMinMs = 0.1f,   compAttackMaxMs = 100.0f, compAttackDefaultMs = 10.0f;
+    constexpr float compReleaseMinMs = 10.0f, compReleaseMaxMs = 1000.0f, compReleaseDefaultMs = 80.0f;
+    constexpr float compKneeMaxDb = 12.0f,    compKneeDefaultDb = 6.0f;
+    constexpr float compMakeupMaxDb = 24.0f,  compMakeupDefaultDb = 3.0f;
+    constexpr float scHpfMinHz = 20.0f,       scHpfMaxHz = 300.0f,     scHpfDefaultHz = 80.0f;
+
+    // --- De-esser (SPEC_DSP.md 1.5, 4, 6.6) -----------------------------------
+    static const juce::String dsThresh { "dsThresh" };
+    static const juce::String dsFreq   { "dsFreq" };
+    static const juce::String dsRange  { "dsRange" };
+    static const juce::String dsMode   { "dsMode" };
+
+    enum class DeEssMode { Wideband = 0, Split = 1 };
+    static const juce::StringArray deEssModeChoices { "Wideband", "Split" };
+
+    constexpr float dsThreshMinDb = -60.0f, dsThreshMaxDb = 0.0f, dsThreshDefaultDb = -30.0f;
+    constexpr float dsFreqMinHz = 3000.0f,  dsFreqMaxHz = 10000.0f, dsFreqDefaultHz = 6500.0f;
+    // Range is capped at 12 dB so even at full intensity a de-essed "s"
+    // never turns into a lisp (SPEC_DSP.md 6.6).
+    constexpr float dsRangeMaxDb = 12.0f,   dsRangeDefaultDb = 8.0f;
+
     // The XML state's stateVersion attribute (CLAUDE.md Section 2, SPEC_DSP.md
     // 1.1). Bump this and write migration code in PluginProcessor if the saved
     // state's structure ever needs to change.
@@ -312,6 +398,77 @@ namespace Params
         addPercentFloat (amount, "Correction Amount", amountDefaultPercent);
         addPercentFloat (flexTune, "Flex-Tune", flexTuneDefault);
         addPercentFloat (humanize, "Humanize", humanizeDefault);
+
+        // Frequency parameters use a skewed range so the knob/graph moves
+        // evenly per octave around the given centre.
+        auto addHzFloat = [&params] (const juce::String& id, const juce::String& name,
+                                     float minHz, float maxHz, float centreHz, float defaultHz)
+        {
+            juce::NormalisableRange<float> range (minHz, maxHz, 0.1f);
+            range.setSkewForCentre (centreHz);
+            params.push_back (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { id, currentStateVersion }, name, range, defaultHz,
+                juce::AudioParameterFloatAttributes()
+                    .withLabel ("Hz")
+                    .withStringFromValueFunction ([] (float v, int)
+                    {
+                        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " k" : juce::String (v, 0);
+                    })));
+        };
+
+        auto addSkewedFloat = [&params] (const juce::String& id, const juce::String& name, float minValue, float maxValue,
+                                         float centre, float defaultValue, const juce::String& label, int decimals)
+        {
+            juce::NormalisableRange<float> range (minValue, maxValue, 0.01f);
+            range.setSkewForCentre (centre);
+            params.push_back (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { id, currentStateVersion }, name, range, defaultValue,
+                juce::AudioParameterFloatAttributes()
+                    .withLabel (label)
+                    .withStringFromValueFunction ([decimals] (float v, int) { return juce::String (v, decimals); })));
+        };
+
+        // Tone EQ
+        addBool (eqHpOn, "HP On", false);
+        addHzFloat (eqHpFreq, "HP Freq", eqHpMinHz, eqHpMaxHz, 80.0f, eqHpDefaultHz);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { eqHpSlope, currentStateVersion }, "HP Slope", eqSlopeChoices, 0));
+        addBool (eqLpOn, "LP On", false);
+        addHzFloat (eqLpFreq, "LP Freq", eqLpMinHz, eqLpMaxHz, 7000.0f, eqLpDefaultHz);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { eqLpSlope, currentStateVersion }, "LP Slope", eqSlopeChoices, 0));
+
+        for (int band = 0; band < numEqBands; ++band)
+        {
+            const auto& d = eqBandDefaults[(size_t) band];
+            const auto bandName = "Band " + juce::String (band + 1) + " ";
+            addBool (eqBandParamId (band, "On"), bandName + "On", true);
+            params.push_back (std::make_unique<juce::AudioParameterChoice> (
+                juce::ParameterID { eqBandParamId (band, "Type"), currentStateVersion }, bandName + "Type",
+                eqBandTypeChoices, static_cast<int> (d.type)));
+            addHzFloat (eqBandParamId (band, "Freq"), bandName + "Freq", eqBandMinHz, eqBandMaxHz, 1000.0f, d.freqHz);
+            addDbFloat (eqBandParamId (band, "Gain"), bandName + "Gain", -eqGainRangeDb, eqGainRangeDb, 0.0f);
+            addSkewedFloat (eqBandParamId (band, "Q"), bandName + "Q", eqQMin, eqQMax, 1.0f, d.q, {}, 2);
+        }
+
+        // Compressor
+        addDbFloat (compThresh, "Comp Threshold", compThreshMinDb, compThreshMaxDb, compThreshDefaultDb);
+        addSkewedFloat (compRatio, "Comp Ratio", compRatioMin, compRatioMax, 4.0f, compRatioDefault, ":1", 1);
+        addSkewedFloat (compAttack, "Comp Attack", compAttackMinMs, compAttackMaxMs, 10.0f, compAttackDefaultMs, "ms", 1);
+        addSkewedFloat (compRelease, "Comp Release", compReleaseMinMs, compReleaseMaxMs, 120.0f, compReleaseDefaultMs, "ms", 0);
+        addBool (compAutoRelease, "Comp Auto Release", false);
+        addDbFloat (compKnee, "Comp Knee", 0.0f, compKneeMaxDb, compKneeDefaultDb);
+        addDbFloat (compMakeup, "Comp Makeup", 0.0f, compMakeupMaxDb, compMakeupDefaultDb);
+        addPercentFloat (compMix, "Comp Mix", 100.0f);
+        addHzFloat (scHPF, "Comp Sidechain HPF", scHpfMinHz, scHpfMaxHz, 80.0f, scHpfDefaultHz);
+
+        // De-esser
+        addDbFloat (dsThresh, "De-Ess Threshold", dsThreshMinDb, dsThreshMaxDb, dsThreshDefaultDb);
+        addHzFloat (dsFreq, "De-Ess Freq", dsFreqMinHz, dsFreqMaxHz, 6000.0f, dsFreqDefaultHz);
+        addDbFloat (dsRange, "De-Ess Range", 0.0f, dsRangeMaxDb, dsRangeDefaultDb);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { dsMode, currentStateVersion }, "De-Ess Mode", deEssModeChoices,
+            static_cast<int> (DeEssMode::Split)));
 
         return { params.begin(), params.end() };
     }

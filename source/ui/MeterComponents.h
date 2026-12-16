@@ -1,0 +1,63 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+// Small meters fed with values the audio thread published (CLAUDE.md
+// ground rule 6: never simulated). The owner polls the engine on a timer
+// and calls setValueDb(); the meter only draws.
+namespace YoVoxColours
+{
+    const juce::Colour gold      { 0xffD4A85A };
+    const juce::Colour panel     { 0xff222226 };
+    const juce::Colour panelEdge { 0x22ffffff };
+    const juce::Colour textDim   { 0xb3ffffff };
+}
+
+// Gain-reduction style bar: fills downward from the top as reduction grows,
+// with a short peak-hold line and a numeric readout.
+class ReductionMeter final : public juce::Component
+{
+public:
+    explicit ReductionMeter (juce::String title, float maxDb = 24.0f);
+
+    void setValueDb (float reductionDb);
+    float getDisplayedDb() const noexcept { return displayedDb; }
+
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::String title;
+    float maxDb;
+    float displayedDb = 0.0f;
+    float peakDb = 0.0f;
+    int peakHoldFrames = 0;
+};
+
+// Level bar with a threshold marker, e.g. the de-esser's detector level.
+class LevelMeter final : public juce::Component
+{
+public:
+    explicit LevelMeter (juce::String title, float minDb = -60.0f, float maxDb = 0.0f);
+
+    void setLevelDb (float levelDb);
+    void setThresholdDb (float thresholdDb);
+
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::String title;
+    float minDb, maxDb;
+    float levelDb = -100.0f;
+    float thresholdDb = 0.0f;
+};
+
+// A dot that lights gold while a module is actively working.
+class ActivityLight final : public juce::Component
+{
+public:
+    void setActive (bool shouldBeActive);
+    void paint (juce::Graphics&) override;
+
+private:
+    bool active = false;
+};

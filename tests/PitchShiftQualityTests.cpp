@@ -33,6 +33,19 @@ namespace
     constexpr double sampleRate = 48000.0;
     constexpr int blockSize = 512;
 
+    // These tests measure the pitch engine alone, so the M6 Tone/Comp/De-Ess
+    // stages after it are switched off before prepareToPlay (off modules
+    // are skipped entirely, i.e. bit-exact).
+    void isolatePitchStage (YoVoxAudioProcessor& p)
+    {
+        for (auto slot : { Params::ModuleSlot::Tone, Params::ModuleSlot::Comp, Params::ModuleSlot::DeEss })
+        {
+            auto* param = dynamic_cast<juce::AudioParameterBool*> (p.apvts.getParameter (Params::moduleOnParamId (slot)));
+            jassert (param != nullptr);
+            *param = false;
+        }
+    }
+
     void setFloatParam (YoVoxAudioProcessor& p, const juce::String& id, float value)
     {
         auto* param = dynamic_cast<juce::AudioParameterFloat*> (p.apvts.getParameter (id));
@@ -292,6 +305,7 @@ namespace
                                  double fromSeconds, double toSeconds)
     {
         YoVoxAudioProcessor processor;
+        isolatePitchStage (processor);
         processor.prepareToPlay (sampleRate, blockSize);
         setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Chromatic));
         setFloatParam (processor, Params::amount, 100.0f);
@@ -321,6 +335,7 @@ namespace
     float residualWobbleCents (Params::LatencyMode mode, float retuneMs, float& inputWobbleCents)
     {
         YoVoxAudioProcessor processor;
+        isolatePitchStage (processor);
         setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
         processor.prepareToPlay (sampleRate, blockSize);
         setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Chromatic));
@@ -340,6 +355,7 @@ namespace
     float noteChangeSettleMs (Params::LatencyMode mode)
     {
         YoVoxAudioProcessor processor;
+        isolatePitchStage (processor);
         setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
         processor.prepareToPlay (sampleRate, blockSize);
         setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Major));
@@ -396,6 +412,7 @@ namespace
     QualityResult measureCorrection (Params::LatencyMode mode, float inputF0, float expectedF0)
     {
         YoVoxAudioProcessor processor;
+        isolatePitchStage (processor);
         setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
         processor.prepareToPlay (sampleRate, blockSize);
         setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Chromatic));
@@ -602,6 +619,7 @@ namespace
                                          VoiceRoughness rough = {})
     {
         YoVoxAudioProcessor processor;
+        isolatePitchStage (processor);
         setChoiceParam (processor, Params::latencyMode, static_cast<int> (mode));
         processor.prepareToPlay (sampleRate, blockSize);
         setChoiceParam (processor, Params::key, keyIndex);
@@ -701,6 +719,7 @@ namespace
         auto render = [&] (float retuneMs, const juce::String& name)
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (sampleRate, blockSize);
             setChoiceParam (processor, Params::key, 0);
             setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Major));
@@ -901,6 +920,7 @@ public:
         beginTest ("Live pitch frames for the note view match the engine (detected, target, corrected)");
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (sampleRate, blockSize);
             setFloatParam (processor, Params::retuneSpeed, 0.0f);
 
@@ -945,6 +965,7 @@ public:
         beginTest ("Breath-like noise right after a sung note passes through uncorrected");
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (sampleRate, blockSize);
             setFloatParam (processor, Params::retuneSpeed, 0.0f);
 
@@ -971,6 +992,7 @@ public:
         beginTest ("With zero correction the shifted output equals the delayed input (Mix cannot comb-filter)");
         {
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (sampleRate, blockSize);
             setFloatParam (processor, Params::amount, 0.0f);
 
@@ -993,6 +1015,7 @@ public:
             auto timeProcessor = [&] (bool pitchOn)
             {
                 YoVoxAudioProcessor processor;
+                isolatePitchStage (processor);
                 processor.prepareToPlay (sampleRate, blockSize);
                 auto* pitchOnParam = dynamic_cast<juce::AudioParameterBool*> (
                     processor.apvts.getParameter (Params::moduleOnParamId (Params::ModuleSlot::Pitch)));
@@ -1032,6 +1055,7 @@ public:
             beginTest ("Snapshot the Studio note view after a sung phrase");
             juce::ScopedJuceInitialiser_GUI gui;
             YoVoxAudioProcessor processor;
+            isolatePitchStage (processor);
             processor.prepareToPlay (sampleRate, blockSize);
             setChoiceParam (processor, Params::scale, static_cast<int> (Params::Scale::Major));
             setFloatParam (processor, Params::retuneSpeed, 20.0f);
