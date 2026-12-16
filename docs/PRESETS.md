@@ -32,6 +32,8 @@ The categories come from `SPEC_UI.md` §4: Clean, Radio, Hype, Natural, Hard Tun
 
 ### Safer alternatives for the "Check" names
 
+Decision (Shayne, 2026-12-16): keep the three "Check" names as they are for now, and have the lawyer review them before release. Use an alternative only if the lawyer advises against a name.
+
 | Current | Why it's flagged | Alternatives |
 |---|---|---|
 | Breezy Motion | "Breezy" is a well-known artist nickname and an album title | Smooth Motion, Easy Glide, Cool Motion |
