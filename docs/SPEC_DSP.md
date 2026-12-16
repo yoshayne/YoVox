@@ -30,9 +30,18 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality.
 
 ### 1.7 Space
-`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong.
+`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
 
-Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`). All audio parameters are automatable.
+### 1.8 Vocal Cleanup (M8; added 2026-12-16)
+First module in the chain, before Pitch. `cleanupOn`, `gateThresh`, `gateRange` (how far the gate turns down, dB), `gateRelease`, `plosiveAmount`, `plosiveFreq` (upper edge of the thump band, about 80..250 Hz), `breathAmount` (dB of reduction on breaths), `breathSensitivity`. Planned IDs; finalise at the milestone.
+
+### 1.9 Vocal Width (M9; added 2026-12-16)
+After Saturate, before Space. `widthOn`, `dblAmount` (level of the doubled copies), `dblDetune` (cents of micro-pitch spread), `dblDelay` (ms), `stereoSpread` (0..100%), `widthMix`. Planned IDs; finalise at the milestone.
+
+### 1.10 Dynamic EQ bands (M10; added 2026-12-16)
+Per Tone band n = 1..5: `eqB{n}Dyn` (on/off, default off), `eqB{n}DynThresh`, `eqB{n}DynRange` (max cut or boost, dB), `eqB{n}DynAttack`, `eqB{n}DynRelease`. With `eqB{n}Dyn` off the band is exactly the static M6 band. Planned IDs; finalise at the milestone.
+
+Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`, plus `cleanupOn` and `widthOn` from M8/M9). New parameters are only ever added, never renamed, so saved projects keep loading. All audio parameters are automatable.
 
 ---
 
@@ -48,7 +57,7 @@ Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `
 
 **Application order inside the engine:** user parameter value → Easy macro offsets (§3) → module intensity scaling (§4) → clamp to the parameter's valid range → smoothing. Smooth every macro change (`juce::SmoothedValue`, about 20–50 ms). The UI always displays the user's own values.
 
-Macro values and mapping constants live in `Parameters.h` as named constants so they can be tuned by ear in M7/M8 without touching DSP code.
+Macro values and mapping constants live in `Parameters.h` as named constants so they can be tuned by ear in M7–M11 without touching DSP code.
 
 ---
 
@@ -138,6 +147,15 @@ Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a 
 
 ### 6.8 Space
 Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.
+
+### 6.10 Vocal Cleanup (M8)
+Noise gate: level detector with hysteresis (separate open and close thresholds), hold time and a smooth release; it turns down by `gateRange` rather than to silence, so word ends are not chopped. Plosive reduction: detect sudden low-frequency bursts (energy below `plosiveFreq` jumping far above its recent average while the higher bands do not) and duck only that low band briefly, split-band, the same way the de-esser does. Breath control: lower low-level, noise-like (unvoiced) passages between phrases; the pitch detector's voicing decision can help, but sibilants ("s", "sh") are also unvoiced, so require low level and a breath-like spectrum before reducing. Prefer zero latency; any lookahead must be counted in the constant latency.
+
+### 6.11 Vocal Width (M9)
+Doubler: two or more short, slowly modulated delay taps (about 10–40 ms) with small, independent pitch offsets (a few cents, micro-pitch), panned left and right. Stereo spread: mid/side balance of the doubled signal. Mono check: at the default settings, the left+right sum must not sound hollow (no strong comb filtering). Needs a stereo output bus; on a mono track the width collapses to the centre. Zero latency.
+
+### 6.12 Dynamic EQ (M10)
+A band switched to dynamic changes its gain with the level in its own frequency region: the detector is a band-pass at the band's frequency (as in the de-esser), and the gain moves toward the band's set gain or by up to its range when the detector passes the threshold, with attack/release smoothing. Reuse the de-esser's band detector and the EQ's smoothed coefficient updates (no zipper noise). The Studio graph shows the live dynamic gain published by the audio thread. Automatic resonance suppression is v1.1.
 
 ### 6.9 Output
 Output gain and optional brickwall safety limiter with short lookahead (counted in constant latency). Publish input, output, and gain-reduction meters via lock-free paths.

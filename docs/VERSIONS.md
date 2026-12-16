@@ -33,7 +33,7 @@ We use the VST3 SDK bundled inside the JUCE 9.0.7 checkout — no second copy is
 
 ## JUCE license tier — NOT YET CONFIRMED
 
-Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/personal license tier has not been confirmed with Shayne. Development and private testing proceed under this assumption with no issue (JUCE's free "JUCE 9" personal tier covers private, non-commercial building and testing). **Do not release, sell, or distribute YoVox publicly until Shayne confirms the license tier** at https://juce.com/juce-licensing — flagged again at M9 (release engineering).
+Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/personal license tier has not been confirmed with Shayne. Development and private testing proceed under this assumption with no issue (JUCE's free "JUCE 9" personal tier covers private, non-commercial building and testing). **Do not release, sell, or distribute YoVox publicly until Shayne confirms the license tier** at https://juce.com/juce-licensing — flagged again at M12 (release engineering; was M9 before the 2026-12-16 renumbering).
 
 ## GitHub Actions
 

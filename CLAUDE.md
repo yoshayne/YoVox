@@ -35,11 +35,13 @@ Read this file plus the relevant sections of the two specs at the start of every
 
 **Signal chain (fixed order in v1; reorderable later):**
 
-`Input Trim → PITCH → TONE (EQ) → COMP → DE-ESS → SATURATE → SPACE (reverb + delay) → Output Gain → Safety Limiter → Meters`
+`Input Trim → CLEANUP (gate, plosive, breath) → PITCH → TONE (EQ, with optional dynamic bands) → COMP → DE-ESS → SATURATE → WIDTH (doubler, micro-pitch, stereo spread) → SPACE (reverb + delay, with ducking) → Output Gain → Safety Limiter → Meters`
+
+CLEANUP, WIDTH, dynamic EQ bands and ducking were added to v1 by Shayne on 2026-12-16 (see the milestones in §4).
 
 Each stage has bypass. Modules with a dedicated wet/dry control keep it. A global **Mix** control blends the fully processed signal with a latency-aligned dry input.
 
-**Non-goals for v1:** polyphonic correction, MIDI-driven target notes (consider M8 or later), AI/ML voice models, mobile/iOS, AAX. See also the v1.1 backlog (§5).
+**Non-goals for v1:** polyphonic correction, MIDI-driven target notes (consider M11 or later), AI/ML voice models, mobile/iOS, AAX. See also the v1.1 backlog (§5).
 
 ### 1.1 Clean-room and legal rules
 
@@ -76,7 +78,7 @@ Each stage has bypass. Modules with a dedicated wet/dry control keep it. A globa
   Parameters.h                  // stable parameter IDs, ranges, defaults, macro constants
   dsp/
     PitchDetector.*  PitchCorrector.*  ToneEQ.*  Compressor.*  DeEsser.*
-    Saturator.*  Reverb.*  Delay.*  Limiter.*  DryWetAligner.h  MacroEngine.*
+    VocalCleanup.*  Saturator.*  Width.*  Reverb.*  Delay.*  Limiter.*  DryWetAligner.h  MacroEngine.*
   ui/
     LookAndFeel.*  PitchOrb.*  LivePitchDisplay.*  KeyboardWidget.*
     SpectrumAnalyzer.*  EqGraph.*  ModuleQuickViews.*  ModuleStudioViews.*  MeterComponents.*
@@ -91,7 +93,7 @@ Each stage has bypass. Modules with a dedicated wet/dry control keep it. A globa
 1. **One source of truth per control.** Every audio setting is one APVTS parameter. A Quick Mode control is either (a) a *view* of the same parameter a Studio control edits (for example Quick "Low" is the gain of EQ Band 1), or (b) one of the five declared **macro parameters** in `SPEC_DSP.md` §2. No other duplicate parameters.
 2. **Macros are non-destructive offsets.** They are applied inside the audio engine on top of the user's values and never overwrite them. Macro position 50% (Easy macros) or the stated neutral (intensity macros) must give exactly the user's values. Studio always displays the user's values, never the macro-modified ones.
 3. **Constant reported latency.** Report one fixed latency per latency mode. Bypassing a module, switching Quick/Studio, or changing macros never changes it. Modules that add latency (compressor lookahead, oversampling, pitch engine, limiter lookahead) are delay-matched internally so bypass does not shift timing. Only `latencyMode` changes it, via a proper host latency-change notification.
-4. **v1 EQ scope:** high-pass, low-pass, and five bands (bell, low shelf, high shelf). Deferred to v1.1: per-band solo, notch type, mid/side or stereo-mode EQ, extra slopes beyond 12/24 dB/oct.
+4. **v1 EQ scope:** high-pass, low-pass, and five bands (bell, low shelf, high shelf). From M10 each band can optionally be dynamic (Shayne's decision, 2026-12-16). Deferred to v1.1: automatic resonance suppression, per-band solo, notch type, mid/side or stereo-mode EQ, extra slopes beyond 12/24 dB/oct.
 5. **UI mode is presentation only.** Toggling Quick/Studio must produce bit-identical audio before and after (tested).
 6. **Display values come from the engine.** Meters, pitch display, and analyzers show data published by the audio thread, never simulated values. Mockup numbers are placeholders.
 
@@ -110,15 +112,20 @@ Each stage has bypass. Modules with a dedicated wet/dry control keep it. A globa
 | **M6b** | Studio EQ workspace: draggable-node graph, band popup, spectrum analyzer (Pre/Post) fed by a lock-free FIFO. | Node drags change the same parameters as Quick; analyzer never blocks audio; mode switching preserves the curve. |
 | **M6c** | Compressor with GR meter and `quickCompIntensity`. | Static-curve tests; GR meter matches engine; intensity 0% = no gain change; no abrupt jumps. |
 | **M6d** | De-esser with activity display and `quickDeEssIntensity`. | Frequency/range tests; intensity 0% = no reduction; no lisping at maximum. |
-| **M7** | Saturation (oversampled), Reverb (FDN), Delay, output limiter, the three Easy macros connected, constant-latency verification across all modules. | No aliasing spikes on sweep; reverb stable at max decay; no runaway feedback; macros at 50% are exactly neutral; latency never changes on bypass. |
-| **M8** | UI polish, module navigation, Quick/Studio consistency, ~30 original factory presets (including macro and mode state), optional MIDI target-note input, optional CLAP. | Presets recall exactly; all modes resize cleanly; mode switch leaves audio identical; live pitch display responsive and accurate. |
-| **M9** | Release engineering: Apple code signing/notarization, Windows signing, installers, license/activation decision, user manual. | Fresh Mac and Windows machines install and load without Gatekeeper/SmartScreen blocks. |
+| **M7** | Saturation (oversampled), Reverb (FDN), Delay, output limiter, the three Easy macros connected, **ducking for reverb and delay** (effects drop while the vocal is present and return between phrases), constant-latency verification across all modules. | No aliasing spikes on sweep; reverb stable at max decay; no runaway feedback; macros at 50% are exactly neutral; latency never changes on bypass; ducking lowers the effects by the set amount while singing and recovers smoothly in gaps, with no pumping clicks. |
+| **M8** | **Vocal Cleanup** module at the start of the chain: noise gate, plosive reduction, breath control (may use the pitch detector's voicing). | Gate closes on room noise without chopping word ends; plosive thumps reduced while normal low end is untouched; breaths lowered but "s"/"sh" sounds are not; all at 0 = bit-exact; no added latency beyond the constant total. |
+| **M9** | **Vocal Width** module after Saturate: doubler, micro-pitch detune, stereo spread. | Doubles sound wide on a stereo track and collapse cleanly to mono (no comb-filter hollowness at the stated settings); width 0 = bit-exact; latency unchanged. |
+| **M10** | **Dynamic EQ:** each of the five Tone bands can optionally become dynamic (threshold, range, attack/release), reusing the de-esser's dynamic-band engine. | Static-band results unchanged when dynamic is off; a dynamic band cuts only above its threshold and never more than its range; graph shows the live dynamic gain from the engine. |
+| **M11** | UI polish, module navigation, Quick/Studio consistency, a large original factory preset library (Shayne wants well beyond 30; sorted by genre and vocal part, including macro and mode state), optional MIDI target-note input, optional CLAP. | Presets recall exactly; all modes resize cleanly; mode switch leaves audio identical; live pitch display responsive and accurate. |
+| **M12** | Release engineering: Apple code signing/notarization, Windows signing, installers, license/activation decision, user manual. | Fresh Mac and Windows machines install and load without Gatekeeper/SmartScreen blocks. |
+
+Milestones were renumbered on 2026-12-16 when M8–M10 were added: the old M8 (polish and presets) is now M11, and the old M9 (release) is now M12. Older notes in `docs/DSP_NOTES.md` and `docs/TEST_LOG.md` use the old numbers.
 
 ---
 
 ## 5. v1.1 backlog (do not build in v1)
 
-Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M8); reorderable chain; editable note-based pitch editing (capture a take, show notes as editable blobs, drag pitch/timing/vibrato per note; in Ableton this needs ARA 2, which arrives with Live 13 — Shayne chose a watch-only live note view for v1 instead, 2026-12-15).
+Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M11); harmonizer (needs formant control and larger shifts); automatic resonance suppression; reorderable chain; editable note-based pitch editing (capture a take, show notes as editable blobs, drag pitch/timing/vibrato per note; in Ableton this needs ARA 2, which arrives with Live 13 — Shayne chose a watch-only live note view for v1 instead, 2026-12-15).
 
 ---
 
@@ -160,7 +167,8 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 - Final YoVox logo/wordmark assets and **trademark clearance** (the name is close to an existing vocal-plugin brand; search before commercial release).
 - JUCE license tier and distribution model.
-- Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for M9, so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
+- Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for the release milestone (now M12), so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
 - Mac-only first, or Mac + Windows launch together?
 - MIDI target-note input in v1 or v1.1?
-- Pitch Studio screen: built in M5 as a functional watch-only scrolling note view (`ui/PitchNoteView`). Its final visual styling is part of the M8 polish pass.
+- Pitch Studio screen: built in M5 as a functional watch-only scrolling note view (`ui/PitchNoteView`). Its final visual styling is part of the M11 polish pass.
+- Preset names: Shayne likes wordplay on artist names. Plays that contain an artist's real name or another brand (for example a trademark) are the risky kind; vibe words are safest. Keep the artist/song reference list private (not in the plugin or marketing), and have a lawyer review the final list before release. Never reuse another seller's preset names (§1.1).

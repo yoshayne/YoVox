@@ -24,8 +24,8 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     };
     addAndMakeVisible (modeButton);
 
-    // Inert for now - SPEC_UI.md's real preset list and recall logic land in M8.
-    presetBox.setTextWhenNoChoicesAvailable ("(presets in M8)");
+    // Inert for now - SPEC_UI.md's real preset list and recall logic land in M11.
+    presetBox.setTextWhenNoChoicesAvailable ("(presets in M11)");
     presetBox.setEnabled (false);
     presetPrevButton.setEnabled (false);
     presetNextButton.setEnabled (false);

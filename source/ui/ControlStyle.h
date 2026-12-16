@@ -6,7 +6,7 @@
 #include "MeterComponents.h"
 
 // Shared look for the module views' knobs, sliders, labels and buttons
-// (functional styling; the visual design pass is M8).
+// (functional styling; the visual design pass is M11).
 namespace ControlStyle
 {
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;

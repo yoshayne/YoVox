@@ -10,7 +10,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 apply to everything he
 
 Avoid neon-heavy treatments, excessive glow, lens flares, decorative energy effects, clutter. Gold means selection, active controls, important values, or signal activity, not decoration. The pitch display may be a polished circular instrument, but keep its interior calm and legible. The interface must be original and must not imitate any commercial plugin.
 
-**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M8 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
+**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M11 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
 
 Typography: body and value text at least ~14 px at the default window size; high contrast between labels and background; consistent knob style (dark metal knob, restrained gold value arc). Window is resizable (offer 100% / 125% / 150% presets).
 
@@ -40,12 +40,14 @@ If Studio changes a band's frequency or type, its Quick slider still controls th
 
 The fast vocal-finishing workspace. The full chain strip stays visible. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
 
+- **Cleanup (M8):** Noise, Plosives and Breaths knobs (how much of each to remove) plus a small activity light.
 - **Pitch:** compact orb with note/target readout, Key and Scale selectors, scale-aware keyboard, Retune/Correction/Flex/Humanize.
 - **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
 - **De-Ess:** one large Sibilance knob plus a small activity/reduction display.
 - **Saturate:** Drive knob plus type selector (Tape, Tube, Soft Clip).
-- **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay.
+- **Width (M9):** Double and Width knobs.
+- **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay, plus a Duck knob (M7).
 - **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
 
 ### 2.3 Studio Mode
@@ -57,7 +59,10 @@ The detailed workspace. The chain strip stays at the top; the selected module fi
 - **Comp Studio:** threshold, ratio, attack, release, auto-release, knee, makeup, parallel mix, sidechain HPF, gain-reduction meter.
 - **De-Ess Studio:** frequency, threshold, range, Wideband/Split, spectrum display with the active band highlighted.
 - **Saturate Studio:** type, drive, tone, mix, oversampling status or quality if exposed.
-- **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong.
+- **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong, and ducking amount per effect with a shared release (M7).
+- **Cleanup Studio (M8):** gate threshold/range/release with a level meter and threshold marker; plosive amount and frequency; breath amount and sensitivity; activity readouts from the engine.
+- **Width Studio (M9):** doubler amount, detune, delay, stereo spread, mix; a left/right correlation (mono-safety) meter.
+- **Tone Studio dynamic bands (M10):** a Dynamic switch in the band panel with threshold, range, attack and release; the graph shows each dynamic band's live gain from the engine.
 
 Studio provides precise numeric readouts and double-click value entry where practical. All meaningful controls are host-automatable.
 
@@ -85,7 +90,7 @@ Driven by the real detector and correction engine, never simulated. For each val
 
 - **Top bar:** YoVox wordmark, preset selector with previous/next, Save, A/B, Undo, Redo, Settings, and a real **latency readout** (milliseconds, from the actual reported latency).
 - **Left column:** Quick/Studio toggle and preset categories (Clean, Radio, Hype, Natural, Hard Tune, Dream, Favorites).
-- **Chain strip (one shared component in both modes):** tabs for Pitch, Tone, Comp, De-Ess, Saturate, Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
+- **Chain strip (one shared component in both modes):** tabs for Cleanup (M8), Pitch, Tone, Comp, De-Ess, Saturate, Width (M9), Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
 - **Main area:** the selected module workspace (Studio) or the Quick layout.
 - **Right meter area:** IN and OUT level meters with dB scale and peak hold. Do not duplicate these meters elsewhere.
 - **Bottom bar:** global Mix slider, Output Gain knob, Limiter toggle, YoVox branding.
@@ -94,7 +99,7 @@ All important controls stay legible at the target size and when resized.
 
 ---
 
-## 5. Gold-tick macro indicator (M8 polish)
+## 5. Gold-tick macro indicator (M11 polish)
 
 When a macro offsets a control, draw a subtle gold tick on that control's arc at the *effective* value while the knob itself shows the user's value. This makes macro activity visible without changing the user's settings.
 
@@ -102,7 +107,7 @@ When a macro offsets a control, draw a subtle gold tick on that control's arc at
 
 ## 6. Presets
 
-Factory and user presets store all parameters, macro positions, and `uiMode`. About 30 original factory presets by M8 across the categories in §4. Names and content must be original.
+Factory and user presets store all parameters, macro positions, and `uiMode`. A large original factory library by M11 (Shayne wants well beyond 30), across the categories in §4 and also sorted by genre and vocal part (Lead, Hook, Doubles, Ad-libs, Background). Names and content must be original; see the preset-naming note in `CLAUDE.md`'s open questions.
 
 ---
 

@@ -16,7 +16,7 @@
 // (SPEC_UI.md 2.2). Studio adds Voice Range, Latency Mode, and the 12-note
 // custom mask (used when Scale = Custom). Lays itself out in a wide area
 // (Quick) or a narrow side panel (Studio).
-// Functional layout only - the visual design pass is M8.
+// Functional layout only - the visual design pass is M11.
 class PitchControls final : public juce::Component
 {
 public:

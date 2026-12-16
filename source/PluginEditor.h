@@ -47,7 +47,7 @@ private:
     juce::TextButton modeButton;
 
     // Inert preset-selector skeleton (SPEC_UI.md Section 4's top bar). Not
-    // wired to anything yet - presets arrive in M8.
+    // wired to anything yet - presets arrive in M11.
     juce::ComboBox presetBox;
     juce::TextButton presetPrevButton { "<" };
     juce::TextButton presetNextButton { ">" };

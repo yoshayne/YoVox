@@ -129,3 +129,20 @@ Per `CLAUDE.md` §8: decisions that didn't need to go back to Shayne, recorded h
 - **Deferred to M8 polish:** the compact Quick-style cards for the other modules in a bottom row of Studio (SPEC_UI 2.3); the final visual styling.
 - **Test-only build setting.** The test program is compiled with `JUCE_MODAL_LOOPS_PERMITTED=1`, so the view tests can run the message loop for a few milliseconds and let UI timers fire. The plugin itself is built without it.
 - **Older tests adjusted.** Pitch-only tests and plain gain-staging tests now switch Tone/Comp/De-Ess off, because the default compressor would otherwise act on their DC or noise test signals. The Quick/Studio switch test is stronger: two processors with the whole default chain running, one switching mode every block, must give bit-identical audio.
+
+## Plan change (2026-12-16): new phases M8–M10
+
+- **Shayne added five capabilities to v1** and approved this plan:
+  - **M7** gains ducking for reverb and delay.
+  - **M8:** Vocal Cleanup (gate, plosive, breath).
+  - **M9:** Vocal Width (doubler, micro-pitch, stereo spread).
+  - **M10:** dynamic EQ bands.
+  - The old M8 (polish and presets) is now **M11**, and the old M9 (release) is now **M12**. Notes above this entry use the old numbers.
+- **Parallel processing needs no new phase.** It is covered by the compressor's Mix, M7's saturation Mix and the global Mix.
+- **Moved to v1.1:** automatic resonance suppression (heavy on CPU and hard to get right) and the harmonizer, which needs formant control and larger pitch shifts. Both sit with `formantShift` on the v1.1 list.
+- **Chain order:** Input Trim → Cleanup → Pitch → Tone → Comp → De-Ess → Saturate → Width → Space → Output → Limiter.
+  - Cleanup runs before Pitch, so the pitch engine hears a cleaner signal.
+  - Width runs after Saturate, so the doubles are saturated the same way as the lead, and before Space, so the reverb sees the widened image.
+- **Preset library:** Shayne wants well beyond 30 presets, sorted by genre and vocal part, with names that play on artist sounds.
+  - Naming guidance is recorded in `CLAUDE.md`'s open questions: no real artist names or other brands in the plugin, a private reference list, and a lawyer review before release.
+  - WavMonopoly's packs were looked at only for their naming *approach* (puns on song titles or nicknames). None of their names may be reused.

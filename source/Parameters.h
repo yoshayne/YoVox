@@ -101,7 +101,7 @@ namespace Params
 
     // --- Macro mapping constants (SPEC_DSP.md 3-4) ---------------------------
     // Named here, not buried in MacroEngine.cpp, so they can be tuned by ear
-    // in M7/M8 without touching DSP code (SPEC_DSP.md 2).
+    // in M7-M11 without touching DSP code (SPEC_DSP.md 2).
     namespace MacroMapping
     {
         // Clean (0%) <-> Hype (100%), linear from neutral 50% to each end.
