@@ -36,6 +36,10 @@ Quick controls are either **views** (the same APVTS parameter as the Studio cont
 
 If Studio changes a band's frequency or type, its Quick slider still controls that band's gain and shows a small "customized" dot.
 
+**EQ hard borders (Shayne's decision, 2026-12-16, "Option A").** Each band's frequency is limited to its own zone, so a Studio node can never be dragged into a neighbour's area and the Quick sliders always mean what their labels say. Zones (overlapping, so neighbours can still meet): Band 1 Low 20–400 Hz, Band 2 Low Mid 150 Hz–2 kHz, Band 3 High Mid 800 Hz–8 kHz, Band 4 Presence 2–12 kHz, Band 5 Air 5–20 kHz. The Studio graph shades the selected band's zone while dragging. This changes the band frequency parameter ranges, so it is built before the factory preset library (M11) depends on the old ranges.
+
+**The compressor knob shows what Studio did.** Quick "Compress" is still the `quickCompIntensity` macro, and it scales the Studio settings rather than replacing them. So the Quick card makes the link visible: the knob's ring shows the live gain reduction from the engine, and a one-line note under it reads, for example, "Studio: 3:1 at −18 dB → 4.2:1 at −22 dB now". Comp Studio shows the effective ratio and threshold next to the user's values, plus a "Use these settings fully" button that sets intensity back to its neutral.
+
 ### 2.2 Quick Mode
 
 The fast vocal-finishing workspace. The full chain strip stays visible. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
@@ -44,20 +48,20 @@ The fast vocal-finishing workspace. The full chain strip stays visible. Large re
 - **Pitch:** compact orb with note/target readout, Key and Scale selectors, scale-aware keyboard, Retune/Correction/Flex/Humanize.
 - **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
-- **De-Ess:** one large Sibilance knob plus a small activity/reduction display.
+- **De-Ess:** one large Sibilance knob plus a small activity/reduction display. **The de-esser is one knob in both modes** (Shayne's decision, 2026-12-16): there is no detailed De-Ess Studio screen (see §2.3).
 - **Saturate:** Drive knob plus type selector (Tape, Tube, Soft Clip).
 - **Width (M9):** Double and Width knobs.
 - **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay, plus a Duck knob (M7).
-- **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
+- **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. **Three only** (Shayne's decision, 2026-12-16: no Warm↔Bright or Narrow↔Wide macros). Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
 
 ### 2.3 Studio Mode
 
-The detailed workspace. The chain strip stays at the top; the selected module fills the main work area; the other modules appear as compact Quick-style cards in a bottom row (see `mockup-studio-eq.png`). Everything stays in one window.
+The detailed workspace. The chain strip stays at the top; the selected module fills the main work area. **There is no bottom row of module cards** (Shayne's decision, 2026-12-16: tabs on top plus cards at the bottom showed every module twice). Instead each chain-strip tab is two lines tall in Studio: the module name and a short live summary of its state (for example "Noise 30%", "G Maj", "HP 80 Hz", "GR −5 dB", "Tape 20", "Rev 15%"), plus its power button. Everything stays in one window.
 
 - **Pitch Studio:** full live pitch visualization (§3), detailed controls, note mask, voice range, latency mode, correction behavior.
 - **Tone Studio (v1 scope):** large frequency graph with draggable band nodes; band popup (type: Bell/Low Shelf/High Shelf, Freq, Gain, Q, bypass; Slope shown only for shelf bands); HP and LP toggles with frequency and 12/24 dB/oct slope; Add Band up to five bands; real-time spectrum analyzer with Analyzer on/off and Pre/Post source; display range selector (12/18/24 dB, display only). **Not in v1:** per-band solo, notch type, Stereo/mid-side dropdown (hide the dropdown from the mockup), EQ-specific A/B (use the global A/B).
 - **Comp Studio:** threshold, ratio, attack, release, auto-release, knee, makeup, parallel mix, sidechain HPF, gain-reduction meter.
-- **De-Ess Studio:** frequency, threshold, range, Wideband/Split, spectrum display with the active band highlighted.
+- **De-Ess Studio:** the same single Sibilance knob as Quick, shown large with the activity/reduction display. Frequency, threshold, range and Wideband/Split stay as parameters (presets and automation can set them) but have no Studio controls.
 - **Saturate Studio:** type, drive, tone, mix, oversampling status or quality if exposed.
 - **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong, and ducking amount per effect with a shared release (M7).
 - **Cleanup Studio (M8):** gate threshold/range/release with a level meter and threshold marker; plosive amount and frequency; breath amount and sensitivity; activity readouts from the engine.
@@ -90,7 +94,7 @@ Driven by the real detector and correction engine, never simulated. For each val
 
 - **Top bar:** YoVox wordmark, preset selector with previous/next, Save, A/B, Undo, Redo, Settings, and a real **latency readout** (milliseconds, from the actual reported latency).
 - **Left column:** Quick/Studio toggle and preset categories (Clean, Radio, Hype, Natural, Hard Tune, Dream, Favorites).
-- **Chain strip (one shared component in both modes):** tabs for Cleanup (M8), Pitch, Tone, Comp, De-Ess, Saturate, Width (M9), Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
+- **Chain strip (one shared component in both modes; two lines with a live summary in Studio, §2.3):** tabs for Cleanup (M8), Pitch, Tone, Comp, De-Ess, Saturate, Width (M9), Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
 - **Main area:** the selected module workspace (Studio) or the Quick layout.
 - **Right meter area:** IN and OUT level meters with dB scale and peak hold. Do not duplicate these meters elsewhere.
 - **Bottom bar:** global Mix slider, Output Gain knob, Limiter toggle, YoVox branding.
@@ -114,7 +118,9 @@ Factory and user presets store all parameters, macro positions, and `uiMode`. A 
 ## 7. Reference mockups
 
 - `docs/ui/mockup-quick.png` — Quick Mode layout (pitch orb, Easy Controls, five module cards, chain strip, meters).
-- `docs/ui/mockup-studio-eq.png` — Studio Mode, Tone (EQ) workspace: tab strip with bypass icons, large EQ graph with draggable nodes and analyzer, band popup, compact module cards at the bottom, Mix / Output Gain / Limiter bar, latency readout.
+- `docs/ui/mockup-studio-eq.png` — Studio Mode, Tone (EQ) workspace: tab strip with bypass icons, large EQ graph with draggable nodes and analyzer, band popup, compact module cards at the bottom (dropped, see §2.3), Mix / Output Gain / Limiter bar, latency readout.
+
+- **Clickable mockup of the finished plugin (2026-12-16):** a private claude.ai artifact, "YoVox interface mockup" (https://claude.ai/artifact/KgrpnnTj6yUf9Xtq7qjRRK). It shows both modes with every module through M10 and includes the decisions above. Values in it are simulated. Where it and the PNGs disagree, the clickable mockup and this spec win.
 
 **These are visual references, not pixel specs. All numbers shown are placeholders.** Known mockup issues to correct in the real build:
 

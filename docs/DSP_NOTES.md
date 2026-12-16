@@ -180,3 +180,14 @@ Per `CLAUDE.md` §8: decisions that didn't need to go back to Shayne, recorded h
 - **UI.** Saturate and Space have Quick and Studio views. Quick Space has a Reverb/Delay selector (saved with the project as UI state, not a parameter). Quick mode has an Easy Controls row with the three macros. The top bar shows the real reported latency. The right column has IN/OUT level meters; the bottom bar has a Limiter toggle with a live reduction readout.
 - **Display fix.** JUCE's `String (value, 0)` means "default precision", not "no decimals", so the pitch readout showed "−46.3745 cents". Cents, delay time and several parameter labels are now rounded to whole numbers.
 - **Audible change for old projects:** an M6 project reopened in M7 gets the new defaults: light Tape saturation (Drive 20), reverb Mix 15%, delay Mix 10% at 1/4, and the limiter on.
+
+## UI decisions after M7 (2026-12-16)
+
+From Shayne's review of the built plugin and the clickable mockup. Full wording in `SPEC_UI.md` §2.1–2.3.
+
+- **EQ hard borders ("Option A").** Problem found: in Studio, Band 2 could be dragged into Band 3's area; back in Quick the "Low Mid" slider then moved a band sitting in the high mids. Fix: each band's frequency gets its own range (Low 20–400 Hz, Low Mid 150 Hz–2 kHz, High Mid 800 Hz–8 kHz, Presence 2–12 kHz, Air 5–20 kHz). The zones overlap so neighbours can still meet. This narrows the parameter ranges, so it must land before the M11 preset library; old projects with a band outside its zone are clamped into it on load (noted as an audible change when built).
+- **Compressor link made visible.** Problem found: after Studio edits, the single Quick knob didn't seem to reflect them. The knob is a non-destructive intensity macro (ground rule 2), so the fix is display, not DSP: a live gain-reduction ring, a "Studio settings → effective now" note, effective values in Comp Studio, and a "Use these settings fully" button that resets intensity to neutral.
+- **De-esser is one knob in both modes.** The detailed De-Ess Studio controls are removed from the UI; the parameters stay for presets and automation.
+- **Studio has one module strip.** The bottom row of compact module cards (SPEC_UI 2.3 before this date) is dropped; strip tabs show a live summary instead.
+- **Easy Controls stay at three.** Warm↔Bright and Narrow↔Wide were offered and declined.
+- **Presets UI shows no artist names**, only YoVox's own preset names with "Category · Part".
