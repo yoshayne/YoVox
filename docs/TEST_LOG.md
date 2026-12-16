@@ -253,7 +253,7 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 
 ## Exciter — the Excite knob in Saturate (after M8)
 
-Built and verified locally on Linux (2026-12-16). No cloud build yet.
+Built and verified locally on Linux (2026-12-16). Cloud build: run 49925925035 passed (see M9 below).
 
 | Test | Result |
 |---|---|
@@ -269,7 +269,7 @@ Built and verified locally on Linux (2026-12-16). No cloud build yet.
 
 ## M9 — Vocal Width (doubler, micro-pitch, stereo spread)
 
-Built and verified locally on Linux (2026-12-16). **No cloud build has been run:** the commit carries `[skip ci]` until Shayne asks for one.
+Built and verified locally on Linux (2026-12-16). Cloud build: see the end of this section.
 
 | Test | Result |
 |---|---|
@@ -292,4 +292,6 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 - **UI verified by screenshot** under Xvfb with live audio: Width Quick and Studio, the eight-tab strip.
 - **pluginval** v1.0.4, strictness 5, on the M9 VST3 (Linux, Xvfb): **SUCCESS**.
 
-**M9 status: built and verified locally. Next: Shayne's Ableton test.**
+- **Exciter + M9 cloud build, run 49925925035** (manual, Intel Mac + Windows, commit b4eb438): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. This build also contains the Exciter and everything from M7 and M8.
+
+**M9 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test.**
