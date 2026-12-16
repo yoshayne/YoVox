@@ -1045,9 +1045,20 @@ public:
                 return 100.0 * juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - startTicks) / 10.0;
             };
 
-            const double off = timeProcessor (false);
-            const double on = timeProcessor (true);
-            const double detectorOnly = timeDetectorOnly();
+            // Best of three runs: on a shared CI machine another job can steal
+            // the CPU mid-run, and the fastest run is the one that measures
+            // YoVox rather than the machine's other work.
+            auto bestOfThree = [] (auto&& timeOnce)
+            {
+                double best = timeOnce();
+                for (int run = 1; run < 3; ++run)
+                    best = juce::jmin (best, timeOnce());
+                return best;
+            };
+
+            const double off = bestOfThree ([&] { return timeProcessor (false); });
+            const double on = bestOfThree ([&] { return timeProcessor (true); });
+            const double detectorOnly = bestOfThree (timeDetectorOnly);
 
             logMessage (juce::String::formatted ("  %% of one core in real time, 48 kHz stereo: Pitch off %.2f%%, Pitch on %.2f%% (of which detector %.2f%%, shifter %.2f%%)",
                                                   off, on, detectorOnly, juce::jmax (0.0, on - off - detectorOnly)));

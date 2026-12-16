@@ -208,4 +208,9 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 - **UI verified by screenshot** under Xvfb with live audio: Saturate Quick/Studio, Space Quick (Reverb and Delay sides)/Studio, Pitch Quick with the Easy Controls row, latency readout, IN/OUT meters and the Limiter toggle.
 - **pluginval** v1.0.4, strictness 5, on the M7 VST3 (Linux, Xvfb): **SUCCESS**.
 
-**M7 status: built and verified locally. Cloud build (Mac/Windows) not started — waiting for Shayne's go-ahead. Then: Ableton test.**
+- **M7 cloud build, run 49862133231** (manual, Intel Mac + Windows, commit e23b602):
+  - **Windows: passed** (build, unit tests, pluginval). Download `YoVox-windows-latest`.
+  - **Intel Mac: failed at one unit test, the pitch CPU check.** It measured "Pitch on 58.6%" of one core against a 50% limit (16% in this container). In the same run, the whole chain measured only 43.5%, which is less than the pitch engine on its own, so the shared runner was busy with other work. No pitch code changed in M7, and the earlier Intel run (49839544644) passed the same check. The build itself succeeded, but pluginval did not run on the Mac.
+  - **Fix:** the pitch CPU test now times each case three times and keeps the fastest, the usual way to measure on a shared machine. The 50% limit is unchanged. Re-run started on the fixed commit.
+
+**M7 status: built and verified locally; Windows cloud build passed; Mac cloud build re-running after the timing-test fix. Then: Ableton test.**
