@@ -27,7 +27,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
 
 ### 1.6 Saturation
-`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality. (Built in M7 with fixed 4x oversampling and no quality switch, so the latency never changes; see DSP_NOTES M7.)
+`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality. (Built in M7 with fixed 4x oversampling and no quality switch, so the latency never changes; see DSP_NOTES M7.) `satExcite` (0..100%, default 0; added after M8, Shayne's decision 2026-12-16): the Exciter, its own knob in Saturate, independent of `satType`, `satTone` and `satMix`.
 
 ### 1.7 Space
 `spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Built in M7 as `dlyTime` (ms, used when sync is off), `dlySync` (on/off), `dlyNote` (note value when synced), and `dlyPingPong`. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
@@ -153,6 +153,7 @@ Band-pass detector (4th-order) around `dsFreq`. Split mode compresses only the s
 
 ### 6.7 Saturation
 Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a simple tape-style LF-emphasis/HF-roll-off pair. Wrap in `juce::dsp::Oversampling` (2×–4×); DC blocker after asymmetric shapers; oversampling latency counted in the constant latency.
+Exciter (`dsp/Exciter.*`, the Excite knob): a high-pass at 3 kHz takes the top band of the signal going into Saturate; at 4x (the same oversampling, so the same latency) the band goes through the even curve b·tanh(g·b), which makes only even harmonics and DC, none of the original band; a second 3 kHz high-pass removes the DC and anything low; the result is added onto the Saturate output. Excite sets the band drive (+12 dB at 0 to +30 dB at 100) and the added level (up to 0.5). Excite 0 or Saturate off adds nothing (bit-exact).
 
 ### 6.8 Space
 Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.

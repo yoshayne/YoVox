@@ -198,6 +198,8 @@ public:
     explicit SaturateStudioView (YoVoxAudioProcessor&);
     void resized() override;
 
+    juce::Slider& getExciteKnob() noexcept { return knobs[(size_t) excite]; }
+
 private:
     void timerCallback() override;
 
@@ -207,7 +209,7 @@ private:
     juce::ComboBox typeBox;
     std::unique_ptr<ControlStyle::ComboAttachment> typeAttachment;
 
-    enum { drive, tone, mix, numKnobs };
+    enum { drive, tone, mix, excite, numKnobs };
     std::array<juce::Slider, numKnobs> knobs;
     std::array<juce::Label, numKnobs> knobLabels;
     std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> knobAttachments;

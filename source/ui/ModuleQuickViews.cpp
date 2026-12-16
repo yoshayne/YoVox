@@ -252,6 +252,12 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
                           "the level stays about the same as you turn it up.");
     driveAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::satDrive, driveKnob);
 
+    ControlStyle::knob (*this, exciteKnob, exciteLabel, "Excite", 90);
+    exciteKnob.setTextValueSuffix (" %");
+    exciteKnob.setTooltip ("Adds new harmonics to the top of the voice (above 3 kHz) for sparkle and presence. "
+                           "Works with any Type, or on its own with Drive at 0. 0 = off.");
+    exciteAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::satExcite, exciteKnob);
+
     ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
     ControlStyle::label (*this, typeLabel, typeBox, "Type");
     typeBox.setTooltip ("Tape: smooth and warm. Tube: rich, adds even harmonics. Soft Clip: firmer and more forward.");
@@ -265,8 +271,10 @@ void SaturateQuickView::resized()
     typeBox.setBounds (side.withSizeKeepingCentre (side.getWidth() - 20, 28));
 
     area.removeFromTop (22);
-    const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
-    driveKnob.setBounds (area.withSizeKeepingCentre (size, size));
+    const int size = juce::jmin (area.getWidth() / 2 - 10, area.getHeight(), 200);
+    auto left = area.removeFromLeft (area.getWidth() / 2);
+    driveKnob.setBounds (left.withSizeKeepingCentre (size, size));
+    exciteKnob.setBounds (area.withSizeKeepingCentre (size, size));
 }
 
 //==============================================================================

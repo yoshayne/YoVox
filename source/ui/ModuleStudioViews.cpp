@@ -656,7 +656,9 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
     const std::array<Spec, numKnobs> specs {{
         { &Params::satDrive, "Drive", "How hard the voice drives the curve (up to +24 dB). The level stays about the same." },
         { &Params::satTone, "Tone", "50 = neutral. Lower = darker, higher = brighter (a 3 kHz shelf on the saturated signal, up to 6 dB)." },
-        { &Params::satMix, "Mix", "Blend of the saturated and the clean voice (parallel saturation)." } }};
+        { &Params::satMix, "Mix", "Blend of the saturated and the clean voice (parallel saturation)." },
+        { &Params::satExcite, "Excite", "Adds new harmonics to the top of the voice (above 3 kHz) for sparkle. "
+                                        "Independent of Type, Tone and Mix; works with Drive at 0. 0 = off." } }};
 
     for (size_t i = 0; i < specs.size(); ++i)
     {
@@ -708,8 +710,8 @@ void SaturateStudioView::resized()
 
     auto row = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 160));
     row.removeFromTop (20);
-    const int width = juce::jmin (130, row.getWidth() / 4);
-    auto cells = row.withSizeKeepingCentre (width * 4, row.getHeight());
+    const int width = juce::jmin (130, row.getWidth() / (numKnobs + 1));
+    auto cells = row.withSizeKeepingCentre (width * (numKnobs + 1), row.getHeight());
     typeBox.setBounds (cells.removeFromLeft (width).reduced (6, 0).withSizeKeepingCentre (width - 12, 28));
     for (auto& k : knobs)
         k.setBounds (cells.removeFromLeft (width).reduced (4, 0));

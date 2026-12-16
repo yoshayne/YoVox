@@ -21,6 +21,7 @@ target_sources(YoVoxTests
         ModuleViewTests.cpp
         EffectsTestsM7.cpp
         CleanupTestsM8.cpp
+        ExciterTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -31,6 +32,7 @@ target_sources(YoVoxTests
         ../source/dsp/Compressor.cpp
         ../source/dsp/DeEsser.cpp
         ../source/dsp/Saturator.cpp
+        ../source/dsp/Exciter.cpp
         ../source/dsp/Reverb.cpp
         ../source/dsp/Delay.cpp
         ../source/dsp/Space.cpp

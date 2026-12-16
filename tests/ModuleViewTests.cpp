@@ -584,6 +584,32 @@ public:
             }
         }
 
+        beginTest ("Exciter: an Excite knob in Saturate Quick and Studio, both views of the same satExcite parameter");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* quick = findById<SaturateQuickView> (*editor, "saturateQuickView");
+            auto* studio = findById<SaturateStudioView> (*editor, "saturateStudioView");
+            expect (quick != nullptr && studio != nullptr);
+
+            if (quick != nullptr && studio != nullptr)
+            {
+                expectWithinAbsoluteError ((float) quick->getExciteKnob().getValue(), Params::satExciteDefault, 1.0e-4f);
+                quick->getExciteKnob().setValue (35.0, juce::sendNotificationSync);
+                expectWithinAbsoluteError (plainValue (p, Params::satExcite), 35.0f, 0.05f);
+
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50); // attachments update asynchronously
+                expectWithinAbsoluteError ((float) studio->getExciteKnob().getValue(), 35.0f, 0.05f);
+                studio->getExciteKnob().setValue (60.0, juce::sendNotificationSync);
+                expectWithinAbsoluteError (plainValue (p, Params::satExcite), 60.0f, 0.05f);
+
+                // The type choice is unchanged: still Tape, Tube and Soft Clip only.
+                expectEquals (Params::satTypeChoices.size(), 3);
+            }
+        }
+
         const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_SNAPSHOT_DIR", {});
         if (snapshotDir.isEmpty())
             return;
@@ -594,6 +620,7 @@ public:
             setPlain (p, Params::gateRange, 12.0f);
             setPlain (p, Params::plosiveAmount, 50.0f);
             setPlain (p, Params::breathAmount, 8.0f);
+            setPlain (p, Params::satExcite, 40.0f);
             p.prepareToPlay (fs, 512);
 
             std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
@@ -609,7 +636,9 @@ public:
                                       Shot { Params::ModuleSlot::Comp, false, "m8-comp-quick" },
                                       Shot { Params::ModuleSlot::Comp, true, "m8-comp-studio" },
                                       Shot { Params::ModuleSlot::DeEss, true, "m8-deess-studio" },
-                                      Shot { Params::ModuleSlot::Tone, true, "m8-tone-studio-zone" } })
+                                      Shot { Params::ModuleSlot::Tone, true, "m8-tone-studio-zone" },
+                                      Shot { Params::ModuleSlot::Saturate, false, "exciter-saturate-quick" },
+                                      Shot { Params::ModuleSlot::Saturate, true, "exciter-saturate-studio" } })
             {
                 p.setStudioMode (shot.studio);
                 if (strip != nullptr)

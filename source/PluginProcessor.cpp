@@ -99,6 +99,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     satTypeParam  = param (Params::satType);
     satToneParam  = param (Params::satTone);
     satMixParam   = param (Params::satMix);
+    satExciteParam = param (Params::satExcite);
 
     revSizeParam     = param (Params::revSize);
     revDecayParam    = param (Params::revDecay);
@@ -141,6 +142,8 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     compressor.prepare (sampleRate);
     deEsser.prepare (sampleRate);
     saturator.prepare (sampleRate, chunkSize);
+    exciter.prepare (sampleRate, chunkSize);
+    jassert (exciter.getLatencySamples() == saturator.getLatencySamples());
     space.prepare (sampleRate, chunkSize);
     limiter.prepare (sampleRate);
     mixDryDelay.prepare (saturator.getLatencySamples());
@@ -375,7 +378,13 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
         pushAnalyzer (deEssAnalyzerFifo);
         deEsser.process (wet, numChannels, count);
 
+        // SATURATE, with the Exciter adding its harmonics, made from the
+        // signal going into Saturate, onto the Saturate output.
+        float* pre[2] = { preSaturateScratch.getWritePointer (0), preSaturateScratch.getWritePointer (1) };
+        for (int ch = 0; ch < numChannels; ++ch)
+            juce::FloatVectorOperations::copy (pre[ch], wet[ch], count);
         saturator.process (wet, numChannels, count);
+        exciter.process (pre, wet, numChannels, count);
         mixDryDelay.process (dry, dry, numChannels, count, satLatency);
 
         space.process (wet, numChannels, count);
@@ -505,6 +514,11 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     s.tone  = satToneParam->load();
     s.mix   = satMixParam->load() / 100.0f;
     saturator.setSettings (s);
+
+    Exciter::Settings ex;
+    ex.on     = s.on;  // Saturate's power button turns the Exciter off too
+    ex.amount = satExciteParam->load();
+    exciter.setSettings (ex);
 
     // SPACE: Dry/Wet Space scales or boosts both mixes and lengthens decay.
     Space::Settings sp;

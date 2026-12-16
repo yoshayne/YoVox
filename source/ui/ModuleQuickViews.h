@@ -113,19 +113,22 @@ private:
 };
 
 //==============================================================================
-// Saturate: Drive knob and type selector (views of satDrive and satType).
+// Saturate: Drive and Excite knobs and the type selector (views of
+// satDrive, satExcite and satType).
 class SaturateQuickView final : public juce::Component
 {
 public:
     explicit SaturateQuickView (YoVoxAudioProcessor&);
     void resized() override;
 
+    juce::Slider& getExciteKnob() noexcept { return exciteKnob; }
+
 private:
     YoVoxAudioProcessor& processor;
-    juce::Slider driveKnob;
-    juce::Label driveLabel, typeLabel;
+    juce::Slider driveKnob, exciteKnob;
+    juce::Label driveLabel, exciteLabel, typeLabel;
     juce::ComboBox typeBox;
-    std::unique_ptr<ControlStyle::SliderAttachment> driveAttachment;
+    std::unique_ptr<ControlStyle::SliderAttachment> driveAttachment, exciteAttachment;
     std::unique_ptr<ControlStyle::ComboAttachment> typeAttachment;
 };
 

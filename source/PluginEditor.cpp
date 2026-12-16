@@ -235,6 +235,8 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
             case Slot::Saturate:
                 parts.add (Params::satTypeChoices[juce::jlimit (0, 2, (int) std::round (value (Params::satType)))]
                            + " " + juce::String (juce::roundToInt (value (Params::satDrive))));
+                if (value (Params::satExcite) > 0.05f)
+                    parts.add ("Ex " + juce::String (juce::roundToInt (value (Params::satExcite))));
                 break;
 
             case Slot::Space:

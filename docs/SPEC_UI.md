@@ -49,7 +49,7 @@ The fast vocal-finishing workspace. The full chain strip stays visible. Large re
 - **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
 - **De-Ess:** one large Sibilance knob plus a small activity/reduction display. **The de-esser is one knob in both modes** (Shayne's decision, 2026-12-16): there is no detailed De-Ess Studio screen (see §2.3).
-- **Saturate:** Drive knob plus type selector (Tape, Tube, Soft Clip).
+- **Saturate:** Drive knob, **Excite** knob (the exciter, its own control; Shayne's decision 2026-12-16), and type selector (Tape, Tube, Soft Clip). Studio adds Tone and Mix next to them.
 - **Width (M9):** Double and Width knobs.
 - **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay, plus a Duck knob (M7).
 - **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. **Three only** (Shayne's decision, 2026-12-16: no Warm↔Bright or Narrow↔Wide macros). Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.

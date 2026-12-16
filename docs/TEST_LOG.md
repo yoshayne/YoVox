@@ -250,3 +250,19 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 - **M8 cloud build, run 49898251693** (manual, Intel Mac + Windows, commit 55358e4): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. Use these, not the downloads from run 49892203914.
 
 **M8 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test (and the M7 one).**
+
+## Exciter — the Excite knob in Saturate (after M8)
+
+Built and verified locally on Linux (2026-12-16). No cloud build yet.
+
+| Test | Result |
+|---|---|
+| Excite 0, at Drive 0 / 20 / 80 | Saturate output bit-exact |
+| 4 kHz tone, Excite 20 / 50 / 100 | 2nd harmonic −33.6 / −21.8 / −13.9 dB below the tone; the tone itself 0.00 dB change |
+| 200 Hz tone, Excite 100 | level change 0.000 dB; loudest added harmonic −124 dB |
+| 7 kHz tone, Excite 100 | worst alias −71.2 dB |
+| Excite swept and switched on/off | no clicks; identical at block sizes 1 / 32 / 333 / 2048 |
+| In the plugin | works with Drive 0; Saturate off = input delayed by the latency, bit-exact; latency unchanged (1109 samples) |
+| UI | Excite knob in Saturate Quick and Studio, same `satExcite` parameter; the type list is still Tape / Tube / Soft Clip; strip summary shows "Ex N" |
+
+- All 107 test groups pass. Full default chain 21.8% of one core (Excite is off by default).

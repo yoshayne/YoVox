@@ -218,3 +218,12 @@ Built 2026-12-16. Full algorithm in `SPEC_DSP.md` §6.10; parameter IDs in §1.8
 - **De-esser:** one Sibilance knob in both modes (it is `quickDeEssIntensity`). `dsFreq`, `dsThresh`, `dsRange` and `dsMode` stay as parameters for presets and automation, but they have no on-screen controls.
 - **Studio strip summaries:** each tab shows one live line, updated 5 times a second. "Off" means the module is bypassed. When more than one Cleanup control is set, the line drops the units so it fits the tab ("Gate 12 · Pops 50 · Br 8").
 - **Exciter idea (Shayne, 2026-12-16):** raised alongside the EQ zones, not built. It is an open question in CLAUDE.md.
+
+## Exciter (after M8, 2026-12-16)
+
+- **Shayne's decision:** the exciter lives in Saturate, as **its own Excite knob**, not as a fourth saturation type. It works with any type, or alone with Drive at 0. Removed from the open questions.
+- **Design** (`SPEC_DSP.md` 6.7): the top band (above 3 kHz) of the signal going into Saturate goes through an even curve, b·tanh(g·b), at 4x. The result is cleaned below 3 kHz and added onto the Saturate output. Excite sets both the drive into the curve and the amount added. New parameter `satExcite` (0..100%, default 0), added at the end of the parameter list.
+- **Why an even curve, adding only harmonics:** the first try added a saturated *copy* of the top band. A copy filtered twice is out of step with the original, so it partly cancelled it: a 4 kHz tone came out 2.1 dB quieter. An even curve contains none of the original band, only new 2nd, 4th, … harmonics, so the note itself stays at its level. Measured: 0.00 dB change at every Excite setting.
+- **Latency unchanged:** the Exciter uses the same oversampling filters as the saturator and adds onto its already-delayed output, so it needs no extra delay. Total stays 1109 / 2109 samples.
+- **Not part of any Easy macro.** Clean/Hype still moves only Drive.
+- **Tune by ear:** the 3 kHz band edge, the +12..+30 dB drive range and the 0.5 maximum level are starting values.

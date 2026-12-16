@@ -328,6 +328,7 @@ namespace Params
     static const juce::String satType  { "satType" };
     static const juce::String satTone  { "satTone" };
     static const juce::String satMix   { "satMix" };
+    static const juce::String satExcite { "satExcite" };   // Exciter amount (added after M8)
 
     enum class SatType { Tape = 0, Tube = 1, SoftClip = 2 };
     static const juce::StringArray satTypeChoices { "Tape", "Tube", "Soft Clip" };
@@ -339,6 +340,15 @@ namespace Params
     constexpr float satToneMaxDb = 6.0f;        // tone shelf range at the ends
     constexpr float satToneShelfHz = 3000.0f;
     constexpr float satMixDefault = 100.0f;
+    // Exciter (its own Excite knob in Saturate; see dsp/Exciter.h). Only the
+    // band above satExciterHz is used. Excite sets how hard that band is
+    // driven (+12 dB at 0 to +30 dB at 100) and how much of the new
+    // harmonics is added (up to satExciteLevelAt100). Default 0 = off.
+    constexpr float satExciteDefault = 0.0f;
+    constexpr float satExciterHz = 3000.0f;
+    constexpr float satExciteDriveAt0Db = 12.0f;
+    constexpr float satExciteDriveAt100Db = 30.0f;
+    constexpr float satExciteLevelAt100 = 0.5f;
     constexpr int satOversamplingOrder = 2;     // 2^2 = 4x oversampling (fixed in v1)
 
     // --- Space: reverb, delay, ducking (SPEC_DSP.md 1.7, 6.8) ----------------
@@ -652,6 +662,9 @@ namespace Params
         addHzFloat (plosiveFreq, "Plosive Freq", plosiveFreqMinHz, plosiveFreqMaxHz, 150.0f, plosiveFreqDefaultHz);
         addDbFloat (breathAmount, "Breath Reduction", 0.0f, breathAmountMaxDb, breathAmountDefaultDb);
         addPercentFloat (breathSensitivity, "Breath Sensitivity", breathSensitivityDefault);
+
+        // Exciter (added after M8), last for the same reason.
+        addPercentFloat (satExcite, "Saturate Excite", satExciteDefault);
 
         return { params.begin(), params.end() };
     }

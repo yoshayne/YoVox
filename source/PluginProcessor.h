@@ -11,6 +11,7 @@
 #include "dsp/Compressor.h"
 #include "dsp/DeEsser.h"
 #include "dsp/Saturator.h"
+#include "dsp/Exciter.h"
 #include "dsp/Space.h"
 #include "dsp/Limiter.h"
 #include "dsp/FixedDelay.h"
@@ -241,6 +242,7 @@ private:
     std::atomic<float>* satTypeParam = nullptr;
     std::atomic<float>* satToneParam = nullptr;
     std::atomic<float>* satMixParam = nullptr;
+    std::atomic<float>* satExciteParam = nullptr;
 
     std::atomic<float>* revSizeParam = nullptr;
     std::atomic<float>* revDecayParam = nullptr;
@@ -270,6 +272,7 @@ private:
     Compressor compressor;
     DeEsser deEsser;
     Saturator saturator;
+    Exciter exciter;  // part of the Saturate stage; same latency as the saturator
     Space space;
     Limiter limiter;
 
@@ -290,6 +293,7 @@ private:
     // preallocated buffers (SPEC_DSP.md Section 7).
     static constexpr int chunkSize = 256;
     juce::AudioBuffer<float> dryScratch { 2, chunkSize };
+    juce::AudioBuffer<float> preSaturateScratch { 2, chunkSize }; // the Exciter reads the signal going into Saturate
     std::array<float, chunkSize> analyzerScratch {};
 
     AnalyzerFifo eqAnalyzerFifo;
