@@ -212,5 +212,6 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
   - **Windows: passed** (build, unit tests, pluginval). Download `YoVox-windows-latest`.
   - **Intel Mac: failed at one unit test, the pitch CPU check.** It measured "Pitch on 58.6%" of one core against a 50% limit (16% in this container). In the same run, the whole chain measured only 43.5%, which is less than the pitch engine on its own, so the shared runner was busy with other work. No pitch code changed in M7, and the earlier Intel run (49839544644) passed the same check. The build itself succeeded, but pluginval did not run on the Mac.
   - **Fix:** the pitch CPU test now times each case three times and keeps the fastest, the usual way to measure on a shared machine. The 50% limit is unchanged. Re-run started on the fixed commit.
+- **M7 cloud build, run 49873417593** (manual, Intel Mac + Windows, commit 6009753): **both passed** (build, unit tests including the pitch CPU check, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. Use these, not the downloads from run 49862133231.
 
-**M7 status: built and verified locally; Windows cloud build passed; Mac cloud build re-running after the timing-test fix. Then: Ableton test.**
+**M7 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test.**
