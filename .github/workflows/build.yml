@@ -11,18 +11,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Mac plugin is built twice, once on each kind of GitHub Mac
-        # (Shayne's decision, 2026-12-16). Both builds are the same universal
-        # plugin (Apple Silicon + Intel inside; "Verify universal binary"
-        # checks it), but each machine can only run its own half, so this way
-        # the unit tests and pluginval run natively on both chip types. If
-        # one pool has no free machine (the Apple Silicon one failed to start
-        # three times on 2026-12-15), the other still delivers a download.
+        # Mac on Apple Silicon (macos-latest) plus Windows (Shayne's
+        # decision, 2026-12-16, for the M6 build onward). The Mac plugin is
+        # still universal (Apple Silicon + Intel inside; "Verify universal
+        # binary" checks it); its tests and pluginval run on the Apple
+        # Silicon half. The Intel Mac job (macos-26-intel) was dropped; to
+        # bring it back, add:
+        #   - os: macos-26-intel
+        #     artifact: YoVox-macOS-built-on-Intel
         include:
           - os: macos-latest
             artifact: YoVox-macOS-built-on-AppleSilicon
-          - os: macos-26-intel
-            artifact: YoVox-macOS-built-on-Intel
           - os: windows-latest
             artifact: YoVox-windows-latest
 

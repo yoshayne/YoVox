@@ -37,7 +37,7 @@ Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/per
 
 ## GitHub Actions
 
-CI uses `macos-latest` (Apple Silicon), `macos-26-intel` (Intel, macOS 26) and `windows-latest` runner images (see the Mac build machine notes below) (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
+CI uses `macos-latest` (Apple Silicon) and `windows-latest` runner images (see the Mac build machine notes below) (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
 
 ### Mac build machine (2026-12-15)
 
@@ -48,4 +48,6 @@ The plugin is still universal (`CMAKE_OSX_ARCHITECTURES "arm64;x86_64"`, cross-c
 **2026-12-16 update.** With Shayne's go-ahead, the Mac plugin is now built on both machines: `macos-latest` (Apple Silicon) and `macos-26-intel`. Each build makes the same universal plugin. Building on both runs the unit tests and pluginval natively on each chip type, and when one pool has no free machine the other still produces a download (artifacts `YoVox-macOS-built-on-AppleSilicon` and `YoVox-macOS-built-on-Intel`).
 
 The first two Intel runs (49612127170, 49646021251) failed only at "Run pluginval on AU". pluginval reported "No types found": macOS had not yet registered the freshly installed AU. A new step, "Register AU with macOS", restarts `AudioComponentRegistrar` and waits up to 60 s for `auval -a` to list `aufx Yvx1 Roms`, then runs Apple's `auval -v` as an extra check. The build, unit tests, universal-binary check and VST3 pluginval all passed in both of those runs.
+
+**2026-12-16, M6 build.** At Shayne's request the Intel Mac job (`macos-26-intel`) was removed: CI now builds on `macos-latest` (Apple Silicon) and `windows-latest` only. The Mac plugin is still universal and the `lipo` check still confirms both slices, but its tests and pluginval now run on the Apple Silicon half only. The "Register AU with macOS" step stays, since it helps on any Mac. To bring the Intel job back, re-add `macos-26-intel` to the matrix (the workflow comment shows the two lines).
 
