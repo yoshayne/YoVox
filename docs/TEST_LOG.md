@@ -122,3 +122,9 @@ New test "Scale exclusivity" (PitchShiftQualityTests): out-of-scale pitches C#+3
 All other results are unchanged: harmonic/residual 53 dB, 20 ms note jumps, Flex/Humanize figures and frames matching the engine. Vibrato left at Retune 0 went from 0.1 to 0.5 cents RMS. CPU is 14.05% of one core with Pitch on (detector 11.4%, shifter 2.6%).
 
 - **Local build:** `YoVoxTests` exit code 0, no failures.
+- **CI run 49682883707 (commit 0603aed):** all three jobs green, and the first Mac CI run with the 57a98dc scale and breath fixes.
+  - **macos-latest** (Apple Silicon, 66 min): passed.
+  - **macos-26-intel** (49 min): passed. The new "Register AU with macOS" step found the AU on its first check, and `auval -v` passed.
+  - **windows-latest** (11 min): passed.
+  - Unit tests, the universal-binary check and pluginval strictness 5 (VST3 + AU on Mac, VST3 on Windows) all passed.
+  - The two earlier Intel runs (49612127170, 49646021251) failed only at AU pluginval, with "No types found": macOS had not yet registered the AU. Those failures are now fixed.
