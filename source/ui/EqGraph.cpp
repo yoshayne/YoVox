@@ -252,6 +252,23 @@ void EqGraph::paint (juce::Graphics& g)
         }
     }
 
+    // The selected band's zone (SPEC_UI.md 2.1, hard borders): the node
+    // can only move inside this shaded area.
+    if (interactive && selectedBand >= 0 && settings.bands[(size_t) selectedBand].on)
+    {
+        const auto& zone = Params::eqBandZones[(size_t) selectedBand];
+        const float x1 = frequencyToX (zone.minHz), x2 = frequencyToX (zone.maxHz);
+        g.setColour (YoVoxColours::gold.withAlpha (dragTarget == DragTarget::band ? 0.10f : 0.05f));
+        g.fillRect (juce::Rectangle<float> (x1, r.getY(), x2 - x1, r.getHeight()));
+        g.setColour (YoVoxColours::gold.withAlpha (0.35f));
+        g.drawVerticalLine ((int) x1, r.getY(), r.getBottom());
+        g.drawVerticalLine ((int) x2, r.getY(), r.getBottom());
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText (Params::eqBandZoneNames[selectedBand] + " zone",
+                    juce::Rectangle<float> (x1 + 4.0f, r.getY() + 2.0f, juce::jmax (60.0f, x2 - x1 - 8.0f), 14.0f),
+                    juce::Justification::centredLeft);
+    }
+
     if (analyzerWanted() && ! analyzerPath.isEmpty())
     {
         g.setColour (juce::Colours::white.withAlpha (0.10f));
@@ -365,7 +382,11 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
     switch (dragTarget)
     {
         case DragTarget::band:
-            setParameter (Params::eqBandParamId (dragBand, "Freq"), hz);
+        {
+            // Hard borders: the parameter's own range is the band's zone.
+            const auto& zone = Params::eqBandZones[(size_t) dragBand];
+            setParameter (Params::eqBandParamId (dragBand, "Freq"), juce::jlimit (zone.minHz, zone.maxHz, hz));
+        }
             setParameter (Params::eqBandParamId (dragBand, "Gain"),
                           juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, yToGain (e.position.y)));
             break;

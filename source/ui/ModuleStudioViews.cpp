@@ -29,6 +29,118 @@ namespace
 }
 
 //==============================================================================
+CleanupStudioView::CleanupStudioView (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct KnobSpec { const juce::String* id; const char* name; const char* tip; };
+    const std::array<KnobSpec, numKnobs> specs {{
+        { &Params::gateThresh, "Threshold", "The gate opens when the voice is louder than this. Set it just above your room noise." },
+        { &Params::gateRange, "Range", "How far the noise is turned down while the gate is closed. 0 = gate off." },
+        { &Params::gateRelease, "Release", "How slowly the gate closes after a word ends (longer = word ends ring out naturally)." },
+        { &Params::plosiveAmount, "Amount", "How much of a 'p'/'b' thump is removed. 100% = down to the voice's normal low end. 0 = off." },
+        { &Params::plosiveFreq, "Up To", "The top of the thump band. Only sound below this is ever turned down." },
+        { &Params::breathAmount, "Reduce By", "How far breaths are turned down. 0 = off." },
+        { &Params::breathSensitivity, "Sensitivity", "Higher = louder breaths count too. Too high and soft word endings may dip." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
+        knobs[i].setTooltip (specs[i].tip);
+        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+
+    knobs[gateRange].setDoubleClickReturnValue (true, 0.0);
+    knobs[plosiveAmount].setDoubleClickReturnValue (true, 0.0);
+    knobs[breathAmount].setDoubleClickReturnValue (true, 0.0);
+
+    for (auto* c : std::initializer_list<juce::Component*> { &gateLevel, &gateMeter, &plosiveMeter, &breathMeter })
+        addAndMakeVisible (c);
+    gateLevel.setTooltip ("The voice's level going into Cleanup, with the gate threshold marked (live from the engine).");
+    gateMeter.setTooltip ("How far the gate is turning the sound down right now.");
+    plosiveMeter.setTooltip ("How far the low end is being cut for a plosive right now.");
+    breathMeter.setTooltip ("How far a breath is being turned down right now.");
+
+    for (auto* l : { &gateState, &plosiveNote, &breathNote })
+    {
+        l->setFont (juce::Font (juce::FontOptions (13.0f)));
+        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        l->setJustificationType (juce::Justification::centredLeft);
+        addAndMakeVisible (*l);
+    }
+
+    plosiveNote.setText ("Cuts only when a thump happens", juce::dontSendNotification);
+    startTimerHz (30);
+}
+
+void CleanupStudioView::timerCallback()
+{
+    gateLevel.setLevelDb (processor.getCleanupLevelDb());
+    gateLevel.setThresholdDb (paramValue (processor, Params::gateThresh));
+    gateMeter.setValueDb (processor.getGateReductionDb());
+    plosiveMeter.setValueDb (processor.getPlosiveReductionDb());
+    breathMeter.setValueDb (processor.getBreathReductionDb());
+
+    const bool gateOff = paramValue (processor, Params::gateRange) < 0.05f;
+    gateState.setText (gateOff ? "Gate off (Range 0)" : (processor.isGateOpen() ? "Gate open" : "Gate closed"),
+                       juce::dontSendNotification);
+
+    breathNote.setText ("Breaths: unvoiced and below " + juce::String (juce::roundToInt (processor.getBreathLimitDb())) + " dBFS now",
+                        juce::dontSendNotification);
+}
+
+void CleanupStudioView::paint (juce::Graphics& g)
+{
+    g.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
+
+    for (auto [panel, title] : { std::pair { gatePanel, "Noise Gate" }, std::pair { plosivePanel, "Plosives" },
+                                 std::pair { breathPanel, "Breaths" } })
+    {
+        g.setColour (YoVoxColours::panel);
+        g.fillRoundedRectangle (panel.toFloat(), 6.0f);
+        g.setColour (YoVoxColours::panelEdge);
+        g.drawRoundedRectangle (panel.toFloat().reduced (0.5f), 6.0f, 1.0f);
+        g.setColour (YoVoxColours::gold);
+        g.drawText (title, panel.reduced (10, 6).removeFromTop (18), juce::Justification::centredLeft);
+    }
+}
+
+void CleanupStudioView::resized()
+{
+    auto area = getLocalBounds();
+    const int gap = 10;
+    const int third = (area.getWidth() - 2 * gap) / 3;
+    const int gateWidth = third + third / 3; // the gate has three knobs and two meters
+    const int otherWidth = (area.getWidth() - 2 * gap - gateWidth) / 2;
+
+    gatePanel = area.removeFromLeft (gateWidth);
+    area.removeFromLeft (gap);
+    plosivePanel = area.removeFromLeft (otherWidth);
+    area.removeFromLeft (gap);
+    breathPanel = area;
+
+    auto layoutPanel = [] (juce::Rectangle<int> panel, std::initializer_list<juce::Component*> meters, juce::Label& note,
+                           std::initializer_list<juce::Component*> knobsInPanel)
+    {
+        auto inner = panel.reduced (10);
+        inner.removeFromTop (24); // title
+        note.setBounds (inner.removeFromBottom (20));
+        inner.removeFromBottom (4);
+
+        for (auto* m : meters)
+        {
+            m->setBounds (inner.removeFromRight (56));
+            inner.removeFromRight (4);
+        }
+
+        auto knobArea = inner.withSizeKeepingCentre (inner.getWidth(), juce::jmin (inner.getHeight(), 150));
+        ControlStyle::layoutRow (knobArea, knobsInPanel, 100);
+    };
+
+    layoutPanel (gatePanel, { &gateMeter, &gateLevel }, gateState, { &knobs[gateThresh], &knobs[gateRange], &knobs[gateRelease] });
+    layoutPanel (plosivePanel, { &plosiveMeter }, plosiveNote, { &knobs[plosiveAmount], &knobs[plosiveFreq] });
+    layoutPanel (breathPanel, { &breathMeter }, breathNote, { &knobs[breathAmount], &knobs[breathSensitivity] });
+}
+
+//==============================================================================
 ToneStudioView::ToneStudioView (YoVoxAudioProcessor& p) : processor (p), graph (p, true)
 {
     auto& apvts = processor.apvts;
@@ -283,9 +395,19 @@ CompStudioView::CompStudioView (YoVoxAudioProcessor& p) : processor (p)
     autoReleaseButton.setTooltip ("Recovers fast after short peaks and slowly during sustained compression (less pumping).");
     autoReleaseAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::compAutoRelease, autoReleaseButton);
 
-    intensityNote.setFont (juce::Font (juce::FontOptions (13.0f)));
-    intensityNote.setColour (juce::Label::textColourId, YoVoxColours::textDim);
-    addAndMakeVisible (intensityNote);
+    for (auto* l : { &intensityNote, &effectiveNote })
+    {
+        l->setFont (juce::Font (juce::FontOptions (13.0f)));
+        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        addAndMakeVisible (*l);
+    }
+    effectiveNote.setColour (juce::Label::textColourId, YoVoxColours::gold);
+    effectiveNote.setTooltip ("What the engine is using right now, after Quick Compression and the Clean/Hype control. "
+                              "The knobs always show your own settings.");
+
+    useFullyButton.setTooltip ("Sets Quick Compression to 100%, so the engine uses exactly these settings.");
+    useFullyButton.onClick = [this] { setParam (processor, Params::quickCompIntensity, 100.0f); };
+    addAndMakeVisible (useFullyButton);
 
     addAndMakeVisible (curve);
     addAndMakeVisible (grMeter);
@@ -305,6 +427,10 @@ void CompStudioView::timerCallback()
     intensityNote.setText ("Quick Compression is " + juce::String (intensity)
                                + "%: the engine scales Ratio and Makeup by it (100% = exactly these settings).",
                            juce::dontSendNotification);
+    effectiveNote.setText ("Effective now: " + juce::String (processor.getCompEffectiveRatio(), 1) + ":1 at "
+                               + juce::String (juce::roundToInt (processor.getCompEffectiveThresholdDb())) + " dB",
+                           juce::dontSendNotification);
+    useFullyButton.setEnabled (intensity != 100);
 }
 
 void CompStudioView::resized()
@@ -316,7 +442,11 @@ void CompStudioView::resized()
     area.removeFromLeft (12);
 
     intensityNote.setBounds (area.removeFromBottom (22));
-    autoReleaseButton.setBounds (area.removeFromBottom (28).withSizeKeepingCentre (130, 26));
+    auto buttonRow = area.removeFromBottom (28);
+    autoReleaseButton.setBounds (buttonRow.removeFromLeft (140).reduced (0, 1));
+    buttonRow.removeFromLeft (10);
+    useFullyButton.setBounds (buttonRow.removeFromRight (200).reduced (0, 1));
+    effectiveNote.setBounds (buttonRow);
     area.removeFromBottom (6);
 
     const int rowHeight = area.getHeight() / 2;
@@ -422,20 +552,16 @@ DeEssStudioView::DeEssStudioView (YoVoxAudioProcessor& p) : processor (p), spect
     addAndMakeVisible (detectorMeter);
     addAndMakeVisible (reductionMeter);
 
-    ControlStyle::knob (*this, freqKnob, freqLabel, "Frequency");
-    ControlStyle::knob (*this, threshKnob, threshLabel, "Threshold");
-    ControlStyle::knob (*this, rangeKnob, rangeLabel, "Range");
-    ControlStyle::combo (*this, modeBox, Params::deEssModeChoices);
-    ControlStyle::label (*this, modeLabel, modeBox, "Mode");
-    modeBox.setTooltip ("Split: turns down only the sibilant band. Wideband: turns the whole voice down during sibilance.");
-
-    freqAttachment   = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::dsFreq, freqKnob);
-    threshAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::dsThresh, threshKnob);
-    rangeAttachment  = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::dsRange, rangeKnob);
-    modeAttachment   = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::dsMode, modeBox);
+    ControlStyle::knob (*this, sibilanceKnob, sibilanceLabel, "Sibilance", 90);
+    sibilanceKnob.setTextValueSuffix (" %");
+    sibilanceKnob.setTooltip ("How much the harsh 's' and 'sh' sounds are tamed. 0% = off. The same knob as in Quick.");
+    sibilanceAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickDeEssIntensity, sibilanceKnob);
 
     intensityNote.setFont (juce::Font (juce::FontOptions (13.0f)));
     intensityNote.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    intensityNote.setJustificationType (juce::Justification::centred);
+    intensityNote.setText ("One knob in both modes. The gold band shows where it is listening; the meters show it working.",
+                           juce::dontSendNotification);
     addAndMakeVisible (intensityNote);
     startTimerHz (30);
 }
@@ -445,11 +571,6 @@ void DeEssStudioView::timerCallback()
     detectorMeter.setLevelDb (processor.getDeEssDetectorLevelDb());
     detectorMeter.setThresholdDb (paramValue (processor, Params::dsThresh));
     reductionMeter.setValueDb (processor.getDeEssReductionDb());
-
-    const int intensity = juce::roundToInt (paramValue (processor, Params::quickDeEssIntensity));
-    intensityNote.setText ("Quick Sibilance is " + juce::String (intensity)
-                               + "%: the engine scales Range by it (100% = exactly this Range).",
-                           juce::dontSendNotification);
 }
 
 void DeEssStudioView::resized()
@@ -460,16 +581,13 @@ void DeEssStudioView::resized()
     area.removeFromRight (8);
 
     intensityNote.setBounds (area.removeFromBottom (22));
-    auto controls = area.removeFromBottom (juce::jmin (130, area.getHeight() / 2));
-    area.removeFromBottom (8);
+    auto knobArea = area.removeFromLeft (juce::jmin (260, area.getWidth() / 3));
+    area.removeFromLeft (12);
     spectrum.setBounds (area);
 
-    controls.removeFromTop (20);
-    const int width = juce::jmin (120, controls.getWidth() / 4);
-    auto row = controls.withSizeKeepingCentre (width * 4, controls.getHeight());
-    for (auto* k : { &freqKnob, &threshKnob, &rangeKnob })
-        k->setBounds (row.removeFromLeft (width).reduced (4, 0));
-    modeBox.setBounds (row.removeFromLeft (width).reduced (6, 0).withSizeKeepingCentre (width - 12, 26));
+    knobArea.removeFromTop (22);
+    const int size = juce::jmin (knobArea.getWidth(), knobArea.getHeight(), 220);
+    sibilanceKnob.setBounds (knobArea.withSizeKeepingCentre (size, size + 20));
 }
 
 //==============================================================================

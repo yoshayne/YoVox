@@ -59,7 +59,10 @@ void ReductionMeter::paint (juce::Graphics& g)
 
     g.setColour (juce::Colours::white);
     g.setFont (juce::Font (juce::FontOptions (14.0f)));
-    g.drawFittedText ("-" + juce::String (displayedDb, 1) + " dB", valueArea.toNearestInt(), juce::Justification::centred, 1);
+    // Below 0.05 dB the readout would round to "-0.0": show a plain 0.0.
+    const juce::String reductionText = displayedDb < 0.05f ? juce::String ("0.0 dB")
+                                                           : "-" + juce::String (displayedDb, 1) + " dB";
+    g.drawFittedText (reductionText, valueArea.toNearestInt(), juce::Justification::centred, 1);
 }
 
 LevelMeter::LevelMeter (juce::String t, float min, float max) : title (std::move (t)), minDb (min), maxDb (max) {}

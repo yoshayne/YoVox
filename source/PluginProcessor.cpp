@@ -42,6 +42,15 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     for (int i = 0; i < Params::numNoteMaskSlots; ++i)
         noteMaskParams[(size_t) i] = param (Params::noteMaskParamIds[(size_t) i]);
 
+    cleanupOnParam         = param (Params::moduleOnParamId (Params::ModuleSlot::Cleanup));
+    gateThreshParam        = param (Params::gateThresh);
+    gateRangeParam         = param (Params::gateRange);
+    gateReleaseParam       = param (Params::gateRelease);
+    plosiveAmountParam     = param (Params::plosiveAmount);
+    plosiveFreqParam       = param (Params::plosiveFreq);
+    breathAmountParam      = param (Params::breathAmount);
+    breathSensitivityParam = param (Params::breathSensitivity);
+
     toneOnParam     = param (Params::moduleOnParamId (Params::ModuleSlot::Tone));
     compOnParam     = param (Params::moduleOnParamId (Params::ModuleSlot::Comp));
     deEssOnParam    = param (Params::moduleOnParamId (Params::ModuleSlot::DeEss));
@@ -126,6 +135,8 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     currentSampleRate.store (sampleRate, std::memory_order_relaxed);
     updateModuleSettings (currentOffsets());
+    cleanup.setSettings (readCleanupSettings());
+    cleanup.prepare (sampleRate);
     toneEq.prepare (sampleRate, 2);
     compressor.prepare (sampleRate);
     deEsser.prepare (sampleRate);
@@ -266,6 +277,11 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
             channels[ch][i] *= trim;
     }
 
+    // CLEANUP: gate, plosives, breaths (zero latency). Before the pitch
+    // stage, so the detector also hears the cleaned voice.
+    cleanup.setSettings (readCleanupSettings());
+    cleanup.process (channels, numChannels, numSamples);
+
     const bool pitchOn = pitchOnParam->load() > 0.5f;
     const auto bounds = Params::voiceRangeBoundsForIndex ((int) std::round (voiceRangeParam->load()));
 
@@ -402,6 +418,20 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
     }
 }
 
+VocalCleanup::Settings YoVoxAudioProcessor::readCleanupSettings() const noexcept
+{
+    VocalCleanup::Settings cs;
+    cs.on                = cleanupOnParam->load() > 0.5f;
+    cs.gateThresholdDb   = gateThreshParam->load();
+    cs.gateRangeDb       = gateRangeParam->load();
+    cs.gateReleaseMs     = gateReleaseParam->load();
+    cs.plosiveAmount     = plosiveAmountParam->load() / 100.0f;
+    cs.plosiveFreqHz     = plosiveFreqParam->load();
+    cs.breathReductionDb = breathAmountParam->load();
+    cs.breathSensitivity = breathSensitivityParam->load() / 100.0f;
+    return cs;
+}
+
 ToneEQ::Settings YoVoxAudioProcessor::readToneSettings() const noexcept
 {
     ToneEQ::Settings t;
@@ -455,6 +485,8 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     c.mix         = compMixParam->load() / 100.0f;
     c.sidechainHpHz = scHpfParam->load();
     compressor.setSettings (c);
+    compEffectiveThresholdDb.store (c.thresholdDb, std::memory_order_relaxed);
+    compEffectiveRatio.store (c.ratio, std::memory_order_relaxed);
 
     // DE-ESS: Clean/Hype moves the threshold; Quick Sibilance scales the range.
     DeEsser::Settings d;

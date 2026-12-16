@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "Parameters.h"
+#include "dsp/VocalCleanup.h"
 #include "dsp/PitchDetector.h"
 #include "dsp/PitchCorrector.h"
 #include "dsp/ToneEQ.h"
@@ -16,10 +17,12 @@
 #include "dsp/MacroEngine.h"
 #include "dsp/AnalyzerFifo.h"
 
-// The full v1 M7 signal chain (CLAUDE.md Section 1):
-//   Input Trim -> PITCH -> TONE (EQ) -> COMP -> DE-ESS -> SATURATE -> SPACE
-//   -> global Mix -> Output Gain -> Safety Limiter -> meters
-// (CLEANUP and WIDTH join in M8 and M9.)
+// The v1 signal chain as of M8 (CLAUDE.md Section 1):
+//   Input Trim -> CLEANUP -> PITCH -> TONE (EQ) -> COMP -> DE-ESS -> SATURATE
+//   -> SPACE -> global Mix -> Output Gain -> Safety Limiter -> meters
+// (WIDTH joins in M9.) Cleanup has no latency. The Mix control's dry
+// signal is taken after Cleanup, so turning Mix down never brings back the
+// noise, thumps or breaths Cleanup removed.
 //
 // Constant latency (CLAUDE.md ground rule 3, SPEC_DSP.md Section 5): the
 // reported latency is pitch engine + saturation oversampling + limiter
@@ -103,6 +106,20 @@ public:
     float getDeEssReductionDb() const noexcept { return deEsser.getReductionDb(); }
     float getDeEssDetectorLevelDb() const noexcept { return deEsser.getDetectorLevelDb(); }
 
+    // M8: lock-free UI data from Cleanup.
+    float getCleanupLevelDb() const noexcept { return cleanup.getInputLevelDb(); }
+    float getGateReductionDb() const noexcept { return cleanup.getGateReductionDb(); }
+    bool isGateOpen() const noexcept { return cleanup.isGateOpen(); }
+    float getPlosiveReductionDb() const noexcept { return cleanup.getPlosiveReductionDb(); }
+    float getBreathReductionDb() const noexcept { return cleanup.getBreathReductionDb(); }
+    float getBreathLimitDb() const noexcept { return cleanup.getBreathLimitDb(); }
+
+    // M8: the compressor settings the engine is really using after the
+    // Easy macro and Quick Compression intensity (for the Quick note and
+    // Studio's "effective" readouts; ground rule 6: from the engine).
+    float getCompEffectiveThresholdDb() const noexcept { return compEffectiveThresholdDb.load (std::memory_order_relaxed); }
+    float getCompEffectiveRatio() const noexcept { return compEffectiveRatio.load (std::memory_order_relaxed); }
+
     // M7: lock-free UI data from Space, the limiter and the main meters.
     float getReverbDuckDb() const noexcept { return space.getReverbDuckDb(); }
     float getDelayDuckDb() const noexcept { return space.getDelayDuckDb(); }
@@ -130,6 +147,7 @@ public:
     // no macro offsets - for the Studio graph's curve (CLAUDE.md ground
     // rule 2: Studio always shows the user's values).
     ToneEQ::Settings readToneSettings() const noexcept;
+    VocalCleanup::Settings readCleanupSettings() const noexcept;
 
     // The total latency reported for a latency mode (pitch engine +
     // oversampling + limiter lookahead). Valid after prepareToPlay.
@@ -165,6 +183,15 @@ private:
     std::atomic<float>* flexTuneParam  = nullptr;
     std::atomic<float>* humanizeParam  = nullptr;
     std::array<std::atomic<float>*, Params::numNoteMaskSlots> noteMaskParams {};
+
+    std::atomic<float>* cleanupOnParam = nullptr;
+    std::atomic<float>* gateThreshParam = nullptr;
+    std::atomic<float>* gateRangeParam = nullptr;
+    std::atomic<float>* gateReleaseParam = nullptr;
+    std::atomic<float>* plosiveAmountParam = nullptr;
+    std::atomic<float>* plosiveFreqParam = nullptr;
+    std::atomic<float>* breathAmountParam = nullptr;
+    std::atomic<float>* breathSensitivityParam = nullptr;
 
     std::atomic<float>* toneOnParam = nullptr;
     std::atomic<float>* compOnParam = nullptr;
@@ -236,6 +263,7 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassMix; // 1 = bypassed
 
+    VocalCleanup cleanup;
     PitchDetector pitchDetector;
     PitchCorrector pitchCorrector;
     ToneEQ toneEq;
@@ -271,6 +299,8 @@ private:
     std::atomic<double> hostBpm { Params::defaultBpm };
     std::atomic<bool> macrosEnabled { true };
     std::atomic<float> inputPeakDb { -100.0f }, outputPeakDb { -100.0f };
+    std::atomic<float> compEffectiveThresholdDb { Params::compThreshDefaultDb };
+    std::atomic<float> compEffectiveRatio { Params::compRatioDefault };
 
     // Tracks the last latencyMode we reported to the host, so a live change
     // (automation) only calls setLatencySamples() - and triggers the host's

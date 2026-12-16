@@ -35,6 +35,7 @@ private:
     void refreshFromMode();
     void updateModuleMainArea (Params::ModuleSlot slot);
     void timerCallback() override;
+    void updateStripSummaries();
 
     // juce::ValueTree::Listener - watches apvts.state for uiMode changes made
     // via state reload/automation/host, not just via modeButton's own click.
@@ -68,11 +69,13 @@ private:
     PitchNoteView pitchNoteView;     // Studio: scrolling note view
     KeyboardWidget keyboardWidget;   // Quick: scale-aware keyboard
 
+    CleanupQuickView cleanupQuickView;
     ToneQuickView toneQuickView;
     CompQuickView compQuickView;
     DeEssQuickView deEssQuickView;
     SaturateQuickView saturateQuickView;
     SpaceQuickView spaceQuickView;
+    CleanupStudioView cleanupStudioView;
     ToneStudioView toneStudioView;
     CompStudioView compStudioView;
     DeEssStudioView deEssStudioView;
@@ -105,6 +108,7 @@ private:
     juce::Label limiterReadout;
 
     int lastShownLatency = -1;
+    int summaryCountdown = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessorEditor)
 };

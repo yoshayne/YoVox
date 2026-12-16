@@ -191,3 +191,30 @@ From Shayne's review of the built plugin and the clickable mockup. Full wording 
 - **Studio has one module strip.** The bottom row of compact module cards (SPEC_UI 2.3 before this date) is dropped; strip tabs show a live summary instead.
 - **Easy Controls stay at three.** Warm↔Bright and Narrow↔Wide were offered and declined.
 - **Presets UI shows no artist names**, only YoVox's own preset names with "Category · Part".
+
+## M8: Vocal Cleanup, plus the UI decisions after M7
+
+Built 2026-12-16. Full algorithm in `SPEC_DSP.md` §6.10; parameter IDs in §1.8.
+
+**Vocal Cleanup**
+- **Position:** after Input Trim, before Pitch. The global Mix's dry signal is taken *after* Cleanup, so turning Mix down never brings removed room noise, thumps or breaths back.
+- **Defaults are all 0** (gate Range, plosive Amount, breath reduction). A new instance, and every project saved before M8, sounds exactly as before. Tested bit-exact.
+- **Zero latency.** No lookahead, so the reported latency is unchanged (Low 1109, High-Quality 2109 samples at 48 kHz). The trade-off: the first ~10 ms of a plosive thump passes before it is recognised (one cycle of a 60 Hz thump is 17 ms long). The body of the thump, which is where the "boom" is, is cut back to the normal low end. Adding lookahead would mean more latency for the whole plugin, so it was not done.
+- **Plosive design changes found while testing.**
+  - A "rest" band made by subtracting the low band (x − LP) still contained the thump, because of the low-pass phase shift, so it now uses its own high-pass at 2 × `plosiveFreq`.
+  - A subtractive band split couldn't cut deeply enough, so the cut is now a dynamic low shelf.
+  - Peak followers made the detection flicker, so it now uses mean-square envelopes.
+  - A deep voice's note onset counted as a plosive when the low/rest ratio was 8 dB. 12 dB fixes that.
+- **Breaths vs "s"/"sh".** Breaths and sibilants are both unvoiced. A sound only counts as a breath if it is neither low-heavy (voiced) nor high-heavy (sibilant) *and* is well below the recent singing level. Test: breath −11.9 dB at 12 dB setting, "s" and "sh" 0.00 dB. It takes about 0.1 s after a note ends abruptly to know the voice has stopped, so the start of a breath that follows a note with no gap may pass unreduced.
+- **The gate opens in about 1 ms and steps at most 0.42 dB per sample**, so it doesn't click; it turns down by Range rather than muting, so word tails stay natural.
+- **Switching Cleanup off mid-song glides out over 20 ms**, then is bit-exact.
+
+**UI decisions after M7, now built** (decided earlier, see the section above)
+- **EQ zones.** Each band's Freq parameter now only covers its zone (Low 20–400 Hz, Low Mid 150 Hz–2 kHz, High Mid 800 Hz–8 kHz, Presence 2–12 kHz, Air 5–20 kHz). The graph shades the selected band's zone, and a drag stops at its border. **Audible change for old projects:** a band saved outside its zone is moved to the nearest border on load (for example Band 2 at 4 kHz loads at 2 kHz). No factory presets exist yet, so nothing shipped is affected.
+- **Compressor link.**
+  - Quick Comp shows a live gain-reduction ring and the line "Studio: 4.0:1 at -18 dB -> 2.9:1 at -18 dB now".
+  - Comp Studio shows "Effective now: ..." and a "Use these settings fully" button. The button sets Compression to 100%, so the engine uses exactly the Studio values.
+  - The user's Studio values are never changed (ground rule 2).
+- **De-esser:** one Sibilance knob in both modes (it is `quickDeEssIntensity`). `dsFreq`, `dsThresh`, `dsRange` and `dsMode` stay as parameters for presets and automation, but they have no on-screen controls.
+- **Studio strip summaries:** each tab shows one live line, updated 5 times a second. "Off" means the module is bypassed. When more than one Cleanup control is set, the line drops the units so it fits the tab ("Gate 12 · Pops 50 · Br 8").
+- **Exciter idea (Shayne, 2026-12-16):** raised alongside the EQ zones, not built. It is an open question in CLAUDE.md.

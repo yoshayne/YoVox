@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <vector>
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -55,16 +56,19 @@ namespace Params
     // strip's per-tab bypass toggle now, ahead of each module's own milestone,
     // so the strip (and its saved/automated state) is real from M2 on instead
     // of being rebuilt later.
-    enum class ModuleSlot { Pitch, Tone, Comp, DeEss, Saturate, Space, count };
+    // Cleanup (M8) is first in the chain, so it is first here; its
+    // parameter is still added at the END of the layout (see
+    // createParameterLayout) so existing parameters keep their positions.
+    enum class ModuleSlot { Cleanup, Pitch, Tone, Comp, DeEss, Saturate, Space, count };
     constexpr int numModuleSlots = static_cast<int> (ModuleSlot::count);
 
     static const std::array<juce::String, numModuleSlots> moduleOnParamIds {
-        juce::String ("pitchOn"), juce::String ("toneOn"), juce::String ("compOn"),
+        juce::String ("cleanupOn"), juce::String ("pitchOn"), juce::String ("toneOn"), juce::String ("compOn"),
         juce::String ("deEssOn"), juce::String ("saturateOn"), juce::String ("spaceOn")
     };
 
     static const std::array<juce::String, numModuleSlots> moduleDisplayNames {
-        juce::String ("Pitch"), juce::String ("Tone"), juce::String ("Comp"),
+        juce::String ("Cleanup"), juce::String ("Pitch"), juce::String ("Tone"), juce::String ("Comp"),
         juce::String ("De-Ess"), juce::String ("Saturate"), juce::String ("Space")
     };
 
@@ -72,7 +76,7 @@ namespace Params
     // Every module has a real view since M7, so these entries are never
     // shown; they're kept only so the array stays indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
-        juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
+        juce::String ("M8"), juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
         juce::String ("M6d"), juce::String ("M7"), juce::String ("M7")
     };
 
@@ -254,7 +258,22 @@ namespace Params
 
     constexpr float eqHpMinHz = 20.0f,   eqHpMaxHz = 300.0f,   eqHpDefaultHz = 80.0f;
     constexpr float eqLpMinHz = 2000.0f, eqLpMaxHz = 20000.0f, eqLpDefaultHz = 18000.0f;
-    constexpr float eqBandMinHz = 20.0f, eqBandMaxHz = 20000.0f;
+    constexpr float eqBandMinHz = 20.0f, eqBandMaxHz = 20000.0f; // the graph's whole axis
+
+    // Hard frequency borders per band (Shayne's "Option A", 2026-12-16;
+    // SPEC_UI.md 2.1). Each band can only move inside its own zone, so a
+    // Quick slider always works on the part of the sound its label names.
+    // The zones overlap, so neighbouring bands can still meet. A saved
+    // project with a band outside its zone is clamped into it on load.
+    struct EqBandZone { float minHz; float maxHz; };
+    static const std::array<EqBandZone, 5> eqBandZones {
+        EqBandZone { 20.0f,   400.0f },    // Band 1: Low
+        EqBandZone { 150.0f,  2000.0f },   // Band 2: Low Mid
+        EqBandZone { 800.0f,  8000.0f },   // Band 3: High Mid
+        EqBandZone { 2000.0f, 12000.0f },  // Band 4: Presence
+        EqBandZone { 5000.0f, 20000.0f }   // Band 5: Air
+    };
+    static const juce::StringArray eqBandZoneNames { "Low", "Low Mid", "High Mid", "Presence", "Air" };
     constexpr float eqGainRangeDb = 12.0f;
     constexpr float eqQMin = 0.3f, eqQMax = 10.0f;
 
@@ -380,6 +399,37 @@ namespace Params
     // Presentation state saved with the project, never an audio parameter.
     static const juce::Identifier spaceQuickSideProperty { "spaceQuickSide" };
 
+    // --- Vocal Cleanup (M8; SPEC_DSP.md 1.8, 6.10) ---------------------------
+    // First in the chain. Every amount defaults to 0, so a new instance (and
+    // an older project reopened in M8) sounds exactly as before until you
+    // turn something up; each amount at 0 is bit-exact.
+    static const juce::String gateThresh        { "gateThresh" };
+    static const juce::String gateRange         { "gateRange" };
+    static const juce::String gateRelease       { "gateRelease" };
+    static const juce::String plosiveAmount     { "plosiveAmount" };
+    static const juce::String plosiveFreq       { "plosiveFreq" };
+    static const juce::String breathAmount      { "breathAmount" };
+    static const juce::String breathSensitivity { "breathSensitivity" };
+
+    constexpr float gateThreshMinDb = -80.0f, gateThreshMaxDb = -20.0f, gateThreshDefaultDb = -50.0f;
+    constexpr float gateRangeMaxDb = 40.0f, gateRangeDefaultDb = 0.0f;          // 0 = gate off
+    constexpr float gateReleaseMinMs = 20.0f, gateReleaseMaxMs = 1000.0f, gateReleaseDefaultMs = 150.0f;
+    constexpr float gateHysteresisDb = 6.0f;  // closes this far below the threshold (no chatter)
+    constexpr float gateHoldMs = 40.0f;       // stays open this long after the level drops
+    constexpr float gateAttackMs = 1.0f;      // how fast it opens
+
+    constexpr float plosiveAmountDefault = 0.0f;                                 // 0..100 %, 0 = off
+    constexpr float plosiveFreqMinHz = 80.0f, plosiveFreqMaxHz = 250.0f, plosiveFreqDefaultHz = 150.0f;
+    constexpr float plosiveJumpDb = 9.0f;     // the thump band must jump this far above its recent average...
+    constexpr float plosiveRatioDb = 12.0f;   // ...and sit this far above the rest of the voice
+    constexpr float plosiveMaxReductionDb = 24.0f;
+
+    constexpr float breathAmountMaxDb = 24.0f, breathAmountDefaultDb = 0.0f;   // 0 = off
+    constexpr float breathSensitivityDefault = 50.0f;
+    // A breath is unvoiced and at least this far below the recent singing
+    // level: 32 dB at sensitivity 0%, 12 dB at 100% (22 dB at the default).
+    constexpr float breathBelowVocalAt0Db = 32.0f, breathBelowVocalAt100Db = 12.0f;
+
     // --- Output safety limiter (SPEC_DSP.md 1.1, 6.9) -------------------------
     static const juce::String limiterOn { "limiterOn" };
     constexpr float limiterCeilingDb = -0.3f;
@@ -435,7 +485,8 @@ namespace Params
             juce::ParameterID { latencyMode, currentStateVersion }, "Latency Mode",
             latencyModeChoices, latencyModeDefaultIndex));
 
-        for (int i = 0; i < numModuleSlots; ++i)
+        // cleanupOn (slot 0) is added at the end of the layout instead.
+        for (int i = 1; i < numModuleSlots; ++i)
             addBool (moduleOnParamIds[static_cast<size_t> (i)], moduleDisplayNames[static_cast<size_t> (i)] + " On", true);
 
         addPercentFloat (macroCleanHype, "Clean / Hype", macroCleanHypeDefault);
@@ -527,7 +578,9 @@ namespace Params
             params.push_back (std::make_unique<juce::AudioParameterChoice> (
                 juce::ParameterID { eqBandParamId (band, "Type"), currentStateVersion }, bandName + "Type",
                 eqBandTypeChoices, static_cast<int> (d.type)));
-            addHzFloat (eqBandParamId (band, "Freq"), bandName + "Freq", eqBandMinHz, eqBandMaxHz, 1000.0f, d.freqHz);
+            const auto& zone = eqBandZones[(size_t) band];
+            addHzFloat (eqBandParamId (band, "Freq"), bandName + "Freq", zone.minHz, zone.maxHz,
+                        std::sqrt (zone.minHz * zone.maxHz), d.freqHz);
             addDbFloat (eqBandParamId (band, "Gain"), bandName + "Gain", -eqGainRangeDb, eqGainRangeDb, 0.0f);
             addSkewedFloat (eqBandParamId (band, "Q"), bandName + "Q", eqQMin, eqQMax, 1.0f, d.q, {}, 2);
         }
@@ -588,6 +641,17 @@ namespace Params
 
         // Output safety limiter
         addBool (limiterOn, "Limiter On", true);
+
+        // Vocal Cleanup (M8). Added last so every older parameter keeps its
+        // place in the host's parameter list.
+        addBool (moduleOnParamId (ModuleSlot::Cleanup), "Cleanup On", true);
+        addDbFloat (gateThresh, "Gate Threshold", gateThreshMinDb, gateThreshMaxDb, gateThreshDefaultDb);
+        addDbFloat (gateRange, "Gate Range", 0.0f, gateRangeMaxDb, gateRangeDefaultDb);
+        addSkewedFloat (gateRelease, "Gate Release", gateReleaseMinMs, gateReleaseMaxMs, 150.0f, gateReleaseDefaultMs, "ms", 0);
+        addPercentFloat (plosiveAmount, "Plosive Amount", plosiveAmountDefault);
+        addHzFloat (plosiveFreq, "Plosive Freq", plosiveFreqMinHz, plosiveFreqMaxHz, 150.0f, plosiveFreqDefaultHz);
+        addDbFloat (breathAmount, "Breath Reduction", 0.0f, breathAmountMaxDb, breathAmountDefaultDb);
+        addPercentFloat (breathSensitivity, "Breath Sensitivity", breathSensitivityDefault);
 
         return { params.begin(), params.end() };
     }

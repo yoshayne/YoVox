@@ -1,6 +1,55 @@
 #include "ModuleQuickViews.h"
 
 //==============================================================================
+CleanupQuickView::CleanupQuickView (YoVoxAudioProcessor& p) : processor (p)
+{
+    struct Spec { const juce::String* id; const char* name; const char* suffix; const char* tip; };
+    const std::array<Spec, 3> specs {{
+        { &Params::gateRange, "Noise", " dB",
+          "How far room noise is turned down between phrases (a gentle noise gate). 0 = off. "
+          "Set where it opens with Threshold in Studio." },
+        { &Params::plosiveAmount, "Plosives", " %",
+          "Removes the low thump of 'p' and 'b' sounds, only when one happens. Normal low end is untouched. 0 = off." },
+        { &Params::breathAmount, "Breaths", " dB",
+          "How far breaths between phrases are turned down. 's' and 'sh' sounds are left alone. 0 = off." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], labels[i], specs[i].name, 90);
+        knobs[i].setTextValueSuffix (specs[i].suffix);
+        knobs[i].setDoubleClickReturnValue (true, 0.0);
+        knobs[i].setTooltip (specs[i].tip);
+        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+
+    addAndMakeVisible (activity);
+    activityLabel.setText ("Working", juce::dontSendNotification);
+    activityLabel.setFont (juce::Font (juce::FontOptions (14.0f)));
+    activityLabel.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    addAndMakeVisible (activityLabel);
+    startTimerHz (30);
+}
+
+void CleanupQuickView::timerCallback()
+{
+    const bool working = processor.getGateReductionDb() > 0.5f || processor.getPlosiveReductionDb() > 0.5f
+                      || processor.getBreathReductionDb() > 0.5f;
+    activity.setActive (working);
+}
+
+void CleanupQuickView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    auto lightRow = area.removeFromTop (24).withSizeKeepingCentre (110, 24);
+    activity.setBounds (lightRow.removeFromLeft (24));
+    activityLabel.setBounds (lightRow);
+    area.removeFromTop (8);
+
+    auto knobArea = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 200));
+    ControlStyle::layoutRow (knobArea, { &knobs[0], &knobs[1], &knobs[2] }, 180);
+}
+
+//==============================================================================
 ToneQuickView::ToneQuickView (YoVoxAudioProcessor& p) : processor (p), miniCurve (p, false)
 {
     for (size_t i = 0; i < sliders.size(); ++i)
@@ -79,18 +128,78 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
     intensityKnob.setTooltip ("0% = no compression. 100% = the full Studio settings (ratio and makeup scale with this knob).");
     intensityAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickCompIntensity, intensityKnob);
     addAndMakeVisible (grMeter);
+
+    linkNote.setFont (juce::Font (juce::FontOptions (14.0f)));
+    linkNote.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    linkNote.setJustificationType (juce::Justification::centred);
+    linkNote.setTooltip ("This knob scales your Studio compressor settings; it never changes them. "
+                         "Left: your Studio values. Right: what the engine is using right now.");
+    addAndMakeVisible (linkNote);
     startTimerHz (30);
+}
+
+juce::String CompQuickView::makeLinkText (float studioRatio, float studioThresholdDb, float effectiveRatio, float effectiveThresholdDb)
+{
+    auto describe = [] (float ratio, float threshold)
+    {
+        return juce::String (ratio, 1) + ":1 at " + juce::String (juce::roundToInt (threshold)) + " dB";
+    };
+
+    return "Studio: " + describe (studioRatio, studioThresholdDb) + "  ->  "
+           + describe (effectiveRatio, effectiveThresholdDb) + " now";
 }
 
 void CompQuickView::timerCallback()
 {
-    grMeter.setValueDb (processor.getCompGainReductionDb());
+    const float gr = processor.getCompGainReductionDb();
+    grMeter.setValueDb (gr);
+
+    if (std::abs (gr - ringDb) > 0.05f)
+    {
+        ringDb = gr;
+        repaint (intensityKnob.getBounds().expanded (12));
+    }
+
+    linkNote.setText (makeLinkText (processor.apvts.getRawParameterValue (Params::compRatio)->load(),
+                                    processor.apvts.getRawParameterValue (Params::compThresh)->load(),
+                                    processor.getCompEffectiveRatio(), processor.getCompEffectiveThresholdDb()),
+                      juce::dontSendNotification);
+}
+
+void CompQuickView::paint (juce::Graphics& g)
+{
+    // A thin ring outside the knob shows the live gain reduction (full ring
+    // = 24 dB), so you can see the knob working on the voice.
+    const auto bounds = intensityKnob.getBounds().toFloat();
+    const float size = juce::jmin (bounds.getWidth(), bounds.getHeight() - 20.0f); // the text box sits below the dial
+    if (size <= 0.0f)
+        return;
+
+    const auto centre = juce::Point<float> (bounds.getCentreX(), bounds.getY() + size * 0.5f);
+    const float radius = size * 0.5f + 6.0f;
+    const float start = juce::MathConstants<float>::pi * 1.2f;
+    const float end = juce::MathConstants<float>::pi * 2.8f;
+
+    juce::Path track;
+    track.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, start, end, true);
+    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.strokePath (track, juce::PathStrokeType (3.0f));
+
+    const float fraction = juce::jlimit (0.0f, 1.0f, ringDb / 24.0f);
+    if (fraction > 0.0f)
+    {
+        juce::Path live;
+        live.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, start, start + (end - start) * fraction, true);
+        g.setColour (juce::Colour (0xffe07a5f));
+        g.strokePath (live, juce::PathStrokeType (3.0f));
+    }
 }
 
 void CompQuickView::resized()
 {
     auto area = getLocalBounds().reduced (8);
     grMeter.setBounds (area.removeFromRight (70));
+    linkNote.setBounds (area.removeFromBottom (22));
     area.removeFromTop (22);
     const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
     intensityKnob.setBounds (area.withSizeKeepingCentre (size, size));

@@ -13,6 +13,19 @@ ChainStrip::Tab::Tab (Params::ModuleSlot slotIn, juce::AudioProcessorValueTreeSt
     selectButton.setClickingTogglesState (false);
     selectButton.onClick = [this] { owner.setSelectedModule (slot); };
     addAndMakeVisible (selectButton);
+
+    summary.setFont (juce::Font (juce::FontOptions (12.0f)));
+    summary.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+    summary.setJustificationType (juce::Justification::centred);
+    summary.setMinimumHorizontalScale (0.8f);
+    summary.setInterceptsMouseClicks (false, false); // a click on the summary selects the tab (mouseUp below)
+    addChildComponent (summary);
+}
+
+void ChainStrip::Tab::mouseUp (const juce::MouseEvent& e)
+{
+    if (getLocalBounds().contains (e.getPosition()))
+        owner.setSelectedModule (slot);
 }
 
 void ChainStrip::Tab::paint (juce::Graphics& g)
@@ -28,6 +41,10 @@ void ChainStrip::Tab::resized()
 {
     auto bounds = getLocalBounds().reduced (2);
     powerButton.setBounds (bounds.removeFromTop (18));
+
+    if (summary.isVisible())
+        summary.setBounds (bounds.removeFromBottom (16));
+
     selectButton.setBounds (bounds);
 }
 
@@ -60,6 +77,31 @@ void ChainStrip::setSelectedModule (Params::ModuleSlot slot)
 
     if (onModuleSelected != nullptr)
         onModuleSelected (selected);
+}
+
+void ChainStrip::setShowSummaries (bool shouldShow)
+{
+    if (showSummaries == shouldShow)
+        return;
+
+    showSummaries = shouldShow;
+    for (auto& tab : tabs)
+    {
+        tab->summary.setVisible (shouldShow);
+        tab->resized();
+    }
+}
+
+void ChainStrip::setSummary (Params::ModuleSlot slot, const juce::String& text)
+{
+    auto& label = tabs[static_cast<size_t> (slot)]->summary;
+    if (label.getText() != text)
+        label.setText (text, juce::dontSendNotification);
+}
+
+juce::String ChainStrip::getSummary (Params::ModuleSlot slot) const
+{
+    return tabs[static_cast<size_t> (slot)]->summary.getText();
 }
 
 void ChainStrip::resized()

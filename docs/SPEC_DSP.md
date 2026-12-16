@@ -15,7 +15,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 ### 1.3 Tone EQ (v1 scope)
 - `eqHpOn`, `eqHpFreq` (20..300 Hz), `eqHpSlope` (12 or 24 dB/oct)
 - `eqLpOn`, `eqLpFreq` (2..20 kHz), `eqLpSlope` (12 or 24 dB/oct)
-- For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (20..20k Hz), `eqB{n}Gain` (±12 dB), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
+- For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (each band has its own zone, built in M8: B1 Low 20–400 Hz, B2 Low Mid 150 Hz–2 kHz, B3 High Mid 800 Hz–8 kHz, B4 Presence 2–12 kHz, B5 Air 5–20 kHz; the zones overlap so neighbours can meet), `eqB{n}Gain` (±12 dB), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
 - Defaults: B1 LowShelf 120 Hz, B2 Bell 350 Hz, B3 Bell 2.5 kHz, B4 Bell 5.5 kHz, B5 HighShelf 10 kHz, all 0 dB.
 - Quick sliders: Low = `eqB1Gain`, Low Mid = `eqB2Gain`, High Mid = `eqB3Gain`, Air = `eqB5Gain` (views, not separate parameters). Band 4 is Studio-only.
 - Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
@@ -33,7 +33,16 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Built in M7 as `dlyTime` (ms, used when sync is off), `dlySync` (on/off), `dlyNote` (note value when synced), and `dlyPingPong`. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
 
 ### 1.8 Vocal Cleanup (M8; added 2026-12-16)
-First module in the chain, before Pitch. `cleanupOn`, `gateThresh`, `gateRange` (how far the gate turns down, dB), `gateRelease`, `plosiveAmount`, `plosiveFreq` (upper edge of the thump band, about 80..250 Hz), `breathAmount` (dB of reduction on breaths), `breathSensitivity`. Planned IDs; finalise at the milestone.
+First module in the chain, after Input Trim and before Pitch. Final IDs (built in M8):
+- `cleanupOn` (module on/off)
+- `gateThresh` −80..−20 dBFS, default −50 (the gate opens here and closes 6 dB lower)
+- `gateRange` 0..40 dB, default 0 (how far the gate turns down; 0 = gate does nothing). Quick "Noise".
+- `gateRelease` 20..1000 ms, default 150
+- `plosiveAmount` 0..100%, default 0. Quick "Plosives".
+- `plosiveFreq` 80..250 Hz, default 150 (upper edge of the thump band)
+- `breathAmount` 0..24 dB, default 0 (how far breaths are turned down). Quick "Breaths".
+- `breathSensitivity` 0..100%, default 50 (higher = louder breaths count as breaths)
+- Every amount defaults to 0, so a new instance and old projects sound exactly as before.
 
 ### 1.9 Vocal Width (M9; added 2026-12-16)
 After Saturate, before Space. `widthOn`, `dblAmount` (level of the doubled copies), `dblDetune` (cents of micro-pitch spread), `dblDelay` (ms), `stereoSpread` (0..100%), `widthMix`. Planned IDs; finalise at the milestone.
@@ -149,7 +158,11 @@ Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a 
 Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.
 
 ### 6.10 Vocal Cleanup (M8)
-Noise gate: level detector with hysteresis (separate open and close thresholds), hold time and a smooth release; it turns down by `gateRange` rather than to silence, so word ends are not chopped. Plosive reduction: detect sudden low-frequency bursts (energy below `plosiveFreq` jumping far above its recent average while the higher bands do not) and duck only that low band briefly, split-band, the same way the de-esser does. Breath control: lower low-level, noise-like (unvoiced) passages between phrases; the pitch detector's voicing decision can help, but sibilants ("s", "sh") are also unvoiced, so require low level and a breath-like spectrum before reducing. Prefer zero latency; any lookahead must be counted in the constant latency.
+Zero latency. Detection is linked across channels; decisions are made every 8 samples and the gains glide per sample, so nothing steps.
+- **Noise gate:** peak level follower (10 ms release). Opens at `gateThresh`, closes 6 dB below it after a 40 ms hold, and turns down by `gateRange` rather than to silence, so word ends are not chopped. Opens over about 1 ms; closes over `gateRelease`.
+- **Plosive reduction:** a thump band (low-pass at `plosiveFreq`) and a "rest" band (high-pass at 2 × `plosiveFreq`) with fast (3 ms) mean-square envelopes, plus a slow 400 ms baseline of the thump band, frozen during a thump. A plosive is a jump of 9 dB above the baseline while the low band is 12 dB above the rest; it holds while those stay roughly true, for at most 150 ms. The cut is a dynamic low shelf at 0.75 × `plosiveFreq`, which takes the thump back down to the normal low end (at most 24 dB, scaled by `plosiveAmount`), attack 1 ms, release 30 ms. When no thump is detected the shelf is out of the signal path.
+- **Breath control:** 8 ms mean-square envelopes of the whole signal, a voiced band (below 1.2 kHz) and a sibilant band (above 5 kHz). Voiced = more than 65% of the energy below 1.2 kHz; sibilant ("s", "sh") = more than 50% above 5 kHz. A vocal reference level follows the voiced singing and falls 3 dB/s in gaps. A breath is a sound that is neither voiced nor sibilant and is more than 32 dB (Sensitivity 0%) to 12 dB (100%) below that reference; it is turned down by `breathAmount` (attack 25 ms, release 10 ms). The pitch detector's voicing is not used: Cleanup runs before it, and its own band test is faster.
+- When every gain is back at exactly 0 dB, the samples are passed through untouched (bit-exact).
 
 ### 6.11 Vocal Width (M9)
 Doubler: two or more short, slowly modulated delay taps (about 10–40 ms) with small, independent pitch offsets (a few cents, micro-pitch), panned left and right. Stereo spread: mid/side balance of the doubled signal. Mono check: at the default settings, the left+right sum must not sound hollow (no strong comb filtering). Needs a stereo output bus; on a mono track the width collapses to the centre. Zero latency.

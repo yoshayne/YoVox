@@ -10,8 +10,8 @@ namespace
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
       pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
-      toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), spaceQuickView (p),
-      toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), spaceStudioView (p),
+      cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), spaceQuickView (p),
+      cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), spaceStudioView (p),
       easyControls (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
@@ -57,6 +57,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     addChildComponent (keyboardWidget);
 
     const std::initializer_list<std::pair<juce::Component*, const char*>> views {
+        { &cleanupQuickView, "cleanupQuickView" },   { &cleanupStudioView, "cleanupStudioView" },
         { &toneQuickView, "toneQuickView" },         { &toneStudioView, "toneStudioView" },
         { &compQuickView, "compQuickView" },         { &compStudioView, "compStudioView" },
         { &deEssQuickView, "deEssQuickView" },       { &deEssStudioView, "deEssStudioView" },
@@ -145,6 +146,102 @@ void YoVoxAudioProcessorEditor::timerCallback()
 
     const float gr = processorRef.getLimiterReductionDb();
     limiterReadout.setText (gr > 0.05f ? "-" + juce::String (gr, 1) + " dB" : juce::String(), juce::dontSendNotification);
+
+    if (chainStrip.isShowingSummaries() && --summaryCountdown <= 0)
+    {
+        summaryCountdown = 6; // about 5 times a second
+        updateStripSummaries();
+    }
+}
+
+void YoVoxAudioProcessorEditor::updateStripSummaries()
+{
+    // One short line per Studio tab (SPEC_UI.md 2.3). Parameter values are
+    // the user's own; GR and de-ess reduction are live from the engine.
+    auto value = [this] (const juce::String& id) { return processorRef.apvts.getRawParameterValue (id)->load(); };
+    auto percent = [] (float v) { return juce::String (juce::roundToInt (v)) + "%"; };
+    auto db = [] (float v) { return juce::String (juce::roundToInt (v)) + " dB"; };
+    using Slot = Params::ModuleSlot;
+
+    for (int i = 0; i < Params::numModuleSlots; ++i)
+    {
+        const auto slot = static_cast<Slot> (i);
+        if (value (Params::moduleOnParamId (slot)) < 0.5f)
+        {
+            chainStrip.setSummary (slot, "Off");
+            continue;
+        }
+
+        juce::StringArray parts;
+        switch (slot)
+        {
+            case Slot::Cleanup:
+            {
+                // One control set: full words and units. Two or three: names
+                // and numbers only, so the line fits the tab.
+                const float gate = value (Params::gateRange);
+                const float pops = value (Params::plosiveAmount);
+                const float breath = value (Params::breathAmount);
+                const int active = (gate > 0.05f ? 1 : 0) + (pops > 0.05f ? 1 : 0) + (breath > 0.05f ? 1 : 0);
+                const bool compact = active > 1;
+                auto num = [] (float v) { return juce::String (juce::roundToInt (v)); };
+                if (gate > 0.05f)   parts.add ("Gate " + (compact ? num (gate) : db (gate)));
+                if (pops > 0.05f)   parts.add ("Pops " + (compact ? num (pops) : percent (pops)));
+                if (breath > 0.05f) parts.add ((compact ? "Br " : "Breath ") + (compact ? num (breath) : db (breath)));
+                if (parts.isEmpty()) parts.add ("Nothing set");
+                break;
+            }
+
+            case Slot::Pitch:
+            {
+                static const juce::StringArray shortScales { "Chrom", "Maj", "Min", "Dor", "Pent Maj", "Pent Min", "Blues", "Custom" };
+                const int scaleIndex = juce::jlimit (0, shortScales.size() - 1, (int) std::round (value (Params::scale)));
+                const int keyIndex = juce::jlimit (0, 11, (int) std::round (value (Params::key)));
+                parts.add (scaleIndex == 0 ? shortScales[0] : Params::keyChoices[keyIndex] + " " + shortScales[scaleIndex]);
+                parts.add (juce::String (juce::roundToInt (value (Params::retuneSpeed))) + " ms");
+                break;
+            }
+
+            case Slot::Tone:
+            {
+                if (value (Params::eqHpOn) > 0.5f)
+                    parts.add ("HP " + juce::String (juce::roundToInt (value (Params::eqHpFreq))) + " Hz");
+                int moved = 0;
+                for (int b = 0; b < Params::numEqBands; ++b)
+                    if (value (Params::eqBandParamId (b, "On")) > 0.5f && std::abs (value (Params::eqBandParamId (b, "Gain"))) > 0.05f)
+                        ++moved;
+                if (moved > 0) parts.add (juce::String (moved) + (moved == 1 ? " band" : " bands"));
+                if (parts.isEmpty()) parts.add ("Flat");
+                break;
+            }
+
+            case Slot::Comp:
+                parts.add (percent (value (Params::quickCompIntensity)));
+                parts.add ("GR -" + juce::String (juce::roundToInt (processorRef.getCompGainReductionDb())) + " dB");
+                break;
+
+            case Slot::DeEss:
+                parts.add (percent (value (Params::quickDeEssIntensity)));
+                if (processorRef.getDeEssReductionDb() > 0.5f)
+                    parts.add ("-" + juce::String (juce::roundToInt (processorRef.getDeEssReductionDb())) + " dB");
+                break;
+
+            case Slot::Saturate:
+                parts.add (Params::satTypeChoices[juce::jlimit (0, 2, (int) std::round (value (Params::satType)))]
+                           + " " + juce::String (juce::roundToInt (value (Params::satDrive))));
+                break;
+
+            case Slot::Space:
+                parts.add ("Rev " + juce::String (juce::roundToInt (value (Params::revMix))));
+                parts.add ("Dly " + juce::String (juce::roundToInt (value (Params::dlyMix))));
+                break;
+
+            case Slot::count:
+                break;
+        }
+
+        chainStrip.setSummary (slot, parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")));
+    }
 }
 
 void YoVoxAudioProcessorEditor::valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged,
@@ -159,6 +256,9 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
     const bool studio = processorRef.isStudioMode();
     modeButton.setButtonText (studio ? "Studio" : "Quick");
     easyControls.setVisible (! studio);
+    chainStrip.setShowSummaries (studio);
+    if (studio)
+        updateStripSummaries();
     updateModuleMainArea (chainStrip.getSelectedModule());
 }
 
@@ -174,6 +274,8 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
     pitchNoteView.setVisible (isPitch && studio);
     keyboardWidget.setVisible (isPitch && ! studio);
 
+    cleanupQuickView.setVisible (is (Params::ModuleSlot::Cleanup) && ! studio);
+    cleanupStudioView.setVisible (is (Params::ModuleSlot::Cleanup) && studio);
     toneQuickView.setVisible (is (Params::ModuleSlot::Tone) && ! studio);
     toneStudioView.setVisible (is (Params::ModuleSlot::Tone) && studio);
     compQuickView.setVisible (is (Params::ModuleSlot::Comp) && ! studio);
@@ -215,7 +317,7 @@ void YoVoxAudioProcessorEditor::resized()
     presetPrevButton.setBounds (topBar.removeFromRight (28));
 
     area.removeFromTop (12);
-    chainStrip.setBounds (area.removeFromTop (56));
+    chainStrip.setBounds (area.removeFromTop (processorRef.isStudioMode() ? 72 : 56)); // Studio tabs have a summary line
 
     // Bottom section first, so the module area gets whatever height is left.
     auto buttonRow = area.removeFromBottom (28);
@@ -251,8 +353,8 @@ void YoVoxAudioProcessorEditor::resized()
     moduleMainArea = area;
     moduleMainAreaLabel.setBounds (moduleMainArea);
 
-    for (auto* view : std::initializer_list<juce::Component*> { &toneQuickView, &compQuickView, &deEssQuickView,
-                                                                 &saturateQuickView, &spaceQuickView,
+    for (auto* view : std::initializer_list<juce::Component*> { &cleanupQuickView, &toneQuickView, &compQuickView, &deEssQuickView,
+                                                                 &saturateQuickView, &spaceQuickView, &cleanupStudioView,
                                                                  &toneStudioView, &compStudioView, &deEssStudioView,
                                                                  &saturateStudioView, &spaceStudioView })
         view->setBounds (moduleMainArea.reduced (10));

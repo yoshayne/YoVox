@@ -10,9 +10,11 @@
 #include "../Parameters.h"
 
 // The chain strip (SPEC_UI.md Section 4): one component shared by Quick and
-// Studio mode (SPEC_UI.md Section 2.3). Six tabs, one per module in
-// CLAUDE.md Section 1's signal order. Clicking a tab selects that module;
-// the power icon on the tab toggles its bypass (SPEC_UI.md Section 4).
+// Studio mode (SPEC_UI.md Section 2.3). One tab per module in CLAUDE.md
+// Section 1's signal order. Clicking a tab selects that module; the power
+// icon on the tab toggles its bypass (SPEC_UI.md Section 4). In Studio each
+// tab also shows a one-line live summary of its module (SPEC_UI.md 2.3:
+// Studio has this one strip and no bottom row of module cards).
 //
 // Per CLAUDE.md ground rule 5, selecting/bypassing here must never be able
 // to change what audio does *unless* a later milestone's module actually
@@ -29,6 +31,12 @@ public:
     void setSelectedModule (Params::ModuleSlot slot);
     Params::ModuleSlot getSelectedModule() const { return selected; }
 
+    // Studio: show the second line on every tab, with the given texts.
+    void setShowSummaries (bool shouldShow);
+    bool isShowingSummaries() const noexcept { return showSummaries; }
+    void setSummary (Params::ModuleSlot slot, const juce::String& text);
+    juce::String getSummary (Params::ModuleSlot slot) const;
+
     void resized() override;
 
 private:
@@ -39,9 +47,11 @@ private:
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void mouseUp (const juce::MouseEvent&) override;
         void setSelected (bool shouldBeSelected);
 
         Params::ModuleSlot slot;
+        juce::Label summary;
 
     private:
         ChainStrip& owner;
@@ -52,6 +62,7 @@ private:
     };
 
     Params::ModuleSlot selected = Params::ModuleSlot::Pitch;
+    bool showSummaries = false;
     std::array<std::unique_ptr<Tab>, Params::numModuleSlots> tabs;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChainStrip)

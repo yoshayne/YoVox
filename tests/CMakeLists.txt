@@ -20,9 +20,11 @@ target_sources(YoVoxTests
         ToneDynamicsTests.cpp
         ModuleViewTests.cpp
         EffectsTestsM7.cpp
+        CleanupTestsM8.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
+        ../source/dsp/VocalCleanup.cpp
         ../source/dsp/PitchDetector.cpp
         ../source/dsp/PitchCorrector.cpp
         ../source/dsp/ToneEQ.cpp

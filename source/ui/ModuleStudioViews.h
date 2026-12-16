@@ -9,10 +9,39 @@
 #include "MeterComponents.h"
 #include "SpectrumAnalyzer.h"
 
-// Studio Mode views for Tone, Comp, De-Ess, Saturate and Space (SPEC_UI.md 2.3). Every
+// Studio Mode views for Cleanup, Tone, Comp, De-Ess, Saturate and Space (SPEC_UI.md 2.3). Every
 // control is attached to the same APVTS parameter the engine reads; Studio
 // always shows the user's own values, never macro-modified ones (CLAUDE.md
 // ground rule 2).
+
+//==============================================================================
+// Cleanup (M8): Gate, Plosives and Breaths panels, each with live readouts
+// from the engine.
+class CleanupStudioView final : public juce::Component,
+                                private juce::Timer
+{
+public:
+    explicit CleanupStudioView (YoVoxAudioProcessor&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    juce::String getGateStateText() const { return gateState.getText(); }
+
+private:
+    void timerCallback() override;
+
+    YoVoxAudioProcessor& processor;
+
+    enum { gateThresh, gateRange, gateRelease, plosiveAmount, plosiveFreq, breathAmount, breathSensitivity, numKnobs };
+    std::array<juce::Slider, numKnobs> knobs;
+    std::array<juce::Label, numKnobs> knobLabels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> knobAttachments;
+
+    LevelMeter gateLevel { "Level", -80.0f, 0.0f };
+    ReductionMeter gateMeter { "Gate", 40.0f }, plosiveMeter { "Pops", 24.0f }, breathMeter { "Breath", 24.0f };
+    juce::Label gateState, plosiveNote, breathNote;
+    juce::Rectangle<int> gatePanel, plosivePanel, breathPanel;
+};
 
 //==============================================================================
 // Tone: the large EQ graph, an HP/LP + analyzer toolbar, and the band panel
@@ -85,7 +114,8 @@ private:
     YoVoxAudioProcessor& processor;
     CompCurve curve;
     ReductionMeter grMeter { "Gain Reduction" };
-    juce::Label intensityNote;
+    juce::Label intensityNote, effectiveNote;
+    juce::TextButton useFullyButton { "Use these settings fully" };
 
     enum { threshold, ratio, attack, release, knee, makeup, mix, sidechain, numKnobs };
     std::array<juce::Slider, numKnobs> knobs;
@@ -119,12 +149,19 @@ private:
     float reductionDb = 0.0f;
 };
 
+// The de-esser is one knob in both modes (Shayne's decision, 2026-12-16;
+// SPEC_UI.md 2.3): Studio shows the same Sibilance knob, large, with the
+// live spectrum and the engine's detector and reduction meters. Frequency,
+// threshold, range and mode stay parameters (presets and automation can set
+// them) but have no controls here.
 class DeEssStudioView final : public juce::Component,
                               private juce::Timer
 {
 public:
     explicit DeEssStudioView (YoVoxAudioProcessor&);
     void resized() override;
+
+    juce::Slider& getSibilanceKnob() noexcept { return sibilanceKnob; }
 
 private:
     void timerCallback() override;
@@ -135,11 +172,9 @@ private:
     ReductionMeter reductionMeter { "Reduction", 12.0f };
     juce::Label intensityNote;
 
-    juce::Slider freqKnob, threshKnob, rangeKnob;
-    juce::Label freqLabel, threshLabel, rangeLabel, modeLabel;
-    juce::ComboBox modeBox;
-    std::unique_ptr<ControlStyle::SliderAttachment> freqAttachment, threshAttachment, rangeAttachment;
-    std::unique_ptr<ControlStyle::ComboAttachment> modeAttachment;
+    juce::Slider sibilanceKnob;
+    juce::Label sibilanceLabel;
+    std::unique_ptr<ControlStyle::SliderAttachment> sibilanceAttachment;
 };
 
 //==============================================================================

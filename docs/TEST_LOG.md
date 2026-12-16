@@ -215,3 +215,31 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 - **M7 cloud build, run 49873417593** (manual, Intel Mac + Windows, commit 6009753): **both passed** (build, unit tests including the pitch CPU check, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. Use these, not the downloads from run 49862133231.
 
 **M7 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test.**
+
+## M8 — Vocal Cleanup (gate, plosives, breaths), EQ zones, compressor link, one-knob de-esser, strip summaries
+
+Built and verified locally on Linux (2026-12-16). **No cloud build has been run:** the commit carries `[skip ci]` until Shayne asks for one.
+
+| Test | Result |
+|---|---|
+| Every Cleanup amount at 0, and Cleanup off | bit-exact |
+| Gate, Range 20 dB, on room noise between words | noise −20.00 dB; word tail untouched; opens within 2 ms; largest gain step 0.417 dB per sample |
+| Plosives, Amount 100% | normal low end −21.4 dB; during a thump −17.0 dB in, −21.4 dB out after its first 10 ms; whole thump −3.2 dB; 50% sits in between |
+| Plosives: steady deep voice, and a 220 Hz note onset | untouched |
+| Breaths, reduction 12 dB, Sensitivity 50% | breath −11.92 dB; "sh" 0.00 dB; "s" 0.00 dB; sung notes untouched |
+| Host buffer sizes 1 / 32 / 333 / 2048 | identical output |
+| Cleanup switched off mid-stream | glides out without a click; bit-exact after 50 ms |
+| Latency, impulse test | unchanged: Low 1109 samples (23.10 ms), High-Quality 2109 samples (43.94 ms) at 48 kHz, with Cleanup on, off or at maximum |
+| Plugin with Cleanup at defaults vs Cleanup off | identical output |
+| UI: Cleanup views | one per mode; Quick Noise / Plosives / Breaths are `gateRange` / `plosiveAmount` / `breathAmount` |
+| UI: EQ zones | a band can't leave its zone by parameter, by graph drag (Band 2 stops at 2 kHz), or from an old project (4 kHz loads as 2 kHz) |
+| UI: compressor link | effective ratio 2.95:1 at 65%; Quick text matches the engine; "Use these settings fully" sets 100% (ratio 4:1) and leaves the user's ratio unchanged |
+| UI: De-Ess Studio | exactly one control (Sibilance), the same parameter as Quick |
+| UI: Studio strip summaries | shown in Studio only; match the parameters and engine values |
+
+- **Older tests:** all pass (100 test groups in total).
+- **CPU (container, 48 kHz stereo, Release):** Cleanup 0.14–0.19% with all three parts working. Full default chain 19.6–20.3% of one core (unchanged; Cleanup is off by default).
+- **UI verified by screenshot** under Xvfb: Cleanup Quick and Studio, Comp Quick (GR ring and link line) and Studio (effective note and button), De-Ess Studio, Tone Studio with the Low Mid zone shaded, strip summaries.
+- **pluginval** v1.0.4, strictness 5, on the M8 VST3 (Linux, Xvfb): **SUCCESS**.
+
+**M8 status: built and verified locally. Next: Shayne's Ableton test (and the M7 one).**

@@ -365,3 +365,260 @@ public:
 };
 
 static ModuleViewTestsM7 moduleViewTestsM7;
+
+//==============================================================================
+// M8: the Cleanup views, EQ hard borders, the visible compressor link, the
+// one-knob de-esser and the Studio strip summaries (SPEC_UI.md 2.1-2.3).
+class ModuleViewTestsM8 final : public juce::UnitTest
+{
+public:
+    ModuleViewTestsM8() : juce::UnitTest ("Module views - M8", "YoVox") {}
+
+    void runTest() override
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+
+        beginTest ("Cleanup has a view in each mode; the Quick knobs are Noise = Gate Range, Plosives, Breaths");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            auto* quick = findById<CleanupQuickView> (*editor, "cleanupQuickView");
+            auto* studio = editor->findChildWithID ("cleanupStudioView");
+            expect (strip != nullptr && quick != nullptr && studio != nullptr);
+
+            if (strip != nullptr && quick != nullptr && studio != nullptr)
+            {
+                strip->setSelectedModule (Params::ModuleSlot::Cleanup);
+                for (const bool studioMode : { false, true, false })
+                {
+                    p.setStudioMode (studioMode);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                    expect (quick->isVisible() == ! studioMode);
+                    expect (studio->isVisible() == studioMode);
+                }
+
+                const juce::String ids[] = { Params::gateRange, Params::plosiveAmount, Params::breathAmount };
+                const float values[] = { 12.0f, 40.0f, 6.0f };
+                for (int k = 0; k < 3; ++k)
+                {
+                    quick->getKnob (k).setValue (values[k], juce::sendNotificationSync);
+                    expectWithinAbsoluteError (plainValue (p, ids[k]), values[k], 0.05f, ids[k]);
+                }
+            }
+        }
+
+        beginTest ("EQ hard borders: a band can never leave its zone - by parameter, by graph drag, or from an old project");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+
+            for (int b = 0; b < Params::numEqBands; ++b)
+            {
+                const auto& zone = Params::eqBandZones[(size_t) b];
+                const auto id = Params::eqBandParamId (b, "Freq");
+                setPlain (p, id, 20000.0f);
+                expectWithinAbsoluteError (plainValue (p, id), zone.maxHz, 0.5f, id + " top");
+                setPlain (p, id, 20.0f);
+                expectWithinAbsoluteError (plainValue (p, id), zone.minHz, 0.5f, id + " bottom");
+                setPlain (p, id, Params::eqBandDefaults[(size_t) b].freqHz);
+            }
+
+            // Drag band 2 (Low Mid) far into band 3's area: it stops at its 2 kHz border.
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            if (auto* toneStudio = findById<ToneStudioView> (*editor, "toneStudioView"))
+            {
+                p.setStudioMode (true);
+                if (auto* strip = findById<ChainStrip> (*editor, "chainStrip"))
+                    strip->setSelectedModule (Params::ModuleSlot::Tone);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (80);
+
+                auto& graph = toneStudio->getGraph();
+                const auto start = graph.getBandNodePosition (1);
+                const juce::Point<float> end { graph.frequencyToX (6000.0f), graph.gainToY (4.0f) };
+                auto source = juce::Desktop::getInstance().getMainMouseSource();
+                const auto now = juce::Time::getCurrentTime();
+                auto event = [&] (juce::Point<float> at, bool dragged)
+                {
+                    return juce::MouseEvent (source, at, juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                             &graph, &graph, now, start, now, 1, dragged);
+                };
+                graph.mouseDown (event (start, false));
+                graph.mouseDrag (event (end, true));
+                graph.mouseUp (event (end, true));
+
+                expectWithinAbsoluteError (plainValue (p, Params::eqBandParamId (1, "Freq")), 2000.0f, 1.0f);
+                expectWithinAbsoluteError (plainValue (p, Params::eqBandParamId (1, "Gain")), 4.0f, 0.2f);
+            }
+
+            // An older project with Low Mid at 4 kHz loads with it clamped to 2 kHz.
+            juce::MemoryBlock saved;
+            p.getStateInformation (saved);
+            auto xml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+            expect (xml != nullptr);
+            if (xml != nullptr)
+            {
+                for (auto* child : xml->getChildIterator())
+                    if (child->getStringAttribute ("id") == Params::eqBandParamId (1, "Freq"))
+                        child->setAttribute ("value", 4000.0);
+
+                juce::MemoryBlock edited;
+                juce::AudioProcessor::copyXmlToBinary (*xml, edited);
+                YoVoxAudioProcessor reopened;
+                reopened.setStateInformation (edited.getData(), (int) edited.getSize());
+                expectWithinAbsoluteError (plainValue (reopened, Params::eqBandParamId (1, "Freq")), 2000.0f, 1.0f);
+            }
+        }
+
+        beginTest ("Compressor link: Quick shows Studio values next to what the engine uses now; 'Use fully' sets 100%");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* quick = findById<CompQuickView> (*editor, "compQuickView");
+            expect (quick != nullptr);
+
+            runAudio (p, 0.1, false);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (80);
+
+            // Default intensity 65%: ratio 4:1 scales to 1 + 3 x 0.65 = 2.95:1.
+            expectWithinAbsoluteError (p.getCompEffectiveRatio(), 2.95f, 0.01f);
+            expectWithinAbsoluteError (p.getCompEffectiveThresholdDb(), Params::compThreshDefaultDb, 0.01f);
+            if (quick != nullptr)
+                expectEquals (quick->getLinkText(), CompQuickView::makeLinkText (4.0f, -18.0f, p.getCompEffectiveRatio(),
+                                                                                  p.getCompEffectiveThresholdDb()));
+
+            // The Studio button.
+            p.setStudioMode (true);
+            if (auto* strip = findById<ChainStrip> (*editor, "chainStrip"))
+                strip->setSelectedModule (Params::ModuleSlot::Comp);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (80);
+
+            juce::TextButton* useFully = nullptr;
+            if (auto* studio = editor->findChildWithID ("compStudioView"))
+                for (auto* child : studio->getChildren())
+                    if (auto* b = dynamic_cast<juce::TextButton*> (child))
+                        if (b->getButtonText().startsWith ("Use these"))
+                            useFully = b;
+
+            expect (useFully != nullptr && useFully->isEnabled());
+            if (useFully != nullptr)
+            {
+                useFully->triggerClick();
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                expectWithinAbsoluteError (plainValue (p, Params::quickCompIntensity), 100.0f, 0.01f);
+                runAudio (p, 0.05, false);
+                expectWithinAbsoluteError (p.getCompEffectiveRatio(), 4.0f, 0.001f);
+                expectWithinAbsoluteError (plainValue (p, Params::compRatio), 4.0f, 1.0e-4f); // the user's value is untouched
+            }
+        }
+
+        beginTest ("De-esser: one knob in both modes - Studio's only control is the same Sibilance parameter");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            auto* studio = findById<DeEssStudioView> (*editor, "deEssStudioView");
+            expect (studio != nullptr);
+
+            if (studio != nullptr)
+            {
+                int sliders = 0, combos = 0;
+                for (auto* child : studio->getChildren())
+                {
+                    sliders += dynamic_cast<juce::Slider*> (child) != nullptr ? 1 : 0;
+                    combos += dynamic_cast<juce::ComboBox*> (child) != nullptr ? 1 : 0;
+                }
+                expectEquals (sliders, 1);
+                expectEquals (combos, 0);
+
+                studio->getSibilanceKnob().setValue (72.0, juce::sendNotificationSync);
+                expectWithinAbsoluteError (plainValue (p, Params::quickDeEssIntensity), 72.0f, 0.05f);
+            }
+        }
+
+        beginTest ("Studio strip: every tab shows a live summary in Studio only");
+        {
+            YoVoxAudioProcessor p;
+            p.prepareToPlay (fs, 512);
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            expect (strip != nullptr);
+
+            if (strip != nullptr)
+            {
+                p.setStudioMode (false);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                expect (! strip->isShowingSummaries());
+
+                setPlain (p, Params::gateRange, 12.0f);
+                setPlain (p, Params::moduleOnParamId (Params::ModuleSlot::Space), 0.0f);
+                p.setStudioMode (true);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+                expect (strip->isShowingSummaries());
+
+                const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+                expectEquals (strip->getSummary (Params::ModuleSlot::Cleanup), juce::String ("Gate 12 dB"));
+                expectEquals (strip->getSummary (Params::ModuleSlot::Pitch), "Chrom" + dot + "20 ms");
+                expectEquals (strip->getSummary (Params::ModuleSlot::Tone), juce::String ("Flat"));
+                expectEquals (strip->getSummary (Params::ModuleSlot::Saturate), juce::String ("Tape 20"));
+                expectEquals (strip->getSummary (Params::ModuleSlot::Space), juce::String ("Off"));
+                expect (strip->getSummary (Params::ModuleSlot::Comp).startsWith ("65%"));
+            }
+        }
+
+        const auto snapshotDir = juce::SystemStats::getEnvironmentVariable ("YOVOX_SNAPSHOT_DIR", {});
+        if (snapshotDir.isEmpty())
+            return;
+
+        beginTest ("Snapshot the M8 views");
+        {
+            YoVoxAudioProcessor p;
+            setPlain (p, Params::gateRange, 12.0f);
+            setPlain (p, Params::plosiveAmount, 50.0f);
+            setPlain (p, Params::breathAmount, 8.0f);
+            p.prepareToPlay (fs, 512);
+
+            std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
+            editor->setSize (1040, 820);
+            editor->addToDesktop (0);
+            editor->setVisible (true);
+            auto* strip = findById<ChainStrip> (*editor, "chainStrip");
+            auto* toneStudio = findById<ToneStudioView> (*editor, "toneStudioView");
+
+            struct Shot { Params::ModuleSlot slot; bool studio; const char* name; };
+            for (const auto& shot : { Shot { Params::ModuleSlot::Cleanup, false, "m8-cleanup-quick" },
+                                      Shot { Params::ModuleSlot::Cleanup, true, "m8-cleanup-studio" },
+                                      Shot { Params::ModuleSlot::Comp, false, "m8-comp-quick" },
+                                      Shot { Params::ModuleSlot::Comp, true, "m8-comp-studio" },
+                                      Shot { Params::ModuleSlot::DeEss, true, "m8-deess-studio" },
+                                      Shot { Params::ModuleSlot::Tone, true, "m8-tone-studio-zone" } })
+            {
+                p.setStudioMode (shot.studio);
+                if (strip != nullptr)
+                    strip->setSelectedModule (shot.slot);
+                if (toneStudio != nullptr && shot.slot == Params::ModuleSlot::Tone)
+                    toneStudio->selectBand (1);
+
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+                runAudio (p, 1.0, true);
+
+                const auto image = editor->createComponentSnapshot (editor->getLocalBounds());
+                juce::File file (snapshotDir + "/" + shot.name + ".png");
+                file.deleteFile();
+                if (auto stream = file.createOutputStream())
+                    juce::PNGImageFormat().writeImageToStream (image, *stream);
+                expect (file.existsAsFile());
+            }
+
+            editor->removeFromDesktop();
+        }
+    }
+};
+
+static ModuleViewTestsM8 moduleViewTestsM8;

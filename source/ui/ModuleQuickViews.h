@@ -8,13 +8,39 @@
 #include "EqGraph.h"
 #include "MeterComponents.h"
 
-// Quick Mode views for Tone, Comp, De-Ess, Saturate and Space, plus the
-// Easy Controls row (SPEC_UI.md 2.1, 2.2).
+// Quick Mode views for Cleanup, Tone, Comp, De-Ess, Saturate and Space,
+// plus the Easy Controls row (SPEC_UI.md 2.1, 2.2).
 // Every control is either a view of a Studio parameter (the Tone sliders
 // are the gains of EQ bands 1, 2, 3 and 5) or one of the declared macro
 // parameters (Compression = quickCompIntensity, Sibilance =
 // quickDeEssIntensity). Meters show engine-published values only.
 
+//==============================================================================
+// Cleanup (M8): Noise, Plosives and Breaths - how much of each to remove.
+// Views of gateRange, plosiveAmount and breathAmount; every one at 0 = off.
+// The light shows when Cleanup is turning something down (from the engine).
+class CleanupQuickView final : public juce::Component,
+                               private juce::Timer
+{
+public:
+    explicit CleanupQuickView (YoVoxAudioProcessor&);
+    void resized() override;
+
+    // 0 = Noise, 1 = Plosives, 2 = Breaths (for tests).
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }
+
+private:
+    void timerCallback() override;
+
+    YoVoxAudioProcessor& processor;
+    std::array<juce::Slider, 3> knobs;
+    std::array<juce::Label, 3> labels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, 3> attachments;
+    ActivityLight activity;
+    juce::Label activityLabel;
+};
+
+//==============================================================================
 class ToneQuickView final : public juce::Component,
                             private juce::Timer
 {
@@ -46,7 +72,14 @@ class CompQuickView final : public juce::Component,
 {
 public:
     explicit CompQuickView (YoVoxAudioProcessor&);
+    void paint (juce::Graphics&) override;
     void resized() override;
+
+    // "Studio: 4:1 at -18 dB -> 2.9:1 at -18 dB now" (from the engine).
+    juce::String getLinkText() const { return linkNote.getText(); }
+
+    // The note's text for given Studio values and the engine's effective ones.
+    static juce::String makeLinkText (float studioRatio, float studioThresholdDb, float effectiveRatio, float effectiveThresholdDb);
 
 private:
     void timerCallback() override;
@@ -56,6 +89,8 @@ private:
     juce::Label intensityLabel;
     std::unique_ptr<ControlStyle::SliderAttachment> intensityAttachment;
     ReductionMeter grMeter { "Gain Reduction" };
+    juce::Label linkNote;
+    float ringDb = 0.0f; // live gain reduction drawn as a ring around the knob
 };
 
 class DeEssQuickView final : public juce::Component,

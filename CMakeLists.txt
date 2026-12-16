@@ -51,6 +51,7 @@ target_sources(YoVox
         source/PluginProcessor.cpp
         source/PluginEditor.cpp
         source/dsp/MacroEngine.cpp
+        source/dsp/VocalCleanup.cpp
         source/dsp/PitchDetector.cpp
         source/dsp/PitchCorrector.cpp
         source/dsp/ToneEQ.cpp
