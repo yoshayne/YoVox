@@ -201,10 +201,13 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
 
             case Slot::Pitch:
             {
-                static const juce::StringArray shortScales { "Chrom", "Maj", "Min", "Dor", "Pent Maj", "Pent Min", "Blues", "Custom" };
+                static const juce::StringArray shortScales { "Chrom", "Maj", "Min", "Dor", "Pent Maj", "Pent Min", "Blues", "Custom",
+                                                             "Harm Maj", "Harm Min" };
                 const int scaleIndex = juce::jlimit (0, shortScales.size() - 1, (int) std::round (value (Params::scale)));
+                const bool keyless = scaleIndex == (int) Params::Scale::Chromatic || scaleIndex == (int) Params::Scale::Custom;
                 const int keyIndex = juce::jlimit (0, 11, (int) std::round (value (Params::key)));
-                parts.add (scaleIndex == 0 ? shortScales[0] : Params::keyChoices[keyIndex] + " " + shortScales[scaleIndex]);
+                parts.add (keyless ? shortScales[scaleIndex]
+                                   : Params::noteName (keyIndex, Params::prefersFlats (processorRef.apvts.state)) + " " + shortScales[scaleIndex]);
                 parts.add (juce::String (juce::roundToInt (value (Params::retuneSpeed))) + " ms");
                 break;
             }

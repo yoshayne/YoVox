@@ -45,7 +45,8 @@ If Studio changes a band's frequency or type, its Quick slider still controls th
 The fast vocal-finishing workspace. The full chain strip stays visible. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
 
 - **Cleanup (M8):** Noise, Plosives and Breaths knobs (how much of each to remove) plus a small activity light.
-- **Pitch:** compact orb with note/target readout, Key and Scale selectors, scale-aware keyboard, Retune/Correction/Flex/Humanize.
+- **Pitch:** compact orb with note/target readout, the key/scale picker (below), scale-aware keyboard, Retune/Correction/Flex/Humanize.
+- **Key/scale picker (both modes, added after M9 at Shayne's request):** a Flats | Sharps switch, a 3 × 4 grid of the 12 keys, and two columns of scale buttons (Major, Minor, Pent Maj, Pent Min, Harm Maj, Harm Min, Dorian, Blues, Chromatic, Custom). The key is filled gold, other scale notes have gold text, notes outside the scale are dimmed, and a line underneath spells the notes ("Notes: A B C D E F Ab"). With Custom selected, clicking a note in the grid turns it on or off (this replaces the separate row of 12 note-mask buttons). Flats/Sharps only changes how note names are spelled everywhere in the UI; it is saved with the project and never changes the sound. Styling is YoVox's own (gold on dark, rounded buttons), not a copy of any reference picture.
 - **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
 - **De-Ess:** one large Sibilance knob plus a small activity/reduction display. **The de-esser is one knob in both modes** (Shayne's decision, 2026-12-16): there is no detailed De-Ess Studio screen (see §2.3).
@@ -58,7 +59,7 @@ The fast vocal-finishing workspace. The full chain strip stays visible. Large re
 
 The detailed workspace. The chain strip stays at the top; the selected module fills the main work area. **There is no bottom row of module cards** (Shayne's decision, 2026-12-16: tabs on top plus cards at the bottom showed every module twice). Instead each chain-strip tab is two lines tall in Studio: the module name and a short live summary of its state (for example "Noise 30%", "G Maj", "HP 80 Hz", "GR −5 dB", "Tape 20", "Rev 15%"), plus its power button. Everything stays in one window.
 
-- **Pitch Studio:** full live pitch visualization (§3), detailed controls, note mask, voice range, latency mode, correction behavior.
+- **Pitch Studio:** full live pitch visualization (§3), the key/scale picker (custom notes are edited in its key grid), detailed controls, voice range, latency mode, correction behavior.
 - **Tone Studio (v1 scope):** large frequency graph with draggable band nodes; band popup (type: Bell/Low Shelf/High Shelf, Freq, Gain, Q, bypass; Slope shown only for shelf bands); HP and LP toggles with frequency and 12/24 dB/oct slope; Add Band up to five bands; real-time spectrum analyzer with Analyzer on/off and Pre/Post source; display range selector (12/18/24 dB, display only). **Not in v1:** per-band solo, notch type, Stereo/mid-side dropdown (hide the dropdown from the mockup), EQ-specific A/B (use the global A/B).
 - **Comp Studio:** threshold, ratio, attack, release, auto-release, knee, makeup, parallel mix, sidechain HPF, gain-reduction meter.
 - **De-Ess Studio:** the same single Sibilance knob as Quick, shown large with the activity/reduction display. Frequency, threshold, range and Wideband/Split stay as parameters (presets and automation can set them) but have no Studio controls.

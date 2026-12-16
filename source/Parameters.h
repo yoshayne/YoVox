@@ -150,25 +150,52 @@ namespace Params
     };
     constexpr int keyDefaultIndex = 0; // C
 
+    // Harmonic Major and Harmonic Minor were added after M9 (Shayne's key
+    // picker request). They come AFTER Custom so every older project keeps
+    // its scale (the saved value is the index).
     enum class Scale { Chromatic = 0, Major = 1, Minor = 2, Dorian = 3,
-                        PentatonicMajor = 4, PentatonicMinor = 5, Blues = 6, Custom = 7 };
+                        PentatonicMajor = 4, PentatonicMinor = 5, Blues = 6, Custom = 7,
+                        HarmonicMajor = 8, HarmonicMinor = 9 };
     static const juce::StringArray scaleChoices {
-        "Chromatic", "Major", "Minor", "Dorian", "Pentatonic Major", "Pentatonic Minor", "Blues", "Custom"
+        "Chromatic", "Major", "Minor", "Dorian", "Pentatonic Major", "Pentatonic Minor", "Blues", "Custom",
+        "Harmonic Major", "Harmonic Minor"
     };
+    constexpr int numScales = 10;
+
+    // Note names. Which spelling the UI uses (C# or Db) is presentation
+    // state saved with the project (never an audio parameter); the Key
+    // parameter's own choice names stay as above for hosts.
+    static const juce::Identifier noteNamesFlatsProperty { "noteNamesFlats" };
+    static const juce::StringArray noteNamesSharps { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    static const juce::StringArray noteNamesFlats  { "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" };
+
+    inline juce::String noteName (int pitchClass, bool flats)
+    {
+        return (flats ? noteNamesFlats : noteNamesSharps)[((pitchClass % 12) + 12) % 12];
+    }
+
+    inline bool prefersFlats (const juce::ValueTree& state)
+    {
+        return (bool) state.getProperty (noteNamesFlatsProperty, false);
+    }
     constexpr int scaleDefaultIndex = static_cast<int> (Scale::Chromatic);
 
     // Allowed scale-degree semitone offsets from the key's root, for every
     // scale except Custom (SPEC_DSP.md 6.2's quantiser). Custom uses the
     // noteMask below directly instead (absolute pitch classes, not
     // transposed by key - the usual meaning of a "custom note mask").
-    static const std::array<std::vector<int>, 7> scaleIntervals { {
+    // Indexed by Scale; the Custom entry is unused (Custom reads noteMask).
+    static const std::array<std::vector<int>, numScales> scaleIntervals { {
         { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 }, // Chromatic
         { 0, 2, 4, 5, 7, 9, 11 },                 // Major
         { 0, 2, 3, 5, 7, 8, 10 },                 // Minor (natural)
         { 0, 2, 3, 5, 7, 9, 10 },                 // Dorian
         { 0, 2, 4, 7, 9 },                        // Pentatonic Major
         { 0, 3, 5, 7, 10 },                       // Pentatonic Minor
-        { 0, 3, 5, 6, 7, 10 }                     // Blues (minor blues)
+        { 0, 3, 5, 6, 7, 10 },                    // Blues (minor blues)
+        {},                                       // Custom: uses the note mask
+        { 0, 2, 4, 5, 7, 8, 11 },                 // Harmonic Major (major with a flat 6th)
+        { 0, 2, 3, 5, 7, 8, 11 }                  // Harmonic Minor (minor with a raised 7th)
     } };
 
     constexpr int numNoteMaskSlots = 12;
@@ -197,7 +224,7 @@ namespace Params
         if (scaleIndex == static_cast<int> (Scale::Custom))
             return noteMask[static_cast<size_t> (pitchClass)];
 
-        const auto& intervals = scaleIntervals[static_cast<size_t> (juce::jlimit (0, 6, scaleIndex))];
+        const auto& intervals = scaleIntervals[static_cast<size_t> (juce::jlimit (0, numScales - 1, scaleIndex))];
         const int degreeFromKey = ((pitchClass - keyIndex) % 12 + 12) % 12;
         return std::find (intervals.begin(), intervals.end(), degreeFromKey) != intervals.end();
     }

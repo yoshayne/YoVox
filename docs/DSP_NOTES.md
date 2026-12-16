@@ -243,3 +243,13 @@ Built 2026-12-16. Algorithm in `SPEC_DSP.md` §6.11; parameter IDs in §1.9.
 - **Detune test detail.** The two read heads sit 10 ms apart. At frequencies where 10 ms is an odd number of half-cycles, the heads are out of step during a crossfade, and the copy dips briefly in level. That is a normal, mild trait of two-head shifters, and it's part of what makes a double sound "alive". The pitch test uses 500 Hz (heads in step), so it measures pitch only.
 - **Not tied to any Easy macro.**
 - **Tune by ear:** the 1.37 ratio between the copies, the 20 ms window, and the ±0.6 ms wander are starting values.
+
+## Key/scale picker, Flats/Sharps, Harmonic scales (after M9)
+
+Shayne asked for a key picker with a sharps/flats choice and showed a reference picture. Decisions:
+
+- **Original look.** The function is the same idea (Flats | Sharps, 12 keys in a 3 × 4 grid, scale buttons), but the styling is YoVox's own gold-on-dark buttons (CLAUDE.md §1.1).
+- **Flats/Sharps is presentation state, like `uiMode`.** It is a property on the saved state tree (`noteNamesFlats`), not an audio parameter, so it is never automated and can never change the sound. A test checks no parameter and no audio sample changes. Every place that prints a note name uses `Params::noteName()`: the live readout, the Pitch Studio note view, the strip summary and the picker.
+- **Harmonic Major and Harmonic Minor** were added at the END of the scale list (index 8 and 9, after Custom). The scale parameter stores the index, so old projects keep the scale they had. The quantiser test that checks "nearest allowed note" for every key and scale now also covers these two.
+- **The custom note mask is edited in the key grid** when Scale = Custom, which removes the separate row of 12 small buttons and frees room in the Studio side panel. The 12 `noteMask` parameters are unchanged.
+- In Chromatic the grid is dimmed (the key does nothing there).

@@ -10,7 +10,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `inTrim` (-24..+24 dB), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn` (on by default from M7; ceiling −0.3 dBFS, 1 ms lookahead), `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
 
 ### 1.2 Pitch
-`pitchOn`, `key` (C..B), `scale` (Chromatic, Major, Minor, Dorian, Pentatonic Major/Minor, Blues, Custom), `noteMask[12]`, `retuneSpeed` (0 ms hard/robotic .. 400 ms very natural), `amount` (0..100%), `flexTune` (0..100), `humanize` (0..100), `voiceRange` (Low/Normal/High), `latencyMode` (Low/High-Quality), `refTuning` (A = 415..466 Hz, default 440). `formantShift` is v1.1.
+`pitchOn`, `key` (C..B), `scale` (Chromatic, Major, Minor, Dorian, Pentatonic Major/Minor, Blues, Custom, Harmonic Major, Harmonic Minor; the two Harmonic scales were added after M9 at the end of the list so saved projects keep their scale), `noteMask[12]`, `retuneSpeed` (0 ms hard/robotic .. 400 ms very natural), `amount` (0..100%), `flexTune` (0..100), `humanize` (0..100), `voiceRange` (Low/Normal/High), `latencyMode` (Low/High-Quality), `refTuning` (A = 415..466 Hz, default 440). `formantShift` is v1.1.
 
 ### 1.3 Tone EQ (v1 scope)
 - `eqHpOn`, `eqHpFreq` (20..300 Hz), `eqHpSlope` (12 or 24 dB/oct)

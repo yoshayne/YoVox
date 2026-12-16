@@ -5,10 +5,6 @@
 
 namespace
 {
-    constexpr std::array<const char*, 12> noteNames {
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
-    };
-
     // f0Hz -> nearest equal-tempered note name/octave and signed cents
     // deviation from that note (SPEC_DSP.md 6.2's note formula, M3 scope: no
     // scale target yet, just the nearest chromatic note).
@@ -18,7 +14,7 @@ namespace
         float cents = 0.0f;
     };
 
-    NoteReading nearestNote (float f0Hz, float refTuningHz)
+    NoteReading nearestNote (float f0Hz, float refTuningHz, bool flats)
     {
         const float midiFloat = 69.0f + 12.0f * std::log2 (f0Hz / refTuningHz);
         const int nearestMidi = (int) std::round (midiFloat);
@@ -28,7 +24,7 @@ namespace
         const int octave = nearestMidi / 12 - 1;
 
         NoteReading reading;
-        reading.name = juce::String (noteNames[static_cast<size_t> (noteIndex)]) + juce::String (octave);
+        reading.name = Params::noteName (noteIndex, flats) + juce::String (octave);
         reading.cents = cents;
         return reading;
     }
@@ -70,7 +66,7 @@ void LivePitchDisplay::timerCallback()
 
     if (snapshot.voiced && snapshot.f0Hz > 0.0f)
     {
-        const auto reading = nearestNote (snapshot.f0Hz, refTuningHz);
+        const auto reading = nearestNote (snapshot.f0Hz, refTuningHz, Params::prefersFlats (processorRef.apvts.state));
 
         noteLabel.setText (reading.name, juce::dontSendNotification);
         centsLabel.setText ((reading.cents >= 0.0f ? "+" : "") + juce::String (juce::roundToInt (reading.cents)) + " cents",
@@ -85,7 +81,7 @@ void LivePitchDisplay::timerCallback()
         {
             // Target comes from the quantiser, already snapped to an allowed
             // note - its own nearest-note cents are always ~0 and not shown.
-            const auto targetReading = nearestNote (correction.targetF0Hz, refTuningHz);
+            const auto targetReading = nearestNote (correction.targetF0Hz, refTuningHz, Params::prefersFlats (processorRef.apvts.state));
             targetLabel.setText ("Target: " + targetReading.name, juce::dontSendNotification);
             correctionLabel.setText ((correction.correctionCents >= 0.0f ? "+" : "")
                                           + juce::String (juce::roundToInt (correction.correctionCents)) + " cents applied",

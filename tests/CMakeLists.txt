@@ -23,6 +23,7 @@ target_sources(YoVoxTests
         CleanupTestsM8.cpp
         ExciterTests.cpp
         WidthTestsM9.cpp
+        KeyScalePickerTests.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -42,6 +43,7 @@ target_sources(YoVoxTests
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
         ../source/ui/PitchControls.cpp
+        ../source/ui/KeyScalePicker.cpp
         ../source/ui/PitchNoteView.cpp
         ../source/ui/KeyboardWidget.cpp
         ../source/ui/MeterComponents.cpp

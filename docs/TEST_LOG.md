@@ -295,3 +295,9 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - **Exciter + M9 cloud build, run 49925925035** (manual, Intel Mac + Windows, commit b4eb438): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. This build also contains the Exciter and everything from M7 and M8.
 
 **M9 status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test.**
+
+## Key/scale picker (after M9), local Linux
+
+- "Key and scale picker" tests: all pass. Old scale numbers unchanged; Harmonic Minor (A) = A B C D E F G#, Harmonic Major (C) = C D E F G Ab B; key and scale clicks set the parameters; automation moves the picker; Custom grid toggles notes and never changes the key; Flats changes names (G# to Ab) and the strip summary ("Ab Min") with 0 parameters and 0 audio samples changed; Flats is saved and restored on reload.
+- Quantiser "nearest note" test now covers all 10 scales: 0 wrong.
+- Screenshots of Pitch Quick, Studio and Custom reviewed.

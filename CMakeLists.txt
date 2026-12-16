@@ -67,6 +67,7 @@ target_sources(YoVox
         source/ui/ChainStrip.cpp
         source/ui/LivePitchDisplay.cpp
         source/ui/PitchControls.cpp
+        source/ui/KeyScalePicker.cpp
         source/ui/PitchNoteView.cpp
         source/ui/KeyboardWidget.cpp
         source/ui/MeterComponents.cpp

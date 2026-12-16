@@ -57,7 +57,7 @@ public:
                           65);
 
             int wrong = 0;
-            for (int scale = 0; scale < static_cast<int> (Params::Scale::Custom); ++scale)
+            for (int scale = 0; scale < Params::numScales; ++scale)
             {
                 for (int key = 0; key < 12; ++key)
                 {

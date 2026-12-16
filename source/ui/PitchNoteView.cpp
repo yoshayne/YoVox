@@ -15,9 +15,9 @@ namespace
         return pitchClass == 1 || pitchClass == 3 || pitchClass == 6 || pitchClass == 8 || pitchClass == 10;
     }
 
-    juce::String noteName (int midi)
+    juce::String noteName (int midi, bool flats)
     {
-        return Params::keyChoices[((midi % 12) + 12) % 12] + juce::String (midi / 12 - 1);
+        return Params::noteName (midi, flats) + juce::String (midi / 12 - 1);
     }
 }
 
@@ -135,7 +135,7 @@ void PitchNoteView::paint (juce::Graphics& g)
         {
             g.setColour (note == currentTarget ? juce::Colours::black : juce::Colours::white.withAlpha (0.75f));
             g.setFont (juce::Font (juce::FontOptions (juce::jmin (11.0f, rowHeight - 1.0f))));
-            g.drawText (noteName (note), key.withTrimmedRight (4.0f), juce::Justification::centredRight);
+            g.drawText (noteName (note, Params::prefersFlats (processorRef.apvts.state)), key.withTrimmedRight (4.0f), juce::Justification::centredRight);
         }
     }
 
@@ -217,7 +217,7 @@ void PitchNoteView::paint (juce::Graphics& g)
 
     g.setColour (newest.voiced ? gold : juce::Colours::white.withAlpha (0.5f));
     g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
-    g.drawText (newest.voiced ? "VOICED  -  target " + noteName (newest.targetMidi) : "UNVOICED / NO PITCH",
+    g.drawText (newest.voiced ? "VOICED  -  target " + noteName (newest.targetMidi, Params::prefersFlats (processorRef.apvts.state)) : "UNVOICED / NO PITCH",
                 header, juce::Justification::centredLeft);
 
     g.setColour (juce::Colours::white.withAlpha (0.08f));
