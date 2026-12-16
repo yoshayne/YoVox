@@ -242,4 +242,9 @@ Built and verified locally on Linux (2026-12-16). **No cloud build has been run:
 - **UI verified by screenshot** under Xvfb: Cleanup Quick and Studio, Comp Quick (GR ring and link line) and Studio (effective note and button), De-Ess Studio, Tone Studio with the Low Mid zone shaded, strip summaries.
 - **pluginval** v1.0.4, strictness 5, on the M8 VST3 (Linux, Xvfb): **SUCCESS**.
 
-**M8 status: built and verified locally. Next: Shayne's Ableton test (and the M7 one).**
+- **M8 cloud build, run 49892203914** (manual, Intel Mac + Windows, commit d22eed6):
+  - **Windows: passed** (build, unit tests, pluginval).
+  - **Intel Mac: the build succeeded, but 1 of 111 unit-test checks failed:** the on-screen "Latency 23.1 ms" readout was still blank when the test looked, 120 ms after opening the window. The label was only filled on the editor's first timer tick, and M8's extra views meant the busy shared Mac hadn't delivered that tick in time. Not a sound problem; pluginval did not run on the Mac.
+  - **Fix:** the window now fills the latency label the moment it opens. Tests that wait for timer-driven displays (latency label, strip summaries) now wait until the value appears, for up to 3 s, instead of a fixed short wait. Re-run started on the fixed commit.
+
+**M8 status: built and verified locally. Next: the cloud re-run, then Shayne's Ableton test (and the M7 one).**

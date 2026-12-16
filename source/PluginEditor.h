@@ -36,6 +36,7 @@ private:
     void updateModuleMainArea (Params::ModuleSlot slot);
     void timerCallback() override;
     void updateStripSummaries();
+    void updateLatencyLabel();
 
     // juce::ValueTree::Listener - watches apvts.state for uiMode changes made
     // via state reload/automation/host, not just via modeButton's own click.

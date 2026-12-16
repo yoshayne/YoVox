@@ -37,6 +37,17 @@ namespace
         return dynamic_cast<T*> (root.findChildWithID (id));
     }
 
+    // Runs the message loop until the condition is true, or up to maxMs.
+    // Shared cloud machines can deliver UI timer ticks late, so a test that
+    // waits for a timer-driven display must not rely on a fixed short wait.
+    template <typename Condition>
+    bool waitUntil (Condition condition, int maxMs = 3000)
+    {
+        for (int waited = 0; waited < maxMs && ! condition(); waited += 20)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        return condition();
+    }
+
     // Voice-like test audio: a 170 Hz harmonic tone with an 's'-like burst
     // of high noise every half second.
     void runAudio (YoVoxAudioProcessor& p, double seconds, bool pumpMessages)
@@ -293,13 +304,12 @@ public:
             p.prepareToPlay (fs, 512);
             std::unique_ptr<juce::AudioProcessorEditor> editor (p.createEditor());
             editor->setSize (1040, 820);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (120); // timer at 30 Hz
-
             auto* label = findById<juce::Label> (*editor, "latencyLabel");
             expect (label != nullptr);
             if (label != nullptr)
             {
                 const auto expected = "Latency " + juce::String (1000.0 * p.getLatencySamples() / fs, 1) + " ms";
+                waitUntil ([&] { return label->getText() == expected; });
                 expectEquals (label->getText(), expected);
             }
 
@@ -559,7 +569,9 @@ public:
                 setPlain (p, Params::gateRange, 12.0f);
                 setPlain (p, Params::moduleOnParamId (Params::ModuleSlot::Space), 0.0f);
                 p.setStudioMode (true);
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+                waitUntil ([&] { return strip->isShowingSummaries()
+                                     && strip->getSummary (Params::ModuleSlot::Cleanup) == "Gate 12 dB"
+                                     && strip->getSummary (Params::ModuleSlot::Space) == "Off"; });
                 expect (strip->isShowingSummaries());
 
                 const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");

@@ -123,6 +123,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     setResizable (true, true);
     setResizeLimits (860, 760, 1700, 1300);
     setSize (defaultWidth, defaultHeight);
+    updateLatencyLabel(); // filled straight away, not on the first timer tick
     startTimerHz (30);
 }
 
@@ -131,11 +132,8 @@ YoVoxAudioProcessorEditor::~YoVoxAudioProcessorEditor()
     processorRef.apvts.state.removeListener (this);
 }
 
-void YoVoxAudioProcessorEditor::timerCallback()
+void YoVoxAudioProcessorEditor::updateLatencyLabel()
 {
-    inMeter.setLevelDb (processorRef.getInputPeakDb());
-    outMeter.setLevelDb (processorRef.getOutputPeakDb());
-
     const int latency = processorRef.getLatencySamples();
     if (latency != lastShownLatency)
     {
@@ -143,6 +141,14 @@ void YoVoxAudioProcessorEditor::timerCallback()
         const double ms = 1000.0 * latency / juce::jmax (1.0, processorRef.getCurrentSampleRate());
         latencyLabel.setText ("Latency " + juce::String (ms, 1) + " ms", juce::dontSendNotification);
     }
+}
+
+void YoVoxAudioProcessorEditor::timerCallback()
+{
+    inMeter.setLevelDb (processorRef.getInputPeakDb());
+    outMeter.setLevelDb (processorRef.getOutputPeakDb());
+
+    updateLatencyLabel();
 
     const float gr = processorRef.getLimiterReductionDb();
     limiterReadout.setText (gr > 0.05f ? "-" + juce::String (gr, 1) + " dB" : juce::String(), juce::dontSendNotification);
