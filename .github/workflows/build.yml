@@ -11,16 +11,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The Mac build runs on GitHub's Intel Mac machines (macos-26-intel,
-        # same macOS 26 image as macos-latest) since 2026-12-15: the Apple
-        # Silicon pool (macos-latest) repeatedly had no free machine and
-        # cancelled the job. The plugin is still a universal binary (Apple
-        # Silicon + Intel); "Verify universal binary" below checks it.
-        # Shayne's decision; switch back to macos-latest once that pool is
-        # reliable again.
+        # The Mac plugin is built twice, once on each kind of GitHub Mac
+        # (Shayne's decision, 2026-12-16). Both builds are the same universal
+        # plugin (Apple Silicon + Intel inside; "Verify universal binary"
+        # checks it), but each machine can only run its own half, so this way
+        # the unit tests and pluginval run natively on both chip types. If
+        # one pool has no free machine (the Apple Silicon one failed to start
+        # three times on 2026-12-15), the other still delivers a download.
         include:
+          - os: macos-latest
+            artifact: YoVox-macOS-built-on-AppleSilicon
           - os: macos-26-intel
-            artifact: YoVox-macOS
+            artifact: YoVox-macOS-built-on-Intel
           - os: windows-latest
             artifact: YoVox-windows-latest
 
@@ -109,6 +111,29 @@ jobs:
           pluginval_dir/pluginval.app/Contents/MacOS/pluginval \
             --strictness-level 5 \
             --validate "build/YoVox_artefacts/Release/VST3/YoVox.vst3"
+
+      # COPY_PLUGIN_AFTER_BUILD installed the AU into ~/Library/Audio/
+      # Plug-Ins/Components, but macOS only lists a new AU once its
+      # registration service has rescanned. On the Intel machine pluginval
+      # ran before that and reported "No types found". Restart the service
+      # and wait (up to 60 s) until Apple's own auval lists YoVox, then run
+      # auval's full validation as an extra check.
+      - name: Register AU with macOS
+        if: runner.os == 'macOS'
+        run: |
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          for attempt in $(seq 1 12); do
+            if auval -a 2>/dev/null | grep -q "Yvx1 Roms"; then
+              echo "AU registered after $attempt check(s)"
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "::error::macOS never listed the YoVox AU (aufx Yvx1 Roms)"
+              exit 1
+            fi
+            sleep 5
+          done
+          auval -v aufx Yvx1 Roms
 
       - name: Run pluginval on AU (macOS)
         if: runner.os == 'macOS'

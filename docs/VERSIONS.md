@@ -37,11 +37,15 @@ Per `CLAUDE.md` §0.2 and the Open Questions list: the JUCE commercial/indie/per
 
 ## GitHub Actions
 
-CI uses `macos-26-intel` (Intel, macOS 26; since 2026-12-15, see below) and `windows-latest` runner images (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
+CI uses `macos-latest` (Apple Silicon), `macos-26-intel` (Intel, macOS 26) and `windows-latest` runner images (see the Mac build machine notes below) (GitHub-hosted, auto-updating) with current major versions of `actions/checkout` (v4) and `actions/upload-artifact` (v4). These aren't pinned to a specific minor/patch — GitHub's runner images and these actions are maintained as moving targets by design, and `CLAUDE.md` doesn't ask us to pin them further. If a CI run fails due to a runner-image or action change, fix it then and note it here.
 
 ### Mac build machine (2026-12-15)
 
 On 2026-12-15 GitHub cancelled three attempts at the `macos-latest` job (Apple Silicon, macOS 26 arm64) with "The job was not acquired by Runner of type hosted even after multiple attempts". GitHub's own notice said capacity was constrained for macOS arm64 runners. With Shayne's approval, the Mac job now runs on `macos-26-intel`. That is the same macOS 26 image on Intel, listed as a standard runner in the actions/runner-images README checked that day; the `-large`/`-xlarge` labels are paid larger runners and are not used.
 
 The plugin is still universal (`CMAKE_OSX_ARCHITECTURES "arm64;x86_64"`, cross-compiled by Xcode), and a new CI step checks with `lipo -archs` that every bundle has both slices. One limit: pluginval and the unit tests on that machine exercise only the Intel slice. Switch back to `macos-latest` once the Apple Silicon pool is reliable again. GitHub has said Intel images are being phased out, so check the runner-images README before relying on this long-term.
+
+**2026-12-16 update.** With Shayne's go-ahead, the Mac plugin is now built on both machines: `macos-latest` (Apple Silicon) and `macos-26-intel`. Each build makes the same universal plugin. Building on both runs the unit tests and pluginval natively on each chip type, and when one pool has no free machine the other still produces a download (artifacts `YoVox-macOS-built-on-AppleSilicon` and `YoVox-macOS-built-on-Intel`).
+
+The first two Intel runs (49612127170, 49646021251) failed only at "Run pluginval on AU". pluginval reported "No types found": macOS had not yet registered the freshly installed AU. A new step, "Register AU with macOS", restarts `AudioComponentRegistrar` and waits up to 60 s for `auval -a` to list `aufx Yvx1 Roms`, then runs Apple's `auval -v` as an extra check. The build, unit tests, universal-binary check and VST3 pluginval all passed in both of those runs.
 
