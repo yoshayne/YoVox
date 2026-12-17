@@ -15,7 +15,10 @@
 // names are set to those values, and everything else in the group goes back
 // to its default. So a preset always sounds the same, whatever was set
 // before. It never touches a parameter outside its group (other modules,
-// macros, Mix, gains, pitch), and it turns its own module(s) on.
+// the Easy macros, Mix, gains, pitch), and it turns its own module(s) on.
+// Dynamics also sets the Comp and De-Ess Quick knobs (the intensity
+// macros): every Dynamics preset puts Compression at 100%, so you hear the
+// preset's settings exactly, and Start Fresh puts it back to 65%.
 //
 // Names are YoVox's own vibe words (CLAUDE.md 1.1 and the preset-naming note).
 // Values are first-pass starting points, to be tuned by ear.

@@ -4,6 +4,7 @@
 #include "ui/ChainStrip.h"
 #include "ui/ModulePresetBar.h"
 #include "ui/ModuleQuickViews.h"
+#include "ui/ModuleStudioViews.h"
 
 #include <juce_core/juce_core.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -167,10 +168,29 @@ public:
 
             for (const auto& id : { Params::inTrim, Params::outGain, Params::mix, Params::bypass, Params::limiterOn, Params::latencyMode,
                                     Params::macroCleanHype, Params::macroNaturalHardTune, Params::macroDryWetSpace,
-                                    Params::quickCompIntensity, Params::quickDeEssIntensity, Params::key, Params::scale,
+                                    Params::key, Params::scale,
                                     Params::retuneSpeed, Params::amount, Params::gateThresh, Params::breathAmount,
                                     Params::dblAmount, Params::stereoSpread })
                 expect (all.count (id) == 0, id + " must not be in a module preset");
+
+            // The Comp and De-Ess Quick knobs belong to Dynamics.
+            const auto& dyn = ModulePresets::parameterIds (Group::Dynamics);
+            expect (dyn.contains (Params::quickCompIntensity) && dyn.contains (Params::quickDeEssIntensity));
+        }
+
+        beginTest ("Dynamics presets set the Compression knob to 100%, so they sound exactly as set; Start Fresh puts it back");
+        {
+            YoVoxAudioProcessor p;
+            const auto& list = ModulePresets::presets (Group::Dynamics);
+            for (int i = 1; i < (int) list.size(); ++i)
+            {
+                ModulePresets::apply (p.apvts, Group::Dynamics, i);
+                if (list[(size_t) i].name != "S Tamer")
+                    expectWithinAbsoluteError (plainValue (p, Params::quickCompIntensity), 100.0f, 0.01f, list[(size_t) i].name);
+            }
+            ModulePresets::apply (p.apvts, Group::Dynamics, 0);
+            expectWithinAbsoluteError (plainValue (p, Params::quickCompIntensity), Params::quickCompIntensityDefault, 0.01f);
+            expectWithinAbsoluteError (plainValue (p, Params::quickDeEssIntensity), Params::quickDeEssIntensityDefault, 0.01f);
         }
 
         beginTest ("A preset changes only its own module, sets every one of its parameters, and is recognised afterwards");
@@ -365,6 +385,30 @@ public:
                         expect (bar->getBounds().getBottom() <= editor->getHeight() && ! bar->getBounds().isEmpty());
                     }
                 }
+            }
+
+            // Picking a Dynamics preset moves the knobs you can see, in both modes.
+            auto* compQuick = dynamic_cast<CompQuickView*> (findById (*editor, "compQuickView"));
+            auto* compStudio = dynamic_cast<CompStudioView*> (findById (*editor, "compStudioView"));
+            expect (compQuick != nullptr && compStudio != nullptr);
+            if (compQuick != nullptr && compStudio != nullptr)
+            {
+                const int punch = ModulePresets::presetNames (Group::Dynamics).indexOf ("Punch Lane");
+                strip->setSelectedModule (S::Comp);
+                p.setStudioMode (false);
+                bar->getBox().setSelectedId (punch + 1, juce::sendNotificationSync);
+                waitFor ([&] { return std::abs (compQuick->getIntensityKnob().getValue() - 100.0) < 0.01; });
+                expectWithinAbsoluteError (compQuick->getIntensityKnob().getValue(), 100.0, 0.01, "Quick Compression knob");
+                expectEquals (compQuick->getStyleBox().getSelectedItemIndex(), (int) Params::CompStyle::VcaFet);
+
+                p.setStudioMode (true);
+                waitFor ([&] { return compStudio->isVisible(); });
+                expectWithinAbsoluteError (compStudio->getKnob (CompStudioView::threshold).getValue(), -18.0, 0.01, "Studio Threshold");
+                expectWithinAbsoluteError (compStudio->getKnob (CompStudioView::ratio).getValue(), 5.0, 0.05, "Studio Ratio");
+                expectWithinAbsoluteError (compStudio->getKnob (CompStudioView::attack).getValue(), 1.5, 0.05, "Studio Attack");
+                expectWithinAbsoluteError (compStudio->getKnob (CompStudioView::makeup).getValue(), 4.0, 0.01, "Studio Makeup");
+                render (p, voiceLike (9600));
+                expectWithinAbsoluteError ((double) p.getCompEffectiveRatio(), 5.0, 0.05, "the engine uses the full ratio");
             }
 
             strip->setSelectedModule (S::DeEss);

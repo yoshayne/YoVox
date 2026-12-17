@@ -398,3 +398,8 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Old sounds bit-identical: Clean compressor, Tape/Tube/Soft Clip, Room reverb (hashes in M11a/M11b). FX at Mix 0 or off: bit-exact.
 - Latency unchanged through all of M11: 1109 samples Low (23.1 ms at 48 kHz), 2109 High Quality.
 - Not yet tested in Ableton by Shayne; no cloud (Mac/Windows) build yet for M10 or M11.
+
+## After M11 — Dynamics presets set the Compression knob, local Linux
+
+- Every Dynamics preset except S Tamer sets Compression to 100%; Start Fresh restores 65% / 100%. Picking Punch Lane from the menu: Quick Compression 100%, Style VCA + FET; Studio Threshold −18, Ratio 5.0, Attack 1.5 ms, Makeup 4 dB; the engine's ratio 5.0.
+- Full suite exit 0.

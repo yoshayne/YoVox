@@ -117,7 +117,8 @@ Factory and user presets store all parameters, macro positions, and `uiMode`. A 
 ### 6.1 Module presets (M11d, built 2026-12-17)
 
 A "… presets" menu with < and > buttons sits at the top right of the Tone, Comp, De-Ess, Saturate, FX and Space panels, in both Quick and Studio. Comp and De-Ess share one **Dynamics** menu. There are five menus: Dynamics, Tone, Saturate, Space, FX (55 presets in all; the list is in `docs/PRESETS.md`).
-- A module preset sets **every** parameter of its own module: the values it names, and the defaults for the rest. So it always sounds the same, whatever was set before. It never touches another module, the macros, Mix, the gains or pitch, and it turns its own module on.
+- A module preset sets **every** parameter of its own module: the values it names, and the defaults for the rest. So it always sounds the same, whatever was set before. It never touches another module, the Easy macros, Mix, the gains or pitch, and it turns its own module on.
+- **Dynamics also sets the Comp and De-Ess Quick knobs** (Shayne's Ableton test, 2026-12-17: the presets seemed to change nothing in Quick). Every Dynamics preset puts Compression at 100%, so the preset is heard exactly as set and the knob visibly moves; turn it down to taste. Start Fresh puts it back to 65%.
 - Each menu starts with **Start Fresh** (the module's defaults). While the module's settings still match a preset, the menu shows its name; after any change it shows **Custom**.
 - Module presets are not stored separately: the project saves the parameters, and the menu recognises the preset from them.
 

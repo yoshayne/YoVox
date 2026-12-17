@@ -323,3 +323,9 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 - **Picking a preset turns its module on**, so you hear it straight away. It never touches another module, the Easy macros, the intensity macros, Mix, the gains or pitch.
 - **Each change is one host gesture**, so automation write records presets cleanly. Switching needs nothing new in the engine: the existing smoothing and the type fades (compressor style, saturation, reverb and FX types) keep it click-free.
 - Values are first-pass starting points, to be tuned by ear.
+
+## After M11 — Dynamics presets set the Compression knob (Shayne, 2026-12-17)
+
+- **Shayne's Ableton test:** the compressor presets seemed to change nothing. In Quick mode the Comp panel's main control is the Compression knob (`quickCompIntensity`), which the presets didn't touch, so only the Style menu moved. The knob also sat at its 65% default, which scales the ratio and makeup, so presets didn't sound as designed (Rap Upfront's 8:1 ran at 5.2:1).
+- **Fix:** the Dynamics group now includes the Comp and De-Ess Quick knobs (`quickCompIntensity`, `quickDeEssIntensity`). Every Dynamics preset sets Compression to 100% (S Tamer, a de-ess preset, leaves it at 65%); Start Fresh puts both back to their defaults. These are module intensity knobs, so presets still never touch the Easy macros.
+- The Studio knobs did already follow the presets; a new UI test checks both the Quick knob and the Studio knobs, and that the engine then runs the preset's full ratio.

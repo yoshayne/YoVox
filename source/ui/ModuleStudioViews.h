@@ -123,6 +123,9 @@ public:
     explicit CompStudioView (YoVoxAudioProcessor&);
     void resized() override;
 
+    enum { threshold, ratio, attack, release, knee, makeup, mix, sidechain, numKnobs };
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }   // for tests
+
 private:
     void timerCallback() override;
 
@@ -132,7 +135,6 @@ private:
     juce::Label intensityNote, effectiveNote;
     juce::TextButton useFullyButton { "Use these settings fully" };
 
-    enum { threshold, ratio, attack, release, knee, makeup, mix, sidechain, numKnobs };
     std::array<juce::Slider, numKnobs> knobs;
     std::array<juce::Label, numKnobs> knobLabels;
     std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> knobAttachments;

@@ -29,7 +29,8 @@ namespace
             case Group::Dynamics:
                 ids.addArray ({ compStyle, compThresh, compRatio, compAttack, compRelease, compAutoRelease,
                                 compKnee, compMakeup, compMix, scHPF,
-                                dsThresh, dsFreq, dsRange, dsMode });
+                                dsThresh, dsFreq, dsRange, dsMode,
+                                quickCompIntensity, quickDeEssIntensity });   // the Comp and De-Ess Quick knobs
                 break;
 
             case Group::Tone:
@@ -76,8 +77,24 @@ namespace
             { "Rap Upfront",   { { compStyle, style (S::Fet) },     { compThresh, -24.0f }, { compRatio, 8.0f }, { compAttack, 1.0f },  { compRelease, 50.0f },  { compMakeup, 7.0f }, { dsThresh, -44.0f }, { dsFreq, 7000.0f } } },
             { "Soft Ballad",   { { compStyle, style (S::OptoFet) }, { compThresh, -20.0f }, { compRatio, 2.5f }, { compAttack, 20.0f }, { compRelease, 250.0f }, { compKnee, 10.0f }, { compMakeup, 3.0f }, { dsThresh, -38.0f } } },
             { "Parallel Squash", { { compStyle, style (S::Fet) },   { compThresh, -36.0f }, { compRatio, 12.0f }, { compAttack, 0.5f }, { compRelease, 60.0f },  { compMakeup, 12.0f }, { compMix, 35.0f } } },
-            { "S Tamer",       { { dsThresh, -46.0f }, { dsFreq, 7500.0f }, { dsRange, 12.0f } } },
+            { "S Tamer",       { { dsThresh, -46.0f }, { dsFreq, 7500.0f }, { dsRange, 12.0f }, { quickCompIntensity, quickCompIntensityDefault } } },
         };
+    }
+
+    // The Compression knob scales the ratio and makeup, so a preset sets it
+    // to 100% (the preset's settings exactly) unless the preset says
+    // otherwise. Start Fresh puts it back to its default like everything else.
+    std::vector<Preset> withFullCompression (std::vector<Preset> list)
+    {
+        for (size_t i = 1; i < list.size(); ++i)
+        {
+            bool named = false;
+            for (const auto& value : list[i].values)
+                named = named || value.first == Params::quickCompIntensity;
+            if (! named)
+                list[i].values.push_back ({ Params::quickCompIntensity, 100.0f });
+        }
+        return list;
     }
 
     std::vector<Preset> makeTone()
@@ -183,7 +200,7 @@ namespace
     const std::vector<Preset>& table (Group g)
     {
         static const std::array<std::vector<Preset>, numGroups> tables {
-            makeDynamics(), makeTone(), makeSaturate(), makeSpace(), makeFx()
+            withFullCompression (makeDynamics()), makeTone(), makeSaturate(), makeSpace(), makeFx()
         };
         return tables[static_cast<size_t> (juce::jlimit (0, numGroups - 1, static_cast<int> (g)))];
     }

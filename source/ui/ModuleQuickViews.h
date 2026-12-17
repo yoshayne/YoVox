@@ -74,6 +74,8 @@ public:
     explicit CompQuickView (YoVoxAudioProcessor&);
     void paint (juce::Graphics&) override;
     void resized() override;
+    juce::Slider& getIntensityKnob() { return intensityKnob; }   // for tests
+    juce::ComboBox& getStyleBox() { return styleBox; }
 
     // "Studio: 4:1 at -18 dB -> 2.9:1 at -18 dB now" (from the engine).
     juce::String getLinkText() const { return linkNote.getText(); }
