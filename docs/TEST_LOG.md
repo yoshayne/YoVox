@@ -369,3 +369,15 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Every type stable at maximum Size and Decay (tail falls, bounded, finite). Switching type every 160 ms: largest sample step 0.037 (types on their own 0.071), no clicks. Same output at any buffer size. Latency unchanged; types saved with the project.
 - CPU (one core): Saturate 4x stereo, Tape 2.05%, Tube 2.04%, Soft Clip 1.45%, Grit 2.33%, Rich Tube 3.13%, Warm Tape 2.18%. Reverb 0.26–0.35% for every type.
 - Full suite exit 0. pluginval strictness 5: SUCCESS.
+
+## M11c — FX module, local Linux (Release, 48 kHz)
+
+- Mix 0 (the default) and FX off: bit-exact against FX absent. Turning on and off mid-note: no clicks.
+- Modulation spread off a steady 1 kHz tone (sidebands, dB): Chorus −12.9, Phaser −39.8, Telephone −50.3, Tape −24.0, Amp −50.3, Motion −48.8, Unison −4.1.
+- Telephone at Amount 50: 100 Hz −49.1, 1 kHz +6.8, 8 kHz −33.3 dB. Tape: 10 kHz −4.7 dB with 1 kHz unchanged.
+- Amp at Amount 80: THD −6.8 dB; alias −151.8 dB (300 Hz tone) and −64.6 dB (2.5 kHz tone); 1 kHz +9.6 dB, 10 kHz −23.6 dB.
+- Phaser: the 900 Hz band moves 9.5 dB over a sweep. Motion: the left/right balance swings −5.5 to +5.5 dB. Left/right correlation: Chorus 0.76, Unison 0.49.
+- Level at Mix 100 vs dry (voice-like test signal): Chorus +0.8, Phaser −2.2, Telephone −3.8, Tape −1.4, Amp −1.7, Motion 0.0, Unison −3.6 dB.
+- Switching effect every 107 ms (with Amount jumping too): largest sample step 0.081 vs 0.083 steady, no clicks; loud input stays bounded. Same output at any buffer size. Latency unchanged (1109 / 2109); FX settings saved with the project.
+- CPU (one core, stereo): Chorus 0.67%, Phaser 0.50%, Telephone 0.30%, Tape 0.50%, Amp 0.56%, Motion 0.27%, Unison 1.90%.
+- Full suite exit 0.

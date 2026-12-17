@@ -154,6 +154,33 @@ private:
 };
 
 //==============================================================================
+// FX (M11): the effect type (with a one-line description), Amount and Mix.
+// Every control is a view of its own parameter.
+class FxQuickView final : public juce::Component,
+                          private juce::Timer
+{
+public:
+    explicit FxQuickView (YoVoxAudioProcessor&);
+    void resized() override;
+
+    juce::ComboBox& getTypeBox() { return typeBox; }
+    juce::Slider& getAmountKnob() { return amountKnob; }
+    juce::Slider& getMixKnob() { return mixKnob; }
+    juce::String getDescription() const { return description.getText(); }
+
+private:
+    void timerCallback() override;
+
+    YoVoxAudioProcessor& processor;
+    juce::ComboBox typeBox;
+    juce::Label typeLabel, description;
+    std::unique_ptr<ControlStyle::ComboAttachment> typeAttachment;
+    juce::Slider amountKnob, mixKnob;
+    juce::Label amountLabel, mixLabel;
+    std::unique_ptr<ControlStyle::SliderAttachment> amountAttachment, mixAttachment;
+};
+
+//==============================================================================
 // Space: a Reverb/Delay selector, then Mix, Decay (Feedback for the delay),
 // Pre-Delay (Time for the delay) and Duck for the selected effect. The
 // selector is presentation state; every knob is a view of that effect's

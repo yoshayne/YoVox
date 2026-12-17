@@ -27,6 +27,7 @@ target_sources(YoVoxTests
         DynamicEqTestsM10.cpp
         CompStyleTestsM11.cpp
         CharacterTestsM11.cpp
+        FxTestsM11.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -40,6 +41,7 @@ target_sources(YoVoxTests
         ../source/dsp/Saturator.cpp
         ../source/dsp/Exciter.cpp
         ../source/dsp/Width.cpp
+        ../source/dsp/FxModule.cpp
         ../source/dsp/Reverb.cpp
         ../source/dsp/Delay.cpp
         ../source/dsp/Space.cpp

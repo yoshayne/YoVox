@@ -61,17 +61,19 @@ namespace Params
     // createParameterLayout) so existing parameters keep their positions.
     // Width (M9) sits between Saturate and Space in the chain; its parameter
     // is also added at the end, for the same reason.
-    enum class ModuleSlot { Cleanup, Pitch, Tone, Comp, DeEss, Saturate, Width, Space, count };
+    // FX (M11) sits between Width and Space; its parameters are added at the
+    // end too.
+    enum class ModuleSlot { Cleanup, Pitch, Tone, Comp, DeEss, Saturate, Width, Fx, Space, count };
     constexpr int numModuleSlots = static_cast<int> (ModuleSlot::count);
 
     static const std::array<juce::String, numModuleSlots> moduleOnParamIds {
         juce::String ("cleanupOn"), juce::String ("pitchOn"), juce::String ("toneOn"), juce::String ("compOn"),
-        juce::String ("deEssOn"), juce::String ("saturateOn"), juce::String ("widthOn"), juce::String ("spaceOn")
+        juce::String ("deEssOn"), juce::String ("saturateOn"), juce::String ("widthOn"), juce::String ("fxOn"), juce::String ("spaceOn")
     };
 
     static const std::array<juce::String, numModuleSlots> moduleDisplayNames {
         juce::String ("Cleanup"), juce::String ("Pitch"), juce::String ("Tone"), juce::String ("Comp"),
-        juce::String ("De-Ess"), juce::String ("Saturate"), juce::String ("Width"), juce::String ("Space")
+        juce::String ("De-Ess"), juce::String ("Saturate"), juce::String ("Width"), juce::String ("FX"), juce::String ("Space")
     };
 
     // What to show in the module's work area until its real milestone lands.
@@ -79,7 +81,7 @@ namespace Params
     // shown; they're kept only so the array stays indexed by ModuleSlot.
     static const std::array<juce::String, numModuleSlots> moduleComingInMilestone {
         juce::String ("M8"), juce::String ("M4"), juce::String ("M6a"), juce::String ("M6c"),
-        juce::String ("M6d"), juce::String ("M7"), juce::String ("M9"), juce::String ("M7")
+        juce::String ("M6d"), juce::String ("M7"), juce::String ("M9"), juce::String ("M11"), juce::String ("M7")
     };
 
     inline const juce::String& moduleOnParamId (ModuleSlot slot)
@@ -437,6 +439,30 @@ static const juce::StringArray compStyleDescriptions {
     static const juce::String revDuck     { "revDuck" };
     static const juce::String revType     { "revType" };      // M11
 
+    // --- FX (M11; SPEC_DSP.md 1.11, 6.13) -------------------------------------
+    static const juce::String fxType   { "fxType" };
+    static const juce::String fxAmount { "fxAmount" };
+    static const juce::String fxSpeed  { "fxSpeed" };
+    static const juce::String fxTone   { "fxTone" };
+    static const juce::String fxMix    { "fxMix" };
+
+    enum class FxType { Chorus = 0, Phaser, Telephone, Tape, Amp, Motion, Unison };
+    static const juce::StringArray fxTypeChoices { "Chorus", "Phaser", "Telephone", "Tape", "Amp", "Motion", "Unison" };
+    constexpr int numFxTypes = 7;
+    static const juce::StringArray fxTypeDescriptions {
+        "Chorus: three gently moving copies around the voice for a lush, shimmering widening.",
+        "Phaser: a sweeping notch filter, left and right moving apart.",
+        "Telephone: a narrow, slightly driven lo-fi band, like a voice on a phone line.",
+        "Tape: wow and flutter, soft saturation and a rolled-off top, like an old tape machine.",
+        "Amp: a driven guitar-amp style tone with a speaker-cabinet voicing.",
+        "Motion: the voice drifts gently across the stereo field while a soft filter sweeps.",
+        "Unison: four detuned copies spread across the stereo field, like a section singing along." };
+    constexpr float fxAmountDefault = 50.0f;
+    constexpr float fxSpeedDefault = 50.0f;   // 50 = the effect's natural speed
+    constexpr float fxToneDefault = 50.0f;    // 50 = neutral
+    constexpr float fxMixDefault = 0.0f;      // like Double: nothing until you turn it up
+    constexpr float fxToneMaxDb = 8.0f;
+
     // Reverb types (M11). Room is the original M7 reverb.
     enum class ReverbType { Room = 0, LargeRoom, Hall, DarkHall, Plate, Digital, Ambience, Massive };
     static const juce::StringArray revTypeChoices { "Room", "Large Room", "Hall", "Dark Hall", "Plate", "Digital", "Ambience", "Massive" };
@@ -620,9 +646,9 @@ static const juce::StringArray compStyleDescriptions {
             juce::ParameterID { latencyMode, currentStateVersion }, "Latency Mode",
             latencyModeChoices, latencyModeDefaultIndex));
 
-        // cleanupOn and widthOn are added at the end of the layout instead.
+        // cleanupOn, widthOn and fxOn are added at the end of the layout instead.
         for (int i = 1; i < numModuleSlots; ++i)
-            if (i != static_cast<int> (ModuleSlot::Width))
+            if (i != static_cast<int> (ModuleSlot::Width) && i != static_cast<int> (ModuleSlot::Fx))
                 addBool (moduleOnParamIds[static_cast<size_t> (i)], moduleDisplayNames[static_cast<size_t> (i)] + " On", true);
 
         addPercentFloat (macroCleanHype, "Clean / Hype", macroCleanHypeDefault);
@@ -817,6 +843,15 @@ static const juce::StringArray compStyleDescriptions {
         // Reverb type (M11), at the end for the same reason.
         params.push_back (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { revType, currentStateVersion }, "Reverb Type", revTypeChoices, 0));
+
+        // FX module (M11), at the end for the same reason.
+        addBool (moduleOnParamId (ModuleSlot::Fx), "FX On", true);
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { fxType, currentStateVersion }, "FX Type", fxTypeChoices, 0));
+        addPercentFloat (fxAmount, "FX Amount", fxAmountDefault);
+        addPercentFloat (fxSpeed, "FX Speed", fxSpeedDefault);
+        addPercentFloat (fxTone, "FX Tone", fxToneDefault);
+        addPercentFloat (fxMix, "FX Mix", fxMixDefault);
 
         return { params.begin(), params.end() };
     }

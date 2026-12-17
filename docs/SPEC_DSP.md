@@ -56,7 +56,10 @@ After Saturate, before Space. Final IDs (built in M9):
 ### 1.10 Dynamic EQ bands (M10; added 2026-12-16)
 Per Tone band n = 1..5 (final IDs, M10): `eqB{n}Dyn` (on/off, default off), `eqB{n}DynThresh` (−60..0 dBFS, default −24), `eqB{n}DynRange` (−18..+18 dB, default −6; negative cuts, positive boosts), `eqB{n}DynAttack` (0.5..200 ms, default 10), `eqB{n}DynRelease` (10..2000 ms, default 150). Appended at the end of the parameter list. With `eqB{n}Dyn` off the band is exactly the static M6 band.
 
-Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`, plus `cleanupOn` and `widthOn` from M8/M9). New parameters are only ever added, never renamed, so saved projects keep loading. All audio parameters are automatable.
+### 1.11 FX (M11c; added 2026-12-17)
+`fxOn` (default on), `fxType` (Chorus, Phaser, Telephone, Tape, Amp, Motion, Unison; default Chorus), `fxAmount` (0..100%, default 50), `fxSpeed` (0..100%, default 50 = the effect's natural speed), `fxTone` (0..100%, default 50 = flat; ±8 dB high shelf at 2.5 kHz), `fxMix` (0..100%, **default 0**, so a new instance and every old project sound exactly as before). Appended at the end of the parameter list.
+
+Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`, plus `cleanupOn`, `widthOn` and `fxOn` from M8/M9/M11). New parameters are only ever added, never renamed, so saved projects keep loading. All audio parameters are automatable.
 
 ---
 
@@ -240,6 +243,19 @@ A band switched to dynamic changes its gain with the level in its own frequency 
 - **Applying it:** through the EQ's own coefficient updates. These sit on a fixed grid that continues across blocks: every 16 samples, and every 4 samples for dynamic bands while any band is dynamic. So any buffer size gives the same output, and fast attacks don't step audibly. Coefficients use the level measured up to each grid point (at most 4 samples behind). Switching Dynamic on or off glides over 30 ms.
 - **Display:** the engine publishes each band's live change once per block; the Studio graph draws the live curve and a marker from the set gain to the live gain, and the band panel reads "Now −3.2 dB".
 Automatic resonance suppression is v1.1.
+
+### 6.13 FX (M11c)
+One effect at a time, between Width and Space, with **zero latency**. Mix 0 or FX off is bit-exact (the module is skipped). Built in M11c (`dsp/FxModule.*`):
+- **Chorus:** three voices read from a short history at 10/15/20 ms, each swept by up to 3 ms × Amount at slightly different rates and phases, left and right in opposite phase. Speed 0.1–4 Hz (natural 0.8).
+- **Phaser:** six first-order allpass stages swept 300 Hz × 2^(sweep) over up to 3 octaves, feedback 0.2–0.7 with Amount, left and right a quarter-cycle apart. Speed 0.04–2 Hz (natural 0.3).
+- **Telephone:** 4th-order high-pass 300→700 Hz and low-pass 3.4→2.1 kHz (narrower with Amount), gentle tanh drive and make-up. Doesn't move, so Speed does nothing.
+- **Tape:** a tiny delay modulated by wow (slow, up to 1.2 ms) and flutter (6.3 Hz, 0.06 ms), soft saturation, and a top roll-off 12→6 kHz. Speed 0.15–2.5 Hz (natural 0.6).
+- **Amp:** high-pass 110 Hz, drive 6–36 dB into an anti-aliased (first-order ADAA) biased tanh, a speaker voicing (4th-order low-pass 4.8 kHz, +3 dB bell at 1.6 kHz, high-pass 90 Hz) and level normalisation. Doesn't move.
+- **Motion:** an equal-power left/right drift (up to ±70% × Amount) plus a soft bell (+5 dB × Amount) sweeping 700–2800 Hz, with the opposite channel moving the other way. Speed 0.04–2 Hz (natural 0.25).
+- **Unison:** four small pitch shifters (30 ms windows) at ±25 cents × Amount with slow drift, centred at 9/14/19/25 ms and panned −1, +1, −0.5, +0.5. Speed changes the drift, 0.03–1.5 Hz (natural 0.2).
+- **Tone:** a 2.5 kHz high shelf on the effect, skipped when flat.
+- **Switching:** the type changes by fading the effect out (25 ms), clearing it and fading the new one in. Turning FX on or off fades too. Mix glides over 30 ms and Amount over 50 ms. Filters update on a 32-sample grid that continues across blocks, so any buffer size gives the same output.
+- **Output:** dry + fade × mix × (effect − dry). At Mix 100 each effect stays within about ±4.5 dB of the dry level.
 
 ### 6.9 Output
 Output gain and optional brickwall safety limiter with short lookahead (counted in constant latency). Publish input, output, and gain-reduction meters via lock-free paths.

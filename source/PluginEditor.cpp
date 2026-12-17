@@ -10,8 +10,8 @@ namespace
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
       pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
-      cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), widthQuickView (p), spaceQuickView (p),
-      cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), widthStudioView (p), spaceStudioView (p),
+      cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), widthQuickView (p), fxQuickView (p), spaceQuickView (p),
+      cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), widthStudioView (p), fxStudioView (p), spaceStudioView (p),
       easyControls (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
@@ -63,6 +63,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         { &deEssQuickView, "deEssQuickView" },       { &deEssStudioView, "deEssStudioView" },
         { &saturateQuickView, "saturateQuickView" }, { &saturateStudioView, "saturateStudioView" },
         { &widthQuickView, "widthQuickView" },       { &widthStudioView, "widthStudioView" },
+        { &fxQuickView, "fxQuickView" },             { &fxStudioView, "fxStudioView" },
         { &spaceQuickView, "spaceQuickView" },       { &spaceStudioView, "spaceStudioView" } };
 
     for (auto [view, id] : views)
@@ -254,6 +255,19 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
                     parts.add ("Ex " + juce::String (juce::roundToInt (value (Params::satExcite))));
                 break;
 
+            case Slot::Fx:
+                if (value (Params::fxMix) > 0.05f)
+                {
+                    const int type = juce::jlimit (0, Params::numFxTypes - 1, (int) std::round (value (Params::fxType)));
+                    parts.add (Params::fxTypeChoices[type]);
+                    parts.add (percent (value (Params::fxMix)));
+                }
+                else
+                {
+                    parts.add ("No effect");
+                }
+                break;
+
             case Slot::Width:
                 if (value (Params::dblAmount) > 0.05f)
                 {
@@ -325,6 +339,8 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
     saturateStudioView.setVisible (is (Params::ModuleSlot::Saturate) && studio);
     widthQuickView.setVisible (is (Params::ModuleSlot::Width) && ! studio);
     widthStudioView.setVisible (is (Params::ModuleSlot::Width) && studio);
+    fxQuickView.setVisible (is (Params::ModuleSlot::Fx) && ! studio);
+    fxStudioView.setVisible (is (Params::ModuleSlot::Fx) && studio);
     spaceQuickView.setVisible (is (Params::ModuleSlot::Space) && ! studio);
     spaceStudioView.setVisible (is (Params::ModuleSlot::Space) && studio);
 
@@ -395,9 +411,9 @@ void YoVoxAudioProcessorEditor::resized()
     moduleMainAreaLabel.setBounds (moduleMainArea);
 
     for (auto* view : std::initializer_list<juce::Component*> { &cleanupQuickView, &toneQuickView, &compQuickView, &deEssQuickView,
-                                                                 &saturateQuickView, &widthQuickView, &spaceQuickView, &cleanupStudioView,
+                                                                 &saturateQuickView, &widthQuickView, &fxQuickView, &spaceQuickView, &cleanupStudioView,
                                                                  &toneStudioView, &compStudioView, &deEssStudioView,
-                                                                 &saturateStudioView, &widthStudioView, &spaceStudioView })
+                                                                 &saturateStudioView, &widthStudioView, &fxStudioView, &spaceStudioView })
         view->setBounds (moduleMainArea.reduced (10));
 
     auto pitchArea = moduleMainArea.reduced (8);

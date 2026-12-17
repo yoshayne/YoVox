@@ -304,3 +304,13 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 - **Reverb type changes fade out, clear and fade in** (30 ms). Morphing a running network into another type would glide every line length at once and smear the pitch.
 - **Reverb Type menus** in Space Quick (Reverb side) and Studio (on the Reverb panel's title row). The Space tab shows the type when it isn't Room.
 - All values are first-pass starting points, to be tuned by ear.
+
+## M11c — FX module (2026-12-17)
+
+- **New FX module between Width and Space**, its own tab and bypass. Seven effects: Chorus, Phaser, Telephone, Tape, Amp, Motion, Unison. Parameters appended at the end of the layout; `stateVersion` stays 1.
+- **Mix defaults to 0**, so adding the module changes nothing for old projects or new instances, and the module is skipped entirely (bit-exact) at Mix 0 or when off.
+- **Zero latency.** All seven effects read from a short history buffer or filter in place, so the total latency stays 1109 / 2109 samples. The history is written even when the effect is silent, so switching on never reads stale audio.
+- **One shared Speed knob,** mapped exponentially around each effect's natural rate (50% = natural). Telephone and Amp don't move, so Speed is greyed out for them in Studio and the readout says so.
+- **Amp uses first-order anti-derivative anti-aliasing** instead of oversampling, to keep the module at zero latency. The worst alias measured was −64.6 dB.
+- **Telephone's make-up gain was raised from 1.4 to 2.2** after the first test. The narrow band removes most of a voice's low energy, and the effect came out 7.7 dB quieter than dry; it is now −3.8 dB.
+- All values are first-pass starting points, to be tuned by ear.

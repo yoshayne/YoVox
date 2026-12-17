@@ -858,6 +858,74 @@ void WidthStudioView::resized()
 }
 
 //==============================================================================
+FxStudioView::FxStudioView (YoVoxAudioProcessor& p) : processor (p)
+{
+    ControlStyle::combo (*this, typeBox, Params::fxTypeChoices);
+    ControlStyle::label (*this, typeLabel, typeBox, "Effect");
+    typeBox.setComponentID ("fxTypeBox");
+    typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::fxType, typeBox);
+
+    for (auto* l : { &description, &speedNote })
+    {
+        l->setFont (juce::Font (juce::FontOptions (13.0f)));
+        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        l->setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (*l);
+    }
+
+    struct Spec { const juce::String* id; const char* name; double resetTo; const char* tip; };
+    const std::array<Spec, numKnobs> specs {{
+        { &Params::fxAmount, "Amount", Params::fxAmountDefault, "How strong the effect is: its depth, drive or detune." },
+        { &Params::fxSpeed, "Speed", Params::fxSpeedDefault, "50 = the effect's natural speed; lower is slower, higher is faster." },
+        { &Params::fxTone, "Tone", Params::fxToneDefault, "50 = neutral. Lower = darker, higher = brighter (a 2.5 kHz shelf on the effect, up to 8 dB)." },
+        { &Params::fxMix, "Mix", 0.0, "Blend of the effect with the voice. 0 = off (bit-exact), 100 = effect only." } }};
+
+    for (size_t i = 0; i < specs.size(); ++i)
+    {
+        ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
+        knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
+        knobs[i].setTooltip (specs[i].tip);
+        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+    }
+
+    startTimerHz (10);
+}
+
+void FxStudioView::timerCallback()
+{
+    const auto type = (Params::FxType) juce::jlimit (0, Params::numFxTypes - 1, juce::roundToInt (paramValue (processor, Params::fxType)));
+    description.setText (Params::fxTypeDescriptions[(int) type], juce::dontSendNotification);
+    typeBox.setTooltip (Params::fxTypeDescriptions[(int) type]);
+
+    const bool moves = FxModule::usesSpeed (type);
+    knobs[speed].setEnabled (moves);
+    speedNote.setText (moves ? "Speed: " + juce::String (FxModule::rateHz (type, paramValue (processor, Params::fxSpeed)), 2) + " Hz"
+                             : Params::fxTypeChoices[(int) type] + " doesn't move, so Speed has no effect.",
+                       juce::dontSendNotification);
+}
+
+void FxStudioView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+
+    auto top = area.removeFromTop (60);
+    top.removeFromTop (22);
+    typeBox.setBounds (top.removeFromTop (28).withSizeKeepingCentre (juce::jmin (220, top.getWidth()), 28));
+    description.setBounds (area.removeFromTop (24));
+    area.removeFromTop (8);
+
+    auto row = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 640), juce::jmin (area.getHeight(), 180));
+    row.removeFromTop (20);
+    const int width = row.getWidth() / numKnobs;
+    for (auto& k : knobs)
+        k.setBounds (row.removeFromLeft (width).reduced (6, 0));
+
+    // The speed readout sits just under the knob row.
+    const int noteY = juce::jmin (area.getBottom() - 20, area.getCentreY() + juce::jmin (area.getHeight(), 180) / 2 + 6);
+    speedNote.setBounds (area.getX(), noteY, area.getWidth(), 20);
+}
+
+//==============================================================================
 SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
 {
     ControlStyle::combo (*this, reverbTypeBox, Params::revTypeChoices);

@@ -76,6 +76,7 @@ private:
     DeEssQuickView deEssQuickView;
     SaturateQuickView saturateQuickView;
     WidthQuickView widthQuickView;
+    FxQuickView fxQuickView;
     SpaceQuickView spaceQuickView;
     CleanupStudioView cleanupStudioView;
     ToneStudioView toneStudioView;
@@ -83,6 +84,7 @@ private:
     DeEssStudioView deEssStudioView;
     SaturateStudioView saturateStudioView;
     WidthStudioView widthStudioView;
+    FxStudioView fxStudioView;
     SpaceStudioView spaceStudioView;
     juce::Rectangle<int> moduleMainArea;
 

@@ -13,6 +13,7 @@
 #include "dsp/Saturator.h"
 #include "dsp/Exciter.h"
 #include "dsp/Width.h"
+#include "dsp/FxModule.h"
 #include "dsp/Space.h"
 #include "dsp/Limiter.h"
 #include "dsp/FixedDelay.h"
@@ -266,6 +267,12 @@ private:
     std::atomic<float>* revPreDelayParam = nullptr;
     std::atomic<float>* revDampParam = nullptr;
     std::atomic<float>* revTypeParam = nullptr;
+    std::atomic<float>* fxOnParam = nullptr;
+    std::atomic<float>* fxTypeParam = nullptr;
+    std::atomic<float>* fxAmountParam = nullptr;
+    std::atomic<float>* fxSpeedParam = nullptr;
+    std::atomic<float>* fxToneParam = nullptr;
+    std::atomic<float>* fxMixParam = nullptr;
     std::atomic<float>* revMixParam = nullptr;
     std::atomic<float>* dlyTimeParam = nullptr;
     std::atomic<float>* dlySyncParam = nullptr;
@@ -291,6 +298,7 @@ private:
     DeEsser deEsser;
     Saturator saturator;
     Width width;      // M9: after Saturate, before Space; zero latency
+    FxModule fx;      // M11: after Width, before Space; zero latency
     Exciter exciter;  // part of the Saturate stage; same latency as the saturator
     Space space;
     Limiter limiter;

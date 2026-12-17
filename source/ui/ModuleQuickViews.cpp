@@ -441,6 +441,56 @@ void SpaceQuickView::resized()
 }
 
 //==============================================================================
+FxQuickView::FxQuickView (YoVoxAudioProcessor& p) : processor (p)
+{
+    ControlStyle::combo (*this, typeBox, Params::fxTypeChoices);
+    ControlStyle::label (*this, typeLabel, typeBox, "Effect");
+    typeBox.setComponentID ("fxTypeBox");
+    typeBox.setTooltip (Params::fxTypeDescriptions.joinIntoString ("\n"));
+    typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::fxType, typeBox);
+
+    description.setFont (juce::Font (juce::FontOptions (13.0f)));
+    description.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    description.setJustificationType (juce::Justification::centredTop);
+    addAndMakeVisible (description);
+
+    ControlStyle::knob (*this, amountKnob, amountLabel, "Amount", 90);
+    amountKnob.setTextValueSuffix (" %");
+    amountKnob.setDoubleClickReturnValue (true, Params::fxAmountDefault);
+    amountKnob.setTooltip ("How strong the effect is: its depth, drive or detune.");
+    amountAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::fxAmount, amountKnob);
+
+    ControlStyle::knob (*this, mixKnob, mixLabel, "Mix", 90);
+    mixKnob.setTextValueSuffix (" %");
+    mixKnob.setTooltip ("Blend of the effect with the voice. 0 = off (bit-exact), 100 = effect only.");
+    mixAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::fxMix, mixKnob);
+
+    startTimerHz (10);
+}
+
+void FxQuickView::timerCallback()
+{
+    const int type = juce::jlimit (0, Params::numFxTypes - 1, juce::roundToInt (processor.apvts.getRawParameterValue (Params::fxType)->load()));
+    description.setText (Params::fxTypeDescriptions[type], juce::dontSendNotification);
+}
+
+void FxQuickView::resized()
+{
+    auto area = getLocalBounds().reduced (8);
+    auto side = area.removeFromLeft (juce::jmin (230, area.getWidth() / 3));
+    side.removeFromTop (22);
+    typeBox.setBounds (side.removeFromTop (28).reduced (6, 0));
+    side.removeFromTop (8);
+    description.setBounds (side.removeFromTop (juce::jmin (side.getHeight(), 90)).reduced (6, 0));
+
+    area.removeFromTop (22);
+    const int size = juce::jmin (area.getWidth() / 2 - 10, area.getHeight(), 200);
+    auto left = area.removeFromLeft (area.getWidth() / 2);
+    amountKnob.setBounds (left.withSizeKeepingCentre (size, size));
+    mixKnob.setBounds (area.withSizeKeepingCentre (size, size));
+}
+
+//==============================================================================
 EasyControls::EasyControls (YoVoxAudioProcessor& p) : processor (p)
 {
     struct Spec { const juce::String* id; const char* name; const char* tip; };

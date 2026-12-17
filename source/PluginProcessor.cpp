@@ -117,6 +117,12 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     revPreDelayParam = param (Params::revPreDelay);
     revDampParam     = param (Params::revDamp);
     revTypeParam     = param (Params::revType);
+    fxOnParam        = param (Params::moduleOnParamId (Params::ModuleSlot::Fx));
+    fxTypeParam      = param (Params::fxType);
+    fxAmountParam    = param (Params::fxAmount);
+    fxSpeedParam     = param (Params::fxSpeed);
+    fxToneParam      = param (Params::fxTone);
+    fxMixParam       = param (Params::fxMix);
     revMixParam      = param (Params::revMix);
     dlyTimeParam     = param (Params::dlyTime);
     dlySyncParam     = param (Params::dlySync);
@@ -157,6 +163,7 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     exciter.prepare (sampleRate, chunkSize);
     jassert (exciter.getLatencySamples() == saturator.getLatencySamples());
     width.prepare (sampleRate);
+    fx.prepare (sampleRate, chunkSize);
     space.prepare (sampleRate, chunkSize);
     limiter.prepare (sampleRate);
     mixDryDelay.prepare (saturator.getLatencySamples());
@@ -401,6 +408,9 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
 
         // WIDTH (M9): doubled copies spread left and right; zero latency.
         width.process (wet, numChannels, count);
+
+        // FX (M11): one character effect; zero latency.
+        fx.process (wet, numChannels, count);
         mixDryDelay.process (dry, dry, numChannels, count, satLatency);
 
         space.process (wet, numChannels, count);
@@ -551,6 +561,16 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     w.delayMs     = dblDelayParam->load();
     w.spread      = stereoSpreadParam->load();
     width.setSettings (w);
+
+    // FX (M11): no macro touches it.
+    FxModule::Settings f;
+    f.on     = fxOnParam->load() > 0.5f;
+    f.type   = (Params::FxType) juce::jlimit (0, Params::numFxTypes - 1, (int) std::round (fxTypeParam->load()));
+    f.amount = fxAmountParam->load();
+    f.speed  = fxSpeedParam->load();
+    f.tone   = fxToneParam->load();
+    f.mix    = fxMixParam->load() * 0.01f;
+    fx.setSettings (f);
 
     Space::Settings sp;
     sp.on = spaceOnParam->load() > 0.5f;

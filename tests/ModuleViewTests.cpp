@@ -688,7 +688,9 @@ public:
             expect (strip != nullptr && quick != nullptr && studio != nullptr);
 
             expect (static_cast<int> (Params::ModuleSlot::Width) == static_cast<int> (Params::ModuleSlot::Saturate) + 1);
-            expect (static_cast<int> (Params::ModuleSlot::Space) == static_cast<int> (Params::ModuleSlot::Width) + 1);
+            // From M11 the FX module sits between Width and Space.
+            expect (static_cast<int> (Params::ModuleSlot::Fx) == static_cast<int> (Params::ModuleSlot::Width) + 1);
+            expect (static_cast<int> (Params::ModuleSlot::Space) == static_cast<int> (Params::ModuleSlot::Fx) + 1);
             expectEquals (Params::moduleDisplayNames[(size_t) Params::ModuleSlot::Width], juce::String ("Width"));
 
             if (strip != nullptr && quick != nullptr && studio != nullptr)

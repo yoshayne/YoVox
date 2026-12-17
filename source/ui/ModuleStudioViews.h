@@ -261,6 +261,33 @@ private:
 };
 
 //==============================================================================
+// FX (M11): the effect type, its description, and Amount, Speed, Tone and
+// Mix. Speed is greyed out for the effects that don't move.
+class FxStudioView final : public juce::Component,
+                           private juce::Timer
+{
+public:
+    explicit FxStudioView (YoVoxAudioProcessor&);
+    void resized() override;
+
+    enum { amount, speed, tone, mix, numKnobs };
+    juce::Slider& getKnob (int index) { return knobs[(size_t) index]; }
+    juce::ComboBox& getTypeBox() { return typeBox; }
+    juce::String getSpeedText() const { return speedNote.getText(); }
+
+private:
+    void timerCallback() override;
+
+    YoVoxAudioProcessor& processor;
+    juce::ComboBox typeBox;
+    juce::Label typeLabel, description, speedNote;
+    std::unique_ptr<ControlStyle::ComboAttachment> typeAttachment;
+    std::array<juce::Slider, numKnobs> knobs;
+    std::array<juce::Label, numKnobs> knobLabels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> knobAttachments;
+};
+
+//==============================================================================
 // Separate Reverb and Delay panels, the shared Duck Release, and live
 // ducking meters from the engine.
 class SpaceStudioView final : public juce::Component,
