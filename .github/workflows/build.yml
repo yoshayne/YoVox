@@ -49,8 +49,12 @@ jobs:
       # Builds every plugin format requested in CMakeLists.txt's juce_add_plugin
       # call (VST3, AU on macOS, Standalone) via the "_All" target that JUCE's
       # CMake API generates automatically, plus the test executable.
+      # A fixed number of parallel jobs: with the Makefile generator a bare
+      # --parallel means "no limit", which compiled every file at once and ran
+      # the small Mac build machines out of memory once M12 added more files
+      # (the machine stopped answering mid-build).
       - name: Build plugin and tests
-        run: cmake --build build --config Release --target YoVox_All YoVoxTests --parallel
+        run: cmake --build build --config Release --target YoVox_All YoVoxTests --parallel ${{ runner.os == 'macOS' && '3' || '4' }}
 
       - name: Run unit tests
         run: ctest --test-dir build -C Release --output-on-failure
