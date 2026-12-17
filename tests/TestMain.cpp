@@ -19,9 +19,12 @@ int main (int, char**)
     else
     {
         juce::Array<juce::UnitTest*> selected;
-        for (auto* test : juce::UnitTest::getTestsInCategory ("YoVox"))
-            if (test->getName().containsIgnoreCase (filter))
-                selected.add (test);
+        // Tools (category YoVoxTools, e.g. the preset audition) run only when
+        // named by the filter, never in the normal run.
+        for (const auto* category : { "YoVox", "YoVoxTools" })
+            for (auto* test : juce::UnitTest::getTestsInCategory (category))
+                if (test->getName().containsIgnoreCase (filter))
+                    selected.add (test);
         runner.runTests (selected);
     }
 

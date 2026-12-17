@@ -31,6 +31,7 @@ target_sources(YoVoxTests
         ModulePresetTestsM11.cpp
         LookTestsM12.cpp
         PresetAndChainTestsM12.cpp
+        PresetAuditionM12.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
