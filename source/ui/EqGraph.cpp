@@ -44,6 +44,7 @@ EqGraph::EqGraph (YoVoxAudioProcessor& p, bool isInteractive)
     setOpaque (false);
     setInterceptsMouseClicks (interactive, false);
     settings = processor.readToneSettings();
+    shownSettings = processor.readEffectiveToneSettings();
     startTimerHz (30);
 }
 
@@ -101,7 +102,9 @@ float EqGraph::yToGain (float y) const noexcept
 
 juce::Point<float> EqGraph::getBandNodePosition (int band) const
 {
-    const auto& b = settings.bands[(size_t) band];
+    // M12b: the node sits where the engine has the band (knobs follow the
+    // macros); drawUserMark shows the user's own gain when they differ.
+    const auto& b = shownSettings.bands[(size_t) band];
     return { frequencyToX (b.freqHz), gainToY (juce::jlimit (-rangeInUse, rangeInUse, b.gainDb)) };
 }
 
@@ -159,9 +162,11 @@ void EqGraph::timerCallback()
     }
 
     const auto latest = processor.readToneSettings();
-    if (! sameSettings (latest, settings))
+    const auto latestShown = processor.readEffectiveToneSettings();
+    if (! sameSettings (latest, settings) || ! sameSettings (latestShown, shownSettings))
     {
         settings = latest;
+        shownSettings = latestShown;
         changed = true;
     }
 
@@ -244,12 +249,12 @@ juce::Path EqGraph::buildCurve (const ToneEQ::Settings& s) const
 
 void EqGraph::rebuildCurve()
 {
-    curvePath = buildCurve (settings);
+    curvePath = buildCurve (shownSettings);
 
     // The live curve: the same response with each dynamic band's current
     // change added, drawn only while a dynamic band is actually moving.
     bool anyMoving = false;
-    auto live = settings;
+    auto live = shownSettings;
     for (int b = 0; b < Params::numEqBands; ++b)
     {
         if (juce::exactlyEqual (shownDynamicDb[(size_t) b], 0.0f))
@@ -374,7 +379,7 @@ void EqGraph::paint (juce::Graphics& g)
         // to where the engine has the gain right now.
         if (settings.bands[(size_t) b].dynamic)
         {
-            const float liveDb = juce::jlimit (-rangeInUse, rangeInUse, settings.bands[(size_t) b].gainDb + shownDynamicDb[(size_t) b]);
+            const float liveDb = juce::jlimit (-rangeInUse, rangeInUse, shownSettings.bands[(size_t) b].gainDb + shownDynamicDb[(size_t) b]);
             const juce::Point<float> liveNode { c.x, gainToY (liveDb) };
             g.setColour (juce::Colours::white.withAlpha (0.85f));
             if (! juce::exactlyEqual (shownDynamicDb[(size_t) b], 0.0f))
@@ -383,6 +388,22 @@ void EqGraph::paint (juce::Graphics& g)
                 g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (liveNode));
             }
             g.drawEllipse (juce::Rectangle<float> (nodeRadius * 2.0f + 6.0f, nodeRadius * 2.0f + 6.0f).withCentre (c), 1.0f);
+        }
+
+        // M12b: a macro is moving this band; a gold mark keeps the user's
+        // own gain visible, joined to the node.
+        const float userDb = settings.bands[(size_t) b].gainDb;
+        if (std::abs (shownSettings.bands[(size_t) b].gainDb - userDb) > 0.01f)
+        {
+            const juce::Point<float> userPoint { c.x, gainToY (juce::jlimit (-rangeInUse, rangeInUse, userDb)) };
+            const juce::Colour mark (0xffe8b04a);
+            g.setColour (mark.withAlpha (0.7f));
+            g.drawLine ({ userPoint, c }, 1.2f);
+            juce::Path diamond;
+            diamond.addRectangle (-4.0f, -4.0f, 8.0f, 8.0f);
+            diamond.applyTransform (juce::AffineTransform::rotation (juce::MathConstants<float>::pi * 0.25f).translated (userPoint));
+            g.setColour (mark);
+            g.fillPath (diamond);
         }
 
         const auto circle = juce::Rectangle<float> (nodeRadius * 2.0f, nodeRadius * 2.0f).withCentre (c);
@@ -427,6 +448,7 @@ void EqGraph::mouseDown (const juce::MouseEvent& e)
         {
             dragTarget = DragTarget::band;
             dragBand = b;
+            dragGainOffsetDb = shownSettings.bands[(size_t) b].gainDb - settings.bands[(size_t) b].gainDb;
             setSelectedBand (b);
             if (onBandSelected) onBandSelected (b);
             beginGesture (Params::eqBandParamId (b, "Freq"));
@@ -462,7 +484,7 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
             setParameter (Params::eqBandParamId (dragBand, "Freq"), juce::jlimit (zone.minHz, zone.maxHz, hz));
         }
             setParameter (Params::eqBandParamId (dragBand, "Gain"),
-                          juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, yToGain (e.position.y)));
+                          juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, yToGain (e.position.y) - dragGainOffsetDb));
             break;
         case DragTarget::highPass:
             setParameter (Params::eqHpFreq, juce::jlimit (Params::eqHpMinHz, Params::eqHpMaxHz, hz));
@@ -476,6 +498,7 @@ void EqGraph::mouseDrag (const juce::MouseEvent& e)
 
     // Redraw straight away rather than on the next timer tick.
     settings = processor.readToneSettings();
+    shownSettings = processor.readEffectiveToneSettings();
     rebuildCurve();
     repaint();
 }

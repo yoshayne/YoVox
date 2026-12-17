@@ -70,7 +70,9 @@ private:
     YoVoxAudioProcessor& processor;
     const bool interactive;
 
-    ToneEQ::Settings settings;
+    ToneEQ::Settings settings;       // the user's own values (what a drag edits)
+    ToneEQ::Settings shownSettings;  // M12b: what the engine uses (with the Clean/Hype offsets)
+    float dragGainOffsetDb = 0.0f;   // shown minus user gain of the band being dragged
     juce::Path curvePath;
     juce::Path liveCurvePath;   // M10: the curve with every dynamic band's live gain
     std::array<float, Params::numEqBands> shownDynamicDb {};

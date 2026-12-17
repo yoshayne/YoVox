@@ -1,5 +1,7 @@
 #pragma once
 
+#include <juce_core/juce_core.h>
+
 // Pure-math skeleton for the five macro parameters (SPEC_DSP.md Sections 2-4).
 //
 // This computes the *offsets and scale factors* the macros should apply to
@@ -50,4 +52,25 @@ public:
                                     float macroDryWetSpace,
                                     float quickCompIntensity,
                                     float quickDeEssIntensity);
+
+    // The user parameters a macro moves (M12b). apply() is the single place
+    // that turns a user value plus the offsets into the value the engine
+    // uses: the audio engine calls it, and so does the UI's knob display
+    // ("knobs follow the macros", CLAUDE.md ground rule 2), so the two can
+    // never disagree. At every macro's neutral apply() returns userValue.
+    enum class Target
+    {
+        none,
+        compThresh, compRatio, compMakeup,
+        eqB4Gain, eqB5Gain,
+        satDrive,
+        dsThresh, dsRange,
+        retuneSpeed, amount, flexTune, humanize,
+        revMix, dlyMix, revDecay
+    };
+
+    static float apply (Target target, float userValue, const Offsets& offsets) noexcept;
+
+    // Which Target a parameter ID is (Target::none if no macro moves it).
+    static Target targetForParameter (const juce::String& parameterID);
 };

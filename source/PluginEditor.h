@@ -5,8 +5,11 @@
 
 #include "PluginProcessor.h"
 #include "ui/ChainStrip.h"
+#include "ui/ChainView.h"
+#include "ui/PresetBrowser.h"
 #include "ui/EditorWidgets.h"
 #include "ui/LivePitchDisplay.h"
+#include "ui/MacroFollower.h"
 #include "ui/KeyboardWidget.h"
 #include "ui/PitchControls.h"
 #include "ui/PitchNoteView.h"
@@ -44,7 +47,7 @@ public:
     static constexpr int designWidth = 1480;
     static constexpr int designHeight = 840;
 
-    enum class Page { vocal = 0, settings };
+    enum class Page { vocal = 0, chain, presets, settings };
     void showPage (Page);
     Page getPage() const noexcept { return page; }
 
@@ -53,6 +56,13 @@ public:
     void setWindowScale (double scale);
 
     SettingsView& getSettingsView() { return settingsView; }
+    ChainView& getChainView() { return chainView; }
+    PresetBrowserView& getPresetBrowser() { return presetBrowser; }
+    PresetDropDown& getPresetDropDown() { return presetDropDown; }
+    PresetNameButton& getPresetNameButton() { return presetNameButton; }
+    void togglePresetDropDown();
+    void updatePresetBar();
+    MacroFollower& getMacroFollower() { return *macroFollower; }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -109,15 +119,20 @@ private:
     juce::Label latencyLabel;
     juce::TextButton quickModeButton { "Quick Mode" }, studioModeButton { "Studio Mode" };
 
-    // Full-preset selector: the factory library and its drop-down arrive in
-    // M12c. The per-module menus (M11d) are the panel buttons and the Studio
-    // modulePresetBar below.
-    juce::ComboBox presetBox;
+    // M12c: the whole-plugin preset (name + drop-down, previous/next),
+    // Save, A/B compare and Undo/Redo. The per-module menus (M11d) are the
+    // panel buttons and the Studio modulePresetBar below.
+    PresetNameButton presetNameButton;
     juce::TextButton presetPrevButton { "<" };
     juce::TextButton presetNextButton { ">" };
+    juce::TextButton presetSaveButton { "Save" };
+    juce::TextButton slotAButton { "A" }, slotBButton { "B" }, slotCopyButton { "A>B" };
+    juce::TextButton undoButton { "Undo" }, redoButton { "Redo" };
 
     // Left rail.
     RailButton vocalPageButton { "Vocal", RailButton::Icon::vocal };
+    RailButton chainPageButton { "Chain", RailButton::Icon::chain };
+    RailButton presetsPageButton { "Presets", RailButton::Icon::presets };
     RailButton settingsPageButton { "Settings", RailButton::Icon::settings };
 
     ChainStrip chainStrip;           // Studio: module tabs with summaries
@@ -156,6 +171,8 @@ private:
 
     EasyControls easyControls;       // Quick mode only
     SettingsView settingsView;
+    ChainView chainView;             // M12b: the Chain page
+    PresetBrowserView presetBrowser; // M12c: the Presets page
 
     // Bottom bar.
     SegmentMeter inMeter, outMeter;
@@ -177,6 +194,10 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
     juce::Label limiterReadout;
 
+    // M12c: the preset list that opens under the preset name (on top of
+    // everything; covers the canvas while open so a click outside closes it).
+    PresetDropDown presetDropDown;
+
     // Every child laid out on the design canvas (they all get the same
     // scale transform; the tooltip window and the resize corner do not).
     std::vector<juce::Component*> designChildren;
@@ -184,8 +205,12 @@ private:
     juce::Image backgroundCache;
     juce::Rectangle<int> studioModuleArea;
 
+    // M12b: knobs follow the macros (display only).
+    std::unique_ptr<MacroFollower> macroFollower;
+
     int lastShownLatency = -1;
     int summaryCountdown = 0;
+    int presetBarCountdown = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (YoVoxAudioProcessorEditor)
 };

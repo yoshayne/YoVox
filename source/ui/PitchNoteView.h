@@ -9,7 +9,7 @@
 #include "../PluginProcessor.h"
 
 // Studio Pitch's main view (SPEC_UI.md 3 and 7, Shayne's direction of
-// 2026-12-15): a watch-only scrolling note view. A piano keyboard runs down
+// 2026-12-15; M12b piano-roll styling): a watch-only scrolling note view. A piano keyboard runs down
 // the left edge with one horizontal lane per note; lanes allowed by the
 // active key/scale/mask are highlighted. The last few seconds scroll past
 // right-to-left as a subdued Original (sung) pitch line, a bright Corrected

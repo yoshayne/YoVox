@@ -30,6 +30,7 @@ target_sources(YoVoxTests
         FxTestsM11.cpp
         ModulePresetTestsM11.cpp
         LookTestsM12.cpp
+        PresetAndChainTestsM12.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -49,6 +50,8 @@ target_sources(YoVoxTests
         ../source/dsp/Space.cpp
         ../source/dsp/Limiter.cpp
         ../source/ModulePresets.cpp
+        ../source/FactoryPresets.cpp
+        ../source/PresetManager.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
         ../source/ui/PitchControls.cpp
@@ -65,6 +68,9 @@ target_sources(YoVoxTests
         ../source/ui/YoVoxLookAndFeel.cpp
         ../source/ui/PitchOrb.cpp
         ../source/ui/EditorWidgets.cpp
+        ../source/ui/MacroFollower.cpp
+        ../source/ui/ChainView.cpp
+        ../source/ui/PresetBrowser.cpp
 )
 
 # Tests only: lets the view tests run the message loop for a few

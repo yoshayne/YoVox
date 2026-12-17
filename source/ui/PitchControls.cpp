@@ -1,5 +1,6 @@
 #include "PitchControls.h"
 #include "Theme.h"
+#include "ControlStyle.h"
 
 namespace
 {
@@ -50,10 +51,10 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts) : picke
 
     voiceRangeAttachment  = std::make_unique<ComboAttachment> (apvts, Params::voiceRange, voiceRangeBox);
     latencyModeAttachment = std::make_unique<ComboAttachment> (apvts, Params::latencyMode, latencyModeBox);
-    retuneAttachment      = std::make_unique<SliderAttachment> (apvts, Params::retuneSpeed, retuneSlider);
-    amountAttachment      = std::make_unique<SliderAttachment> (apvts, Params::amount, amountSlider);
-    flexAttachment        = std::make_unique<SliderAttachment> (apvts, Params::flexTune, flexSlider);
-    humanizeAttachment    = std::make_unique<SliderAttachment> (apvts, Params::humanize, humanizeSlider);
+    retuneAttachment      = ControlStyle::attach (apvts, Params::retuneSpeed, retuneSlider);
+    amountAttachment      = ControlStyle::attach (apvts, Params::amount, amountSlider);
+    flexAttachment        = ControlStyle::attach (apvts, Params::flexTune, flexSlider);
+    humanizeAttachment    = ControlStyle::attach (apvts, Params::humanize, humanizeSlider);
 
     flexSlider.setTooltip ("Keeps this much of your vibrato and scoops while the note centre is still tuned. 0 = flatten everything.");
     humanizeSlider.setTooltip ("Relaxes correction the longer a note is held; note starts stay tight.");

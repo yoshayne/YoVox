@@ -14,11 +14,30 @@ namespace
 
         if (glow == YoVoxTheme::Glow::bipolar && range.getStart() < 0.0 && range.getEnd() > 0.0)
         {
-            const double v = s.getValue();
+            const double v = YoVoxTheme::displayedValue (s);
             return (float) (v >= 0.0 ? v / range.getEnd() : -v / range.getStart());
         }
 
-        return (float) s.valueToProportionOfLength (s.getValue());
+        return (float) s.valueToProportionOfLength (YoVoxTheme::displayedValue (s));
+    }
+
+    // The gold of the "your own setting" mark (M12b), readable on both looks.
+    juce::Colour macroMarkColour() { return palette().light ? juce::Colour (0xffb7791f) : juce::Colour (0xffe8b04a); }
+
+    // A small gold wedge just outside the knob's ring at the user's value.
+    void drawUserMark (juce::Graphics& g, juce::Point<float> centre, float arcRadius, float arcThickness, float angle)
+    {
+        const float inner = arcRadius - arcThickness * 0.9f;
+        const float outer = arcRadius + arcThickness * 1.6f;
+        const auto a = centre.getPointOnCircumference (inner, angle);
+        const auto b = centre.getPointOnCircumference (outer, angle - 0.09f);
+        const auto c = centre.getPointOnCircumference (outer, angle + 0.09f);
+        juce::Path mark;
+        mark.addTriangle (a, b, c);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.strokePath (mark, juce::PathStrokeType (1.2f));
+        g.setColour (macroMarkColour());
+        g.fillPath (mark);
     }
 
     juce::Colour metalTop()    { return palette().light ? juce::Colour (0xfff7f8fa) : juce::Colour (0xff5a5e67); }
@@ -106,7 +125,13 @@ void YoVoxLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
     const float amount = glowAmount (slider, glow);
     const float t = std::abs (amount);
     const auto glowCol = YoVoxTheme::glowColour (glow, glow == YoVoxTheme::Glow::bipolar ? amount : t);
-    const float angle = startAngle + sliderPos * (endAngle - startAngle);
+    // M12b: with a macro offset the pointer shows the engine's value, and
+    // a gold mark on the ring keeps the user's own setting visible.
+    const bool followsMacro = YoVoxTheme::hasEffectiveValue (slider);
+    const float userAngle = startAngle + sliderPos * (endAngle - startAngle);
+    const float shownPos = followsMacro ? (float) juce::jlimit (0.0, 1.0, slider.valueToProportionOfLength (YoVoxTheme::displayedValue (slider)))
+                                        : sliderPos;
+    const float angle = startAngle + shownPos * (endAngle - startAngle);
 
     // Halo behind the knob: grows and brightens with the value.
     if (enabled && glow != YoVoxTheme::Glow::none && t > 0.01f)
@@ -138,6 +163,9 @@ void YoVoxLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int wi
         g.setColour (arcColour);
         g.strokePath (value, juce::PathStrokeType (arcThickness, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
+
+    if (followsMacro)
+        drawUserMark (g, centre, arcRadius, arcThickness, userAngle);
 
     // Machined body: drop shadow, knurled rim, brushed cap.
     const auto body = juce::Rectangle<float> (knobRadius * 2.0f, knobRadius * 2.0f).withCentre (centre);
@@ -198,9 +226,19 @@ void YoVoxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int wi
         auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
         g.setColour (p.field);
         g.fillRoundedRectangle (bounds, 3.0f);
-        auto fill = style == juce::Slider::LinearBar ? bounds.withRight (sliderPos) : bounds.withTop (sliderPos);
+        const bool followsMacro = YoVoxTheme::hasEffectiveValue (slider);
+        const float shownPos = followsMacro ? (float) slider.getPositionOfValue (YoVoxTheme::displayedValue (slider)) : sliderPos;
+        auto fill = style == juce::Slider::LinearBar ? bounds.withRight (shownPos) : bounds.withTop (shownPos);
         g.setColour (p.accent.withAlpha (slider.isEnabled() ? 0.5f : 0.2f));
         g.fillRoundedRectangle (fill, 3.0f);
+        if (followsMacro)
+        {
+            g.setColour (macroMarkColour());
+            if (style == juce::Slider::LinearBar)
+                g.fillRect (juce::Rectangle<float> (sliderPos - 1.0f, bounds.getY(), 2.0f, bounds.getHeight()));
+            else
+                g.fillRect (juce::Rectangle<float> (bounds.getX(), sliderPos - 1.0f, bounds.getWidth(), 2.0f));
+        }
         g.setColour (p.panelEdge);
         g.drawRoundedRectangle (bounds.reduced (0.5f), 3.0f, 1.0f);
         return;
@@ -214,6 +252,10 @@ void YoVoxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int wi
 
     const auto& p = palette();
     const bool vertical = style == juce::Slider::LinearVertical;
+    const bool followsMacro = YoVoxTheme::hasEffectiveValue (slider);
+    const float userPos = sliderPos;
+    if (followsMacro)
+        sliderPos = (float) slider.getPositionOfValue (YoVoxTheme::displayedValue (slider));
     const auto bounds = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height);
     const auto glow = YoVoxTheme::getGlow (slider);
     const float amount = glowAmount (slider, glow);
@@ -253,6 +295,16 @@ void YoVoxLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int wi
             g.drawHorizontalLine (juce::roundToInt (zeroPos), track.getX() - 6.0f, track.getRight() + 6.0f);
         else
             g.drawVerticalLine (juce::roundToInt (zeroPos), track.getY() - 6.0f, track.getBottom() + 6.0f);
+    }
+
+    // M12b: the user's own value, while a macro moves the thumb.
+    if (followsMacro)
+    {
+        g.setColour (macroMarkColour());
+        if (vertical)
+            g.fillRect (juce::Rectangle<float> (track.getX() - 7.0f, userPos - 1.0f, trackWidth + 14.0f, 2.0f));
+        else
+            g.fillRect (juce::Rectangle<float> (userPos - 1.0f, track.getY() - 7.0f, 2.0f, trackWidth + 14.0f));
     }
 
     // Thumb: a small machined cap with a value-coloured line.

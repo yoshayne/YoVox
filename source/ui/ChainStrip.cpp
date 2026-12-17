@@ -124,14 +124,73 @@ juce::String ChainStrip::getSummary (Params::ModuleSlot slot) const
     return tabs[static_cast<size_t> (slot)]->summary.getText();
 }
 
+const std::array<ChainStrip::Group, 5>& ChainStrip::groups()
+{
+    using S = Params::ModuleSlot;
+    static const std::array<Group, 5> g { {
+        { "CLEAN", S::Cleanup, 1 },
+        { "TUNE",  S::Pitch, 1 },
+        { "SHAPE", S::Tone, 3 },        // Tone, Comp, De-Ess
+        { "COLOR", S::Saturate, 3 },    // Saturate, Width, FX
+        { "SPACE", S::Space, 1 },
+    } };
+    return g;
+}
+
+int ChainStrip::groupIndexFor (Params::ModuleSlot slot)
+{
+    const auto& g = groups();
+    for (int i = 0; i < (int) g.size(); ++i)
+    {
+        const int first = static_cast<int> (g[(size_t) i].first);
+        if ((int) slot >= first && (int) slot < first + g[(size_t) i].count)
+            return i;
+    }
+    return 0;
+}
+
 void ChainStrip::resized()
 {
+    // Tabs in signal order, a gap between groups, captions above.
+    constexpr int groupGap = 14;
     auto bounds = getLocalBounds();
-    const auto tabWidth = bounds.getWidth() / Params::numModuleSlots;
+    bounds.removeFromTop (captionHeight);
+    const int numGaps = (int) groups().size() - 1;
+    const float tabWidth = (float) (bounds.getWidth() - numGaps * groupGap) / (float) Params::numModuleSlots;
 
+    float x = (float) bounds.getX();
+    int previousGroup = 0;
     for (int i = 0; i < Params::numModuleSlots; ++i)
     {
-        auto tabBounds = bounds.removeFromLeft (i == Params::numModuleSlots - 1 ? bounds.getWidth() : tabWidth);
-        tabs[static_cast<size_t> (i)]->setBounds (tabBounds.reduced (2));
+        const int group = groupIndexFor (static_cast<Params::ModuleSlot> (i));
+        if (group != previousGroup)
+            x += (float) groupGap;
+        previousGroup = group;
+
+        const int left = juce::roundToInt (x);
+        const int right = i == Params::numModuleSlots - 1 ? bounds.getRight() : juce::roundToInt (x + tabWidth);
+        tabs[static_cast<size_t> (i)]->setBounds (juce::Rectangle<int> (left, bounds.getY(), right - left, bounds.getHeight()).reduced (2));
+        x += tabWidth;
+    }
+}
+
+void ChainStrip::paint (juce::Graphics& g)
+{
+    const auto& p = YoVoxTheme::palette();
+    g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)).withExtraKerningFactor (0.18f));
+
+    for (const auto& group : groups())
+    {
+        const auto& first = *tabs[static_cast<size_t> (group.first)];
+        const auto& last = *tabs[static_cast<size_t> (static_cast<int> (group.first) + group.count - 1)];
+        const auto span = juce::Rectangle<int>::leftTopRightBottom (first.getX(), 0, last.getRight(), captionHeight - 2).toFloat();
+
+        const float textWidth = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), group.name) + 12.0f;
+        g.setColour (p.textFaint.withAlpha (0.6f));
+        const float lineY = span.getCentreY();
+        g.drawHorizontalLine (juce::roundToInt (lineY), span.getX() + 4.0f, span.getCentreX() - textWidth * 0.5f);
+        g.drawHorizontalLine (juce::roundToInt (lineY), span.getCentreX() + textWidth * 0.5f, span.getRight() - 4.0f);
+        g.setColour (p.textDim);
+        g.drawText (group.name, span, juce::Justification::centred);
     }
 }

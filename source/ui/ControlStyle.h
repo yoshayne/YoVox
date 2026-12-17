@@ -13,6 +13,16 @@ namespace ControlStyle
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
     using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
+    inline const juce::Identifier paramIdProperty { "yovoxParamID" };
+
+    // Attach a slider to its parameter and tag it with the parameter ID, so
+    // the editor's MacroFollower can find the knobs a macro moves (M12b).
+    inline std::unique_ptr<SliderAttachment> attach (juce::AudioProcessorValueTreeState& apvts, const juce::String& parameterID, juce::Slider& s)
+    {
+        s.getProperties().set (paramIdProperty, parameterID);
+        return std::make_unique<SliderAttachment> (apvts, parameterID, s);
+    }
+
     inline void label (juce::Component& owner, juce::Label& l, juce::Component& attachTo, const juce::String& text)
     {
         l.setText (text, juce::dontSendNotification);

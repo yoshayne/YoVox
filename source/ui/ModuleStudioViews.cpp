@@ -44,7 +44,7 @@ CleanupStudioView::CleanupStudioView (YoVoxAudioProcessor& p) : processor (p)
     {
         ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
         knobs[i].setTooltip (specs[i].tip);
-        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        knobAttachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     knobs[gateRange].setDoubleClickReturnValue (true, 0.0);
@@ -154,8 +154,8 @@ ToneStudioView::ToneStudioView (YoVoxAudioProcessor& p) : processor (p), graph (
     ControlStyle::combo (*this, lpSlope, Params::eqSlopeChoices);
     hpOnAttachment    = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqHpOn, hpButton);
     lpOnAttachment    = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqLpOn, lpButton);
-    hpFreqAttachment  = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqHpFreq, hpFreq);
-    lpFreqAttachment  = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqLpFreq, lpFreq);
+    hpFreqAttachment  = ControlStyle::attach (apvts, Params::eqHpFreq, hpFreq);
+    lpFreqAttachment  = ControlStyle::attach (apvts, Params::eqLpFreq, lpFreq);
     hpSlopeAttachment = std::make_unique<ControlStyle::ComboAttachment> (apvts, Params::eqHpSlope, hpSlope);
     lpSlopeAttachment = std::make_unique<ControlStyle::ComboAttachment> (apvts, Params::eqLpSlope, lpSlope);
     hpFreq.setTooltip ("High-pass frequency: removes rumble below it.");
@@ -242,13 +242,13 @@ void ToneStudioView::selectBand (int band)
     auto& apvts = processor.apvts;
     bandOnAttachment   = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqBandParamId (band, "On"), bandOnButton);
     bandTypeAttachment = std::make_unique<ControlStyle::ComboAttachment> (apvts, Params::eqBandParamId (band, "Type"), bandType);
-    bandFreqAttachment = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Freq"), bandFreq);
-    bandGainAttachment = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Gain"), bandGain);
-    bandQAttachment    = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Q"), bandQ);
+    bandFreqAttachment = ControlStyle::attach (apvts, Params::eqBandParamId (band, "Freq"), bandFreq);
+    bandGainAttachment = ControlStyle::attach (apvts, Params::eqBandParamId (band, "Gain"), bandGain);
+    bandQAttachment    = ControlStyle::attach (apvts, Params::eqBandParamId (band, "Q"), bandQ);
     bandDynAttachment  = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqBandParamId (band, "Dyn"), bandDynButton);
     const char* dynSuffixes[] = { "DynThresh", "DynRange", "DynAttack", "DynRelease" };
     for (int k = 0; k < numDynKnobs; ++k)
-        dynAttachments[(size_t) k] = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, dynSuffixes[k]), dynKnobs[(size_t) k]);
+        dynAttachments[(size_t) k] = ControlStyle::attach (apvts, Params::eqBandParamId (band, dynSuffixes[k]), dynKnobs[(size_t) k]);
 
     bandTitle.setText ("Band " + juce::String (band + 1), juce::dontSendNotification);
     timerCallback();
@@ -448,7 +448,7 @@ CompStudioView::CompStudioView (YoVoxAudioProcessor& p) : processor (p)
     for (size_t i = 0; i < specs.size(); ++i)
     {
         ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
-        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        knobAttachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     knobs[sidechain].setTooltip ("Sidechain high-pass: low end below this doesn't trigger compression.");
@@ -635,7 +635,7 @@ DeEssStudioView::DeEssStudioView (YoVoxAudioProcessor& p) : processor (p), spect
     ControlStyle::knob (*this, sibilanceKnob, sibilanceLabel, "Sibilance", 90);
     sibilanceKnob.setTextValueSuffix (" %");
     sibilanceKnob.setTooltip ("How much the harsh 's' and 'sh' sounds are tamed. 0% = off. The same knob as in Quick.");
-    sibilanceAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickDeEssIntensity, sibilanceKnob);
+    sibilanceAttachment = ControlStyle::attach (processor.apvts, Params::quickDeEssIntensity, sibilanceKnob);
 
     intensityNote.setFont (juce::Font (juce::FontOptions (13.0f)));
     YoVoxTheme::setRole (intensityNote, YoVoxTheme::Role::dim);
@@ -742,7 +742,7 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
     {
         ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
         knobs[i].setTooltip (specs[i].tip);
-        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        knobAttachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     knobs[(size_t) tone].setDoubleClickReturnValue (true, Params::satToneDefault);
@@ -818,7 +818,7 @@ WidthStudioView::WidthStudioView (YoVoxAudioProcessor& p) : processor (p)
         ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
         knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
         knobs[i].setTooltip (specs[i].tip);
-        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        knobAttachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     correlationMeter.setTooltip ("Measured on the Width output. +1 = mono. Around +0.3 to +0.8 = wide and mono-safe. "
@@ -884,7 +884,7 @@ FxStudioView::FxStudioView (YoVoxAudioProcessor& p) : processor (p)
         ControlStyle::knob (*this, knobs[i], knobLabels[i], specs[i].name);
         knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
         knobs[i].setTooltip (specs[i].tip);
-        knobAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        knobAttachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     startTimerHz (10);
@@ -953,14 +953,14 @@ SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
     {
         ControlStyle::knob (*this, reverbKnobs[i], reverbLabels[i], reverbSpecs[i].name, 72);
         reverbKnobs[i].setTooltip (reverbSpecs[i].tip);
-        reverbAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
+        reverbAttachments[i] = ControlStyle::attach (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
     }
 
     for (size_t i = 0; i < delaySpecs.size(); ++i)
     {
         ControlStyle::knob (*this, delayKnobs[i], delayLabels[i], delaySpecs[i].name, 72);
         delayKnobs[i].setTooltip (delaySpecs[i].tip);
-        delayAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
+        delayAttachments[i] = ControlStyle::attach (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
     }
 
     ControlStyle::combo (*this, noteBox, Params::dlyNoteChoices);
@@ -976,7 +976,7 @@ SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
 
     ControlStyle::knob (*this, releaseKnob, releaseLabel, "Duck Release", 72);
     releaseKnob.setTooltip ("How fast both effects come back after you stop singing.");
-    releaseAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::duckRelease, releaseKnob);
+    releaseAttachment = ControlStyle::attach (processor.apvts, Params::duckRelease, releaseKnob);
 
     addAndMakeVisible (reverbDuckMeter);
     addAndMakeVisible (delayDuckMeter);

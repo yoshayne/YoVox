@@ -19,7 +19,7 @@ CleanupQuickView::CleanupQuickView (YoVoxAudioProcessor& p) : processor (p)
         knobs[i].setTextValueSuffix (specs[i].suffix);
         knobs[i].setDoubleClickReturnValue (true, 0.0);
         knobs[i].setTooltip (specs[i].tip);
-        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        attachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
     }
 
     addAndMakeVisible (activity);
@@ -61,7 +61,7 @@ ToneQuickView::ToneQuickView (YoVoxAudioProcessor& p) : processor (p), miniCurve
         sliders[i].setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
         sliders[i].setTextValueSuffix (" dB");
         sliders[i].setDoubleClickReturnValue (true, 0.0);
-        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (
+        attachments[i] = ControlStyle::attach (
             processor.apvts, Params::eqBandParamId (Params::quickToneBands[i], "Gain"), sliders[i]);
     }
 
@@ -134,7 +134,7 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
     ControlStyle::knob (*this, intensityKnob, intensityLabel, "Compression", 90);
     intensityKnob.setTextValueSuffix (" %");
     intensityKnob.setTooltip ("0% = no compression. 100% = the full Studio settings (ratio and makeup scale with this knob).");
-    intensityAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickCompIntensity, intensityKnob);
+    intensityAttachment = ControlStyle::attach (processor.apvts, Params::quickCompIntensity, intensityKnob);
     addAndMakeVisible (grMeter);
 
     linkNote.setFont (juce::Font (juce::FontOptions (11.0f)));
@@ -241,7 +241,7 @@ DeEssQuickView::DeEssQuickView (YoVoxAudioProcessor& p) : processor (p)
     ControlStyle::knob (*this, intensityKnob, intensityLabel, "Sibilance", 90);
     intensityKnob.setTextValueSuffix (" %");
     intensityKnob.setTooltip ("How much the harsh 's' and 'sh' sounds are tamed. 0% = off.");
-    intensityAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickDeEssIntensity, intensityKnob);
+    intensityAttachment = ControlStyle::attach (processor.apvts, Params::quickDeEssIntensity, intensityKnob);
     addAndMakeVisible (reductionMeter);
     addAndMakeVisible (activity);
 
@@ -281,13 +281,13 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
     driveKnob.setTextValueSuffix (" %");
     driveKnob.setTooltip ("How hard the voice drives the saturation. The first 10% fades it in from clean; "
                           "the level stays about the same as you turn it up.");
-    driveAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::satDrive, driveKnob);
+    driveAttachment = ControlStyle::attach (processor.apvts, Params::satDrive, driveKnob);
 
     ControlStyle::knob (*this, exciteKnob, exciteLabel, "Excite", 90);
     exciteKnob.setTextValueSuffix (" %");
     exciteKnob.setTooltip ("Adds new harmonics to the top of the voice (above 3 kHz) for sparkle and presence. "
                            "Works with any Type, or on its own with Drive at 0. 0 = off.");
-    exciteAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::satExcite, exciteKnob);
+    exciteAttachment = ControlStyle::attach (processor.apvts, Params::satExcite, exciteKnob);
 
     ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
     ControlStyle::label (*this, typeLabel, typeBox, "Type");
@@ -323,7 +323,7 @@ WidthQuickView::WidthQuickView (YoVoxAudioProcessor& p) : processor (p)
         knobs[i].setTextValueSuffix (" %");
         knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
         knobs[i].setTooltip (specs[i].tip);
-        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        attachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
 
     }
 }
@@ -365,11 +365,11 @@ SpaceQuickView::SpaceQuickView (YoVoxAudioProcessor& p) : processor (p)
     {
         ControlStyle::knob (*this, reverbKnobs[i], reverbLabels[i], reverbSpecs[i].name);
         reverbKnobs[i].setTooltip (reverbSpecs[i].tip);
-        reverbAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
+        reverbAttachments[i] = ControlStyle::attach (processor.apvts, *reverbSpecs[i].id, reverbKnobs[i]);
 
         ControlStyle::knob (*this, delayKnobs[i], delayLabels[i], delaySpecs[i].name);
         delayKnobs[i].setTooltip (delaySpecs[i].tip);
-        delayAttachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
+        delayAttachments[i] = ControlStyle::attach (processor.apvts, *delaySpecs[i].id, delayKnobs[i]);
     }
 
     ControlStyle::combo (*this, noteBox, Params::dlyNoteChoices);
@@ -469,12 +469,12 @@ FxQuickView::FxQuickView (YoVoxAudioProcessor& p) : processor (p)
     amountKnob.setTextValueSuffix (" %");
     amountKnob.setDoubleClickReturnValue (true, Params::fxAmountDefault);
     amountKnob.setTooltip ("How strong the effect is: its depth, drive or detune.");
-    amountAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::fxAmount, amountKnob);
+    amountAttachment = ControlStyle::attach (processor.apvts, Params::fxAmount, amountKnob);
 
     ControlStyle::knob (*this, mixKnob, mixLabel, "Mix", 90);
     mixKnob.setTextValueSuffix (" %");
     mixKnob.setTooltip ("Blend of the effect with the voice. 0 = off (bit-exact), 100 = effect only.");
-    mixAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::fxMix, mixKnob);
+    mixAttachment = ControlStyle::attach (processor.apvts, Params::fxMix, mixKnob);
 
     startTimerHz (10);
 }
@@ -518,7 +518,7 @@ EasyControls::EasyControls (YoVoxAudioProcessor& p) : processor (p)
         knobs[i].setTextValueSuffix (" %");
         knobs[i].setDoubleClickReturnValue (true, Params::macroNeutral);
         knobs[i].setTooltip (specs[i].tip);
-        attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+        attachments[i] = ControlStyle::attach (processor.apvts, *specs[i].id, knobs[i]);
 
         // A long row: name on the left, the knob, the value on the right.
         knobs[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);

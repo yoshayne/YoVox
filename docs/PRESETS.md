@@ -1,6 +1,6 @@
 # YoVox factory presets: working list
 
-The factory library gets built in **M11**. This list collects names and sound ideas until then.
+The factory library was built in **M12c** (70 presets, listed at the end). This file holds the names and sound plans.
 
 **Privacy rule:** this file holds only preset names and sound descriptions. The artist and song references behind each preset stay off this repository, in Shayne's private list. They must never appear in the plugin, the manual or marketing (see `CLAUDE.md`, open questions).
 
@@ -54,3 +54,80 @@ Each module menu's own presets. YoVox's own descriptive words, made up for YoVox
 - **Saturate:** Start Fresh, Gentle Warmth, Tube Glow, Edge, Thick Harmonics, Vintage Reel, Sparkle, Shine and Grit, Hard Crunch, Lo-Fi Heat.
 - **Space:** Start Fresh, Small Room, Big Room, Ballad Hall, Night Hall, Vocal Plate, Clean Digital, Tight Ambience, Slap Back, Wide Echo, Dream Wash.
 - **FX:** Start Fresh, Soft Chorus, Slow Phase, Phone Call, Walkie Talkie, Old Cassette, Wobble Tape, Dirty Amp, Drift, Section Stack.
+
+## Factory library (M12c, built 2026-12-17)
+
+70 factory presets, 10 per style, all with original names. Each one sets the whole plugin except the song settings (key, scale, custom notes, reference tuning, latency mode, bypass), so it sounds the same whatever was set before. Shayne's 12 names from batch 1 are included; the rest are plain descriptive words. **The whole list goes to the lawyer review before release** (the three "Check" names above still need it).
+
+| # | Preset | Style | Part | Name status |
+|---|---|---|---|---|
+| 1 | Silk Pop | Pop | Lead | Safe |
+| 2 | Radio Ready | Pop | Lead | Safe |
+| 3 | Stadium Lead | Pop | Lead | Safe |
+| 4 | Bright Hook | Pop | Hook | Safe |
+| 5 | Pop Doubles | Pop | Doubles | Safe |
+| 6 | Glossy Stack | Pop | Background | Safe |
+| 7 | Sweet Ballad | Pop | Lead | Safe |
+| 8 | Dance Topline | Pop | Hook | Safe |
+| 9 | Ad-lib Sparkle | Pop | Ad-libs | Safe |
+| 10 | Acoustic Pop | Pop | Lead | Safe |
+| 11 | Velvet R&B | R&B | Lead | Safe |
+| 12 | Breezy Motion | R&B | Lead | **Check** |
+| 13 | Smooth Runs | R&B | Lead | Safe |
+| 14 | Late Night | R&B | Lead | Safe |
+| 15 | Silk Harmonies | R&B | Background | Safe |
+| 16 | Neo Soul | R&B | Lead | Safe |
+| 17 | Slow Jam Hook | R&B | Hook | Safe |
+| 18 | Honey Doubles | R&B | Doubles | Safe |
+| 19 | Falsetto Air | R&B | Lead | Safe |
+| 20 | Quiet Storm Ad-libs | R&B | Ad-libs | Safe |
+| 21 | Rap Upfront | Hip-Hop | Lead | Safe |
+| 22 | Boom Bap Lead | Hip-Hop | Lead | Safe |
+| 23 | Punchy Verse | Hip-Hop | Lead | Safe |
+| 24 | Hype Ad-libs | Hip-Hop | Ad-libs | Safe |
+| 25 | Radio Rap | Hip-Hop | Lead | Safe |
+| 26 | Chorus Stack | Hip-Hop | Hook | Safe |
+| 27 | Gang Vocals | Hip-Hop | Background | Safe |
+| 28 | Lo-Fi Bars | Hip-Hop | Lead | Safe |
+| 29 | Phone Verse | Hip-Hop | Ad-libs | Safe |
+| 30 | Doubled Bars | Hip-Hop | Doubles | Safe |
+| 31 | Trap Lead | Trap | Lead | Safe |
+| 32 | Pluto Mode | Trap | Lead | **Check** |
+| 33 | Slime Architecture | Trap | Lead | **Check** |
+| 34 | Melodic Trap | Trap | Hook | Safe |
+| 35 | Ad-lib Yelps | Trap | Ad-libs | Safe |
+| 36 | Cold Hook | Trap | Hook | Safe |
+| 37 | Drill Verse | Trap | Lead | Safe |
+| 38 | Trap Doubles | Trap | Doubles | Safe |
+| 39 | Dark Trap Choir | Trap | Background | Safe |
+| 40 | Space Trap | Trap | Lead | Safe |
+| 41 | Hard Tune | Hard Tune | Lead | Safe |
+| 42 | Robot Lead | Hard Tune | Lead | Safe |
+| 43 | Glide Steps | Hard Tune | Lead | Safe |
+| 44 | Cyber Hook | Hard Tune | Hook | Safe |
+| 45 | Metal Choir | Hard Tune | Background | Safe |
+| 46 | Chrome Doubles | Hard Tune | Doubles | Safe |
+| 47 | Digital Ad-libs | Hard Tune | Ad-libs | Safe |
+| 48 | Dance Robot | Hard Tune | Hook | Safe |
+| 49 | Retro Synth Voice | Hard Tune | Lead | Safe |
+| 50 | Low Robot | Hard Tune | Lead | Safe |
+| 51 | Airy Vocals | Dream | Lead | Safe |
+| 52 | Dark Melody | Dream | Hook | Safe |
+| 53 | Cloud Lead | Dream | Lead | Safe |
+| 54 | Shoegaze Haze | Dream | Lead | Safe |
+| 55 | Ether Pads | Dream | Background | Safe |
+| 56 | Floating Hook | Dream | Hook | Safe |
+| 57 | Dream Doubles | Dream | Doubles | Safe |
+| 58 | Whisper Verse | Dream | Lead | Safe |
+| 59 | Echo Ad-libs | Dream | Ad-libs | Safe |
+| 60 | Night Drive | Dream | Lead | Safe |
+| 61 | Studio Natural | Natural | Lead | Safe |
+| 62 | Barely There | Natural | Lead | Safe |
+| 63 | Live Room | Natural | Lead | Safe |
+| 64 | Singer-Songwriter | Natural | Lead | Safe |
+| 65 | Choir Blend | Natural | Background | Safe |
+| 66 | Natural Doubles | Natural | Doubles | Safe |
+| 67 | Gospel Lift | Natural | Lead | Safe |
+| 68 | Front Porch | Natural | Lead | Safe |
+| 69 | Rock Grit | Natural | Lead | Safe |
+| 70 | Soft Harmony | Natural | Hook | Safe |

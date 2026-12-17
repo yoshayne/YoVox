@@ -67,6 +67,8 @@ target_sources(YoVox
         source/dsp/Space.cpp
         source/dsp/Limiter.cpp
         source/ModulePresets.cpp
+        source/FactoryPresets.cpp
+        source/PresetManager.cpp
         source/ui/ChainStrip.cpp
         source/ui/LivePitchDisplay.cpp
         source/ui/PitchControls.cpp
@@ -83,6 +85,9 @@ target_sources(YoVox
         source/ui/YoVoxLookAndFeel.cpp
         source/ui/PitchOrb.cpp
         source/ui/EditorWidgets.cpp
+        source/ui/MacroFollower.cpp
+        source/ui/ChainView.cpp
+        source/ui/PresetBrowser.cpp
 )
 
 target_compile_definitions(YoVox

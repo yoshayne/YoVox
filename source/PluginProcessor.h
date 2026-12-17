@@ -19,6 +19,7 @@
 #include "dsp/FixedDelay.h"
 #include "dsp/MacroEngine.h"
 #include "dsp/AnalyzerFifo.h"
+#include "PresetManager.h"
 
 // The v1 signal chain as of M8 (CLAUDE.md Section 1):
 //   Input Trim -> CLEANUP -> PITCH -> TONE (EQ) -> COMP -> DE-ESS -> SATURATE
@@ -147,6 +148,10 @@ public:
     // 1 = Post); the de-ess feed carries the de-esser's input.
     AnalyzerFifo& getEqAnalyzerFifo() noexcept { return eqAnalyzerFifo; }
     AnalyzerFifo& getDeEssAnalyzerFifo() noexcept { return deEssAnalyzerFifo; }
+    // M12b: the Quick orb's circular spectrum - the voice after Cleanup and
+    // Pitch (before Tone), its own feed so it never competes with the EQ
+    // graph's reader. Off (free) unless the orb is on screen.
+    AnalyzerFifo& getOrbAnalyzerFifo() noexcept { return orbAnalyzerFifo; }
     void setEqAnalyzerPostEq (bool post) noexcept { eqAnalyzerPost.store (post, std::memory_order_relaxed); }
 
     double getCurrentSampleRate() const noexcept { return currentSampleRate.load (std::memory_order_relaxed); }
@@ -156,6 +161,14 @@ public:
     // rule 2: Studio always shows the user's values).
     ToneEQ::Settings readToneSettings() const noexcept;
     VocalCleanup::Settings readCleanupSettings() const noexcept;
+
+    // M12b "knobs follow the macros": the offsets the engine is applying
+    // right now, and the EQ settings it really uses (the user's values plus
+    // the Clean/Hype presence and air offsets). The UI turns user values
+    // into displayed values with MacroEngine::apply and these offsets.
+    MacroEngine::Offsets getMacroOffsets() const noexcept { return currentOffsets(); }
+    ToneEQ::Settings readEffectiveToneSettings() const noexcept { return applyMacrosToTone (readToneSettings(), currentOffsets()); }
+    static ToneEQ::Settings applyMacrosToTone (ToneEQ::Settings tone, const MacroEngine::Offsets& offsets) noexcept;
 
     // The total latency reported for a latency mode (pitch engine +
     // oversampling + limiter lookahead). Valid after prepareToPlay.
@@ -167,7 +180,13 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
 
+    // M12c: factory and user presets, favourites, A/B and Undo/Redo
+    // (message thread only; never touches the audio thread).
+    PresetManager& getPresetManager() noexcept { return presetManager; }
+
 private:
+    PresetManager presetManager { *this, apvts };
+
     void processSegment (float* const* channels, int numChannels, int numSamples);
     void updateModuleSettings (const MacroEngine::Offsets& offsets) noexcept;
     MacroEngine::Offsets currentOffsets() const noexcept;
@@ -325,6 +344,7 @@ private:
 
     AnalyzerFifo eqAnalyzerFifo;
     AnalyzerFifo deEssAnalyzerFifo;
+    AnalyzerFifo orbAnalyzerFifo;
     std::atomic<bool> eqAnalyzerPost { true };
     std::atomic<double> currentSampleRate { 48000.0 };
     std::atomic<double> hostBpm { Params::defaultBpm };

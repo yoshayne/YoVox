@@ -72,3 +72,58 @@ MacroEngine::Offsets MacroEngine::computeOffsets (float macroCleanHype,
 
     return o;
 }
+
+float MacroEngine::apply (Target target, float u, const Offsets& o) noexcept
+{
+    using namespace Params;
+
+    switch (target)
+    {
+        case Target::compThresh: return juce::jlimit (compThreshMinDb, compThreshMaxDb, u + o.compThreshDb);
+        case Target::compRatio:
+        {
+            // SPEC_DSP.md Section 4: ratio_eff = 1 + (ratio - 1) * I.
+            const float ratio = juce::jlimit (compRatioMin, compRatioMax, u + o.compRatio);
+            const float compI = o.compRatioIntensityScale;
+            return juce::exactlyEqual (compI, 1.0f) ? ratio : 1.0f + (ratio - 1.0f) * compI;
+        }
+        case Target::compMakeup:  return u * o.compMakeupIntensityScale;
+        case Target::eqB4Gain:    return juce::jlimit (-eqGainRangeDb, eqGainRangeDb, u + o.eqB4GainDb);
+        case Target::eqB5Gain:    return juce::jlimit (-eqGainRangeDb, eqGainRangeDb, u + o.eqB5GainDb);
+        case Target::satDrive:    return juce::jlimit (0.0f, 100.0f, u + o.satDrivePts);
+        case Target::dsThresh:    return juce::jlimit (dsThreshMinDb, dsThreshMaxDb, u + o.dsThreshDb);
+        case Target::dsRange:     return u * o.dsRangeIntensityScale;
+        case Target::retuneSpeed: return juce::jlimit (retuneSpeedMinMs, retuneSpeedMaxMs, u + o.retuneSpeedMs);
+        case Target::amount:      return juce::jlimit (0.0f, 100.0f, u + o.amountPts);
+        case Target::flexTune:    return juce::jlimit (0.0f, 100.0f, u + o.flexTunePts);
+        case Target::humanize:    return juce::jlimit (0.0f, 100.0f, u + o.humanizePts);
+        case Target::revMix:      return juce::jlimit (0.0f, 100.0f, u * o.revMixMultiplier + o.revMixOffsetPts);
+        case Target::dlyMix:      return juce::jlimit (0.0f, 100.0f, u * o.dlyMixMultiplier + o.dlyMixOffsetPts);
+        case Target::revDecay:    return juce::jlimit (revDecayMinS, revDecayMaxS, u * o.revDecayMultiplier);
+        case Target::none:        break;
+    }
+
+    return u;
+}
+
+MacroEngine::Target MacroEngine::targetForParameter (const juce::String& id)
+{
+    using namespace Params;
+
+    if (id == compThresh)               return Target::compThresh;
+    if (id == compRatio)                return Target::compRatio;
+    if (id == compMakeup)               return Target::compMakeup;
+    if (id == eqBandParamId (3, "Gain")) return Target::eqB4Gain;
+    if (id == eqBandParamId (4, "Gain")) return Target::eqB5Gain;
+    if (id == satDrive)                 return Target::satDrive;
+    if (id == dsThresh)                 return Target::dsThresh;
+    if (id == dsRange)                  return Target::dsRange;
+    if (id == retuneSpeed)              return Target::retuneSpeed;
+    if (id == amount)                   return Target::amount;
+    if (id == flexTune)                 return Target::flexTune;
+    if (id == humanize)                 return Target::humanize;
+    if (id == revMix)                   return Target::revMix;
+    if (id == dlyMix)                   return Target::dlyMix;
+    if (id == revDecay)                 return Target::revDecay;
+    return Target::none;
+}

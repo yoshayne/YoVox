@@ -71,7 +71,9 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
       cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), widthQuickView (p), fxQuickView (p), spaceQuickView (p),
       cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), widthStudioView (p), fxStudioView (p), spaceStudioView (p),
       modulePresetBar (p.apvts), easyControls (p),
-      settingsView (p.apvts, [this] (double s) { setWindowScale (s); }, [this] { return getWindowScale(); })
+      settingsView (p.apvts, [this] (double s) { setWindowScale (s); }, [this] { return getWindowScale(); }),
+      chainView (p), presetBrowser (p.getPresetManager()),
+      presetDropDown (p.getPresetManager(), [this] { showPage (Page::presets); })
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -95,30 +97,62 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     addAndMakeVisible (quickModeButton);
     addAndMakeVisible (studioModeButton);
 
-    presetBox.setTextWhenNoChoicesAvailable ("Factory presets: coming in the next update");
-    presetBox.setTextWhenNothingSelected ("Current settings");
-    presetBox.setTooltip ("The full factory preset library (by genre and vocal part) arrives in M12c. "
-                          "Module presets are in each panel's preset button.");
-    presetBox.setEnabled (false);
-    presetPrevButton.setEnabled (false);
-    presetNextButton.setEnabled (false);
+    auto& presets = processorRef.getPresetManager();
+    presetNameButton.setTooltip ("The current preset (* = changed since it was loaded). Click for the preset list.");
+    presetNameButton.onClick = [this] { togglePresetDropDown(); };
+    presetPrevButton.setTooltip ("Previous preset");
+    presetNextButton.setTooltip ("Next preset");
+    presetPrevButton.onClick = [this, &presets] { presets.step (-1); };
+    presetNextButton.onClick = [this, &presets] { presets.step (1); };
     presetPrevButton.setConnectedEdges (juce::Button::ConnectedOnRight);
     presetNextButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
-    addAndMakeVisible (presetBox);
-    addAndMakeVisible (presetPrevButton);
-    addAndMakeVisible (presetNextButton);
+    presetSaveButton.setComponentID ("presetSaveTopButton");
+    presetSaveButton.setTooltip ("Save the current settings as your own preset.");
+    presetSaveButton.onClick = [this] { showPage (Page::presets); presetBrowser.focusSave(); };
+
+    slotAButton.setComponentID ("slotAButton");
+    slotBButton.setComponentID ("slotBButton");
+    slotCopyButton.setComponentID ("slotCopyButton");
+    slotAButton.setTooltip ("A/B compare: settings A.");
+    slotBButton.setTooltip ("A/B compare: settings B. The first switch copies A, then each side keeps its own settings.");
+    slotCopyButton.setTooltip ("Copy the side you're on to the other side.");
+    slotAButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    slotBButton.setConnectedEdges (juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
+    slotCopyButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    slotAButton.onClick = [this, &presets] { presets.selectSlot (0); };
+    slotBButton.onClick = [this, &presets] { presets.selectSlot (1); };
+    slotCopyButton.onClick = [this, &presets] { presets.copyActiveToOther(); };
+
+    undoButton.setComponentID ("undoButton");
+    redoButton.setComponentID ("redoButton");
+    undoButton.setTooltip ("Undo the last change (knobs, presets, A/B).");
+    redoButton.setTooltip ("Redo");
+    undoButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    redoButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    undoButton.onClick = [this, &presets] { presets.undo(); };
+    redoButton.onClick = [this, &presets] { presets.redo(); };
+
+    for (juce::Component* c : std::initializer_list<juce::Component*> { &presetNameButton, &presetPrevButton, &presetNextButton, &presetSaveButton,
+                                                                         &slotAButton, &slotBButton, &slotCopyButton, &undoButton, &redoButton })
+        addAndMakeVisible (c);
 
     // --- Rail
     vocalPageButton.setComponentID ("vocalPageButton");
+    chainPageButton.setComponentID ("chainPageButton");
+    presetsPageButton.setComponentID ("presetsPageButton");
     settingsPageButton.setComponentID ("settingsPageButton");
-    vocalPageButton.setTooltip ("The vocal chain.");
+    vocalPageButton.setTooltip ("The vocal chain: Quick or Studio mode.");
+    chainPageButton.setTooltip ("The whole signal chain at a glance.");
+    presetsPageButton.setTooltip ("Browse, load and save presets.");
     settingsPageButton.setTooltip ("Look, latency mode, note names and window size.");
-    for (auto* b : { &vocalPageButton, &settingsPageButton })
+    for (auto* b : { &vocalPageButton, &chainPageButton, &presetsPageButton, &settingsPageButton })
     {
         b->setRadioGroupId (0x7a11);
         addAndMakeVisible (*b);
     }
     vocalPageButton.onClick    = [this] { showPage (Page::vocal); };
+    chainPageButton.onClick    = [this] { showPage (Page::chain); };
+    presetsPageButton.onClick  = [this] { showPage (Page::presets); };
     settingsPageButton.onClick = [this] { showPage (Page::settings); };
 
     // --- Modules
@@ -174,6 +208,14 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     easyControls.setComponentID ("easyControls");
     addChildComponent (easyControls);
     addChildComponent (settingsView);
+    addChildComponent (chainView);
+    addChildComponent (presetBrowser);
+    chainView.onOpenModule = [this] (Params::ModuleSlot slot)
+    {
+        processorRef.setStudioMode (true);
+        chainStrip.setSelectedModule (slot);
+        showPage (Page::vocal);
+    };
 
     // --- Bottom bar
     addAndMakeVisible (inMeter);
@@ -228,6 +270,9 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     YoVoxTheme::setRole (limiterReadout, YoVoxTheme::Role::accent);
     addAndMakeVisible (limiterReadout);
 
+    // Last, so it sits on top of everything.
+    addChildComponent (presetDropDown);
+
     // Everything above sits on the design canvas.
     for (auto* child : getChildren())
         if (child != &tooltipWindow)
@@ -239,8 +284,11 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
 
     processorRef.apvts.state.addListener (this);
     YoVoxTheme::addListener (this);
+    presets.addChangeListener (this);
+    presets.startTracking();
     vocalPageButton.setToggleState (true, juce::dontSendNotification);
     refreshFromMode();
+    updatePresetBar();
 
     // Fixed-aspect resizing, 75% .. 150% of the design size.
     setResizable (true, true);
@@ -268,12 +316,17 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
 
     setSize (juce::roundToInt (designWidth * scale), juce::roundToInt (designHeight * scale));
     updateLatencyLabel(); // filled straight away, not on the first timer tick
+    macroFollower = std::make_unique<MacroFollower> (processorRef, *this);
+    macroFollower->update();
     startTimerHz (30);
 }
 
 YoVoxAudioProcessorEditor::~YoVoxAudioProcessorEditor()
 {
     stopTimer();
+    macroFollower.reset();
+    processorRef.getPresetManager().stopTracking();
+    processorRef.getPresetManager().removeChangeListener (this);
     YoVoxTheme::removeListener (this);
     processorRef.apvts.state.removeListener (this);
     setLookAndFeel (nullptr);
@@ -295,12 +348,60 @@ void YoVoxAudioProcessorEditor::showPage (Page newPage)
 {
     page = newPage;
     vocalPageButton.setToggleState (page == Page::vocal, juce::dontSendNotification);
+    chainPageButton.setToggleState (page == Page::chain, juce::dontSendNotification);
+    presetsPageButton.setToggleState (page == Page::presets, juce::dontSendNotification);
     settingsPageButton.setToggleState (page == Page::settings, juce::dontSendNotification);
+    presetDropDown.close();
     refreshFromMode();
+    if (page == Page::chain)
+        updateStripSummaries();
 }
 
-void YoVoxAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+void YoVoxAudioProcessorEditor::togglePresetDropDown()
 {
+    if (presetDropDown.isOpen())
+    {
+        presetDropDown.close();
+    }
+    else
+    {
+        presetDropDown.setBounds (0, 0, designWidth, designHeight);
+        presetDropDown.open (presetNameButton.getBounds());
+    }
+    updatePresetBar();
+}
+
+void YoVoxAudioProcessorEditor::updatePresetBar()
+{
+    auto& presets = processorRef.getPresetManager();
+    const auto key = presets.getCurrentKey();
+    const int index = presets.indexOfKey (key);
+    juce::String info;
+    if (index >= 0)
+    {
+        const auto& e = presets.getEntries()[(size_t) index];
+        info = (e.factory ? e.genre : juce::String (PresetManager::userGroupName))
+             + (e.part.isNotEmpty() ? juce::String::fromUTF8 (" \xc2\xb7 ") + e.part : juce::String());
+    }
+    presetNameButton.setPreset (presets.getCurrentName(), info, presets.isModified());
+    presetNameButton.setToggleState (presetDropDown.isOpen(), juce::dontSendNotification);
+
+    const int slot = presets.getActiveSlot();
+    slotAButton.setToggleState (slot == 0, juce::dontSendNotification);
+    slotBButton.setToggleState (slot == 1, juce::dontSendNotification);
+    slotCopyButton.setButtonText (slot == 0 ? "A>B" : "B>A");
+    undoButton.setEnabled (presets.canUndo());
+    redoButton.setEnabled (presets.canRedo());
+}
+
+void YoVoxAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (source == &processorRef.getPresetManager())
+    {
+        updatePresetBar();
+        return;
+    }
+
     lookAndFeel.applyPalette();
     sendLookAndFeelChange();
     rebuildBackground();
@@ -328,7 +429,13 @@ void YoVoxAudioProcessorEditor::timerCallback()
     const float gr = processorRef.getLimiterReductionDb();
     limiterReadout.setText (gr > 0.05f ? "-" + juce::String (gr, 1) + " dB" : juce::String(), juce::dontSendNotification);
 
-    if (chainStrip.isShowingSummaries() && --summaryCountdown <= 0)
+    if (--presetBarCountdown <= 0)
+    {
+        presetBarCountdown = 6;   // about 5 times a second
+        updatePresetBar();
+    }
+
+    if ((chainStrip.isShowingSummaries() || chainView.isVisible()) && --summaryCountdown <= 0)
     {
         summaryCountdown = 6; // about 5 times a second
         updateStripSummaries();
@@ -350,6 +457,7 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
         if (value (Params::moduleOnParamId (slot)) < 0.5f)
         {
             chainStrip.setSummary (slot, "Off");
+            chainView.setSummary (slot, "Off");
             continue;
         }
 
@@ -466,7 +574,9 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
                 break;
         }
 
-        chainStrip.setSummary (slot, parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 ")));
+        const auto text = parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
+        chainStrip.setSummary (slot, text);
+        chainView.setSummary (slot, text);
     }
 }
 
@@ -528,6 +638,8 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
     modulePresetBar.setVisible (studioPage && presetGroup.has_value());
 
     settingsView.setVisible (page == Page::settings);
+    chainView.setVisible (page == Page::chain);
+    presetBrowser.setVisible (page == Page::presets);
 
     resized();
 }
@@ -589,6 +701,12 @@ void YoVoxAudioProcessorEditor::drawBackground (juce::Graphics& g)
     if (page == Page::settings)
     {
         YoVoxLookAndFeel::drawPanel (g, mainArea.toFloat());
+    }
+    else if (page == Page::chain || page == Page::presets)
+    {
+        YoVoxLookAndFeel::drawPanel (g, mainArea.toFloat());
+        YoVoxLookAndFeel::drawPanelTitle (g, juce::Rectangle<float> ((float) mainArea.getX() + 24.0f, (float) mainArea.getY() + 6.0f, 400.0f, 26.0f),
+                                          page == Page::chain ? "Signal Chain" : "Presets");
     }
     else if (! studio)
     {
@@ -658,16 +776,30 @@ void YoVoxAudioProcessorEditor::layoutDesign()
     // Top bar.
     quickModeButton.setBounds (250, 18, 130, 36);
     studioModeButton.setBounds (380, 18, 130, 36);
-    presetPrevButton.setBounds (590, 18, 34, 36);
-    presetBox.setBounds (624, 18, 330, 36);
-    presetNextButton.setBounds (954, 18, 34, 36);
-    latencyLabel.setBounds (1150, 18, 306, 36);
+    presetPrevButton.setBounds (536, 18, 34, 36);
+    presetNameButton.setBounds (570, 18, 330, 36);
+    presetNextButton.setBounds (900, 18, 34, 36);
+    presetSaveButton.setBounds (946, 18, 64, 36);
+    slotAButton.setBounds (1022, 18, 38, 36);
+    slotBButton.setBounds (1060, 18, 38, 36);
+    slotCopyButton.setBounds (1098, 18, 48, 36);
+    undoButton.setBounds (1158, 18, 58, 36);
+    redoButton.setBounds (1216, 18, 58, 36);
+    latencyLabel.setBounds (1284, 18, 172, 36);
 
     // Rail.
-    vocalPageButton.setBounds (railArea.getX() + 6, railArea.getY() + 12, railArea.getWidth() - 12, 64);
-    settingsPageButton.setBounds (railArea.getX() + 6, railArea.getY() + 84, railArea.getWidth() - 12, 64);
+    int railY = railArea.getY() + 12;
+    for (auto* b : { &vocalPageButton, &chainPageButton, &presetsPageButton, &settingsPageButton })
+    {
+        b->setBounds (railArea.getX() + 6, railY, railArea.getWidth() - 12, 64);
+        railY += 72;
+    }
 
     settingsView.setBounds (mainArea.reduced (8));
+    chainView.setBounds (mainArea.reduced (8));
+    presetBrowser.setBounds (mainArea.reduced (8));
+    if (presetDropDown.isVisible())
+        presetDropDown.setBounds (0, 0, designWidth, designHeight);
 
     layoutQuick();
     layoutStudio();

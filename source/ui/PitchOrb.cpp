@@ -39,6 +39,62 @@ PitchOrb::PitchOrb (YoVoxAudioProcessor& p) : processor (p)
 PitchOrb::~PitchOrb()
 {
     stopTimer();
+    processor.getOrbAnalyzerFifo().setEnabled (false);
+}
+
+namespace
+{
+    constexpr float lowestHz = 80.0f, highestHz = 12000.0f;
+}
+
+float PitchOrb::bandCentreHz (int band)
+{
+    const float t = ((float) band + 0.5f) / (float) numBands;
+    return lowestHz * std::pow (highestHz / lowestHz, t);
+}
+
+int PitchOrb::bandForFrequency (float hz)
+{
+    const float t = std::log (juce::jlimit (lowestHz, highestHz, hz) / lowestHz) / std::log (highestHz / lowestHz);
+    return juce::jlimit (0, numBands - 1, (int) (t * (float) numBands));
+}
+
+void PitchOrb::visibilityChanged()
+{
+    if (! isShowing())
+        processor.getOrbAnalyzerFifo().setEnabled (false);
+}
+
+void PitchOrb::updateSpectrum (bool force)
+{
+    auto& fifo = processor.getOrbAnalyzerFifo();
+    const bool wanted = force || isShowing();
+    fifo.setEnabled (wanted);
+    if (! wanted)
+    {
+        bandLevels.fill (0.0f);
+        return;
+    }
+
+    analyzer.update (fifo);
+
+    // Each bar: the loudest point of its band (sampled across the band),
+    // -72 dB -> empty, -12 dB -> full; quick to rise, slower to fall.
+    const double sr = processor.getCurrentSampleRate();
+    for (int b = 0; b < numBands; ++b)
+    {
+        const float lo = lowestHz * std::pow (highestHz / lowestHz, (float) b / (float) numBands);
+        const float hi = lowestHz * std::pow (highestHz / lowestHz, (float) (b + 1) / (float) numBands);
+        float db = -100.0f;
+        for (int k = 0; k <= 4; ++k)
+            db = juce::jmax (db, analyzer.getLevelDb (lo + (hi - lo) * (float) k / 4.0f, sr));
+
+        const float target = juce::jlimit (0.0f, 1.0f, (db + 72.0f) / 60.0f);
+        auto& level = bandLevels[(size_t) b];
+        level = target > level ? 0.4f * level + 0.6f * target : 0.82f * level + 0.18f * target;
+        if (level < 0.002f)
+            level = 0.0f;
+    }
 }
 
 void PitchOrb::timerCallback()
@@ -81,7 +137,13 @@ void PitchOrb::timerCallback()
     const float level = juce::jlimit (0.0f, 1.0f, (processor.getInputPeakDb() + 48.0f) / 48.0f);
     const float newGlow = level > glow ? level : glow * 0.88f + level * 0.12f;
 
-    const bool changed = newNote != noteText || newCents != centsText || newTarget != targetText || newScale != scaleText
+    const auto previousBands = bandLevels;
+    updateSpectrum();
+    bool spectrumMoved = false;
+    for (int b = 0; b < numBands; ++b)
+        spectrumMoved = spectrumMoved || std::abs (previousBands[(size_t) b] - bandLevels[(size_t) b]) > 0.004f;
+
+    const bool changed = spectrumMoved || newNote != noteText || newCents != centsText || newTarget != targetText || newScale != scaleText
                       || newVoiced != voiced || newOn != pitchOn || std::abs (newGlow - glow) > 0.01f
                       || std::abs (newCentsValue - cents) > 0.5f;
 
@@ -136,16 +198,25 @@ void PitchOrb::paint (juce::Graphics& g)
         g.setGradientFill (sphere);
         g.fillEllipse (glass);
 
-        // Level glow inside the glass (engine input level).
+        // A glowing core that pulses with the voice (engine input level).
         if (pitchOn && glow > 0.02f)
         {
-            juce::ColourGradient halo (gold.withAlpha (0.0f), centre.x, centre.y, gold.withAlpha (0.0f), centre.x + glassR, centre.y, true);
-            halo.addColour (0.62, gold.withAlpha (0.0f));
-            halo.addColour (0.86, gold.withAlpha (0.38f * glow));
-            halo.addColour (0.97, gold.withAlpha (0.10f * glow));
-            g.setGradientFill (halo);
+            const float coreR = glassR * (0.42f + 0.16f * glow);
+            juce::ColourGradient core (gold.withAlpha (0.30f * glow), centre.x, centre.y,
+                                       gold.withAlpha (0.0f), centre.x + coreR, centre.y, true);
+            core.addColour (0.55, gold.withAlpha (0.16f * glow));
+            g.setGradientFill (core);
+            g.fillEllipse (juce::Rectangle<float> (coreR * 2.0f, coreR * 2.0f).withCentre (centre));
+
+            juce::ColourGradient rim (gold.withAlpha (0.0f), centre.x, centre.y, gold.withAlpha (0.0f), centre.x + glassR, centre.y, true);
+            rim.addColour (0.80, gold.withAlpha (0.0f));
+            rim.addColour (0.93, gold.withAlpha (0.20f * glow));
+            g.setGradientFill (rim);
             g.fillEllipse (glass);
         }
+
+        if (pitchOn)
+            drawSpectrum (g, centre, glassR, voiced ? gold : p.screenText);
 
         g.setColour (juce::Colours::black.withAlpha (0.85f));
         g.drawEllipse (glass, 1.5f);
@@ -212,4 +283,32 @@ void PitchOrb::paint (juce::Graphics& g)
     g.setFont (juce::Font (juce::FontOptions (noteSize * 0.26f, juce::Font::bold)).withExtraKerningFactor (0.08f));
     g.drawText (scaleText, juce::Rectangle<float> (text.getX(), noteRow.getY() - noteSize * 0.45f, text.getWidth(), noteSize * 0.34f),
                 juce::Justification::centred);
+}
+
+void PitchOrb::drawSpectrum (juce::Graphics& g, juce::Point<float> centre, float glassR, juce::Colour colour)
+{
+    // 40 bands mirrored: band 0 (lows) at the bottom, the last (highs) at
+    // the top, on both the right and the left of the note.
+    const float base = glassR * 0.62f;
+    const float maxLength = glassR * 0.20f;
+    const float step = juce::MathConstants<float>::pi / (float) numBands;
+    const float barWidth = juce::jmax (1.5f, base * step * 0.55f);
+
+    for (int b = 0; b < numBands; ++b)
+    {
+        const float level = bandLevels[(size_t) b];
+        const float angle = juce::MathConstants<float>::pi - step * ((float) b + 0.5f);
+        const float length = 2.0f + maxLength * level;
+
+        for (float side : { 1.0f, -1.0f })
+        {
+            const float a = angle * side;
+            const auto from = centre.getPointOnCircumference (base, a);
+            const auto to = centre.getPointOnCircumference (base + length, a);
+            g.setColour (colour.withAlpha (0.10f + 0.25f * level));
+            g.drawLine ({ from, to }, barWidth * 2.2f);
+            g.setColour (colour.withAlpha (0.30f + 0.65f * level));
+            g.drawLine ({ from, to }, barWidth);
+        }
+    }
 }

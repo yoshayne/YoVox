@@ -39,7 +39,7 @@ private:
 class RailButton final : public juce::Button
 {
 public:
-    enum class Icon { vocal, settings };
+    enum class Icon { vocal, chain, presets, settings };
     RailButton (const juce::String& name, Icon);
 
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;

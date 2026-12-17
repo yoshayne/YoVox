@@ -92,6 +92,22 @@ void RailButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         g.strokePath (cradle, juce::PathStrokeType (1.6f));
         g.drawLine (capsule.getCentreX(), capsule.getCentreY() + 9.0f, capsule.getCentreX(), capsule.getCentreY() + 13.0f, 1.6f);
     }
+    else if (icon == Icon::chain)
+    {
+        // Three linked blocks: the signal chain.
+        const auto c = iconArea.getCentre();
+        for (int i = -1; i <= 1; ++i)
+            g.drawRoundedRectangle (juce::Rectangle<float> (6.0f, 10.0f).withCentre ({ c.x + (float) i * 9.0f, c.y }), 1.5f, 1.6f);
+        g.drawLine (c.x - 6.0f, c.y, c.x - 3.0f, c.y, 1.6f);
+        g.drawLine (c.x + 3.0f, c.y, c.x + 6.0f, c.y, 1.6f);
+    }
+    else if (icon == Icon::presets)
+    {
+        // A stack of preset cards.
+        const auto c = iconArea.getCentre();
+        for (int i = 0; i < 3; ++i)
+            g.drawRoundedRectangle (juce::Rectangle<float> (18.0f - (float) i * 3.0f, 5.0f).withCentre ({ c.x, c.y + 6.0f - (float) i * 6.5f }), 1.5f, 1.6f);
+    }
     else
     {
         // A gear.

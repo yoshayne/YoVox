@@ -38,6 +38,14 @@ public:
     juce::String getSummary (Params::ModuleSlot slot) const;
 
     void resized() override;
+    void paint (juce::Graphics&) override;
+
+    // M12b: the tabs are grouped (Clean, Tune, Shape, Color, Space), with a
+    // caption over each group. The signal order never changes.
+    struct Group { const char* name; Params::ModuleSlot first; int count; };
+    static const std::array<Group, 5>& groups();
+    static int groupIndexFor (Params::ModuleSlot);
+    static constexpr int captionHeight = 15;
 
 private:
     class Tab final : public juce::Component

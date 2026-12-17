@@ -81,6 +81,19 @@ namespace YoVoxTheme
     void setGlow (juce::Component&, Glow);
     Glow getGlow (const juce::Component&);
 
+    // "Knobs follow the macros" (M12b): while a macro moves a control, the
+    // editor's MacroFollower stores the value the engine really uses on the
+    // slider. The look then draws the pointer, arc and glow at that value
+    // and a small gold mark at the user's own value (the slider's value).
+    // Absent = no macro offset: drawn as usual.
+    inline const juce::Identifier effectiveValueProperty { "yovoxEffectiveValue" };
+    inline bool hasEffectiveValue (const juce::Slider& s) { return s.getProperties().contains (effectiveValueProperty); }
+    inline double displayedValue (const juce::Slider& s)
+    {
+        const auto& v = s.getProperties()[effectiveValueProperty];
+        return v.isVoid() ? s.getValue() : (double) v;
+    }
+
     // The glow colour at a given position (t = 0..1; for bipolar -1..+1).
     juce::Colour glowColour (Glow, float t);
 }

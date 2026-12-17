@@ -326,16 +326,16 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
     for (int i = 0; i < Params::numNoteMaskSlots; ++i)
         noteMask[(size_t) i] = noteMaskParams[(size_t) i]->load() > 0.5f;
 
-    pitchCorrector.setExpressionParams (juce::jlimit (0.0f, 100.0f, flexTuneParam->load() + offsets.flexTunePts),
-                                        juce::jlimit (0.0f, 100.0f, humanizeParam->load() + offsets.humanizePts),
+    using T = MacroEngine::Target;
+    pitchCorrector.setExpressionParams (MacroEngine::apply (T::flexTune, flexTuneParam->load(), offsets),
+                                        MacroEngine::apply (T::humanize, humanizeParam->load(), offsets),
                                         bounds.minHz, bounds.maxHz);
 
     pitchCorrector.setQuantiserParams ((int) std::round (keyParam->load()),
                                         (int) std::round (scaleParam->load()),
                                         noteMask,
-                                        juce::jlimit (0.0f, 100.0f, amountParam->load() + offsets.amountPts),
-                                        juce::jlimit (Params::retuneSpeedMinMs, Params::retuneSpeedMaxMs,
-                                                      retuneSpeedParam->load() + offsets.retuneSpeedMs),
+                                        MacroEngine::apply (T::amount, amountParam->load(), offsets),
+                                        MacroEngine::apply (T::retuneSpeed, retuneSpeedParam->load(), offsets),
                                         refTuningParam->load());
 
     updateModuleSettings (offsets);
@@ -383,6 +383,9 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
 
             fifo.push (analyzerScratch.data(), count);
         };
+
+        // The orb's spectrum: the voice as it comes out of Cleanup and Pitch.
+        pushAnalyzer (orbAnalyzerFifo);
 
         // TONE -> COMP -> DE-ESS -> SATURATE -> SPACE
         if (! postEq)
@@ -504,24 +507,22 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     // unchanged (CLAUDE.md ground rule 2, Section 6's macro neutral test).
 
     // TONE: Clean/Hype moves presence (band 4) and air (band 5).
-    auto tone = readToneSettings();
-    tone.bands[3].gainDb = juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, tone.bands[3].gainDb + o.eqB4GainDb);
-    tone.bands[4].gainDb = juce::jlimit (-Params::eqGainRangeDb, Params::eqGainRangeDb, tone.bands[4].gainDb + o.eqB5GainDb);
-    toneEq.setSettings (tone);
+    // Every value a macro moves goes through MacroEngine::apply, the same
+    // function the UI uses to show where each knob really is (M12b).
+    using T = MacroEngine::Target;
+    toneEq.setSettings (applyMacrosToTone (readToneSettings(), o));
 
     // COMP: Clean/Hype offsets, then Quick Compression intensity
     // (SPEC_DSP.md Section 4: ratio_eff = 1 + (ratio - 1) * I).
     Compressor::Settings c;
     c.on          = compOnParam->load() > 0.5f;
-    c.thresholdDb = juce::jlimit (Params::compThreshMinDb, Params::compThreshMaxDb, compThreshParam->load() + o.compThreshDb);
-    const float ratio = juce::jlimit (Params::compRatioMin, Params::compRatioMax, compRatioParam->load() + o.compRatio);
-    const float compI = o.compRatioIntensityScale;
-    c.ratio       = juce::exactlyEqual (compI, 1.0f) ? ratio : 1.0f + (ratio - 1.0f) * compI;
+    c.thresholdDb = MacroEngine::apply (T::compThresh, compThreshParam->load(), o);
+    c.ratio       = MacroEngine::apply (T::compRatio, compRatioParam->load(), o);
     c.attackMs    = compAttackParam->load();
     c.releaseMs   = compReleaseParam->load();
     c.autoRelease = compAutoReleaseParam->load() > 0.5f;
     c.kneeDb      = compKneeParam->load();
-    c.makeupDb    = compMakeupParam->load() * o.compMakeupIntensityScale;
+    c.makeupDb    = MacroEngine::apply (T::compMakeup, compMakeupParam->load(), o);
     c.mix         = compMixParam->load() / 100.0f;
     c.sidechainHpHz = scHpfParam->load();
     c.style = (Params::CompStyle) juce::jlimit (0, Params::numCompStyles - 1, (int) compStyleParam->load());
@@ -532,16 +533,16 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     // DE-ESS: Clean/Hype moves the threshold; Quick Sibilance scales the range.
     DeEsser::Settings d;
     d.on          = deEssOnParam->load() > 0.5f;
-    d.thresholdDb = juce::jlimit (Params::dsThreshMinDb, Params::dsThreshMaxDb, dsThreshParam->load() + o.dsThreshDb);
+    d.thresholdDb = MacroEngine::apply (T::dsThresh, dsThreshParam->load(), o);
     d.frequencyHz = dsFreqParam->load();
-    d.rangeDb     = dsRangeParam->load() * o.dsRangeIntensityScale;
+    d.rangeDb     = MacroEngine::apply (T::dsRange, dsRangeParam->load(), o);
     d.mode        = static_cast<Params::DeEssMode> ((int) std::round (dsModeParam->load()));
     deEsser.setSettings (d);
 
     // SATURATE: Clean/Hype moves the drive.
     Saturator::Settings s;
     s.on    = saturateOnParam->load() > 0.5f;
-    s.drive = juce::jlimit (0.0f, 100.0f, satDriveParam->load() + o.satDrivePts);
+    s.drive = MacroEngine::apply (T::satDrive, satDriveParam->load(), o);
     s.type  = static_cast<Params::SatType> (juce::jlimit (0, Params::numSatTypes - 1, (int) std::round (satTypeParam->load())));
     s.tone  = satToneParam->load();
     s.mix   = satMixParam->load() / 100.0f;
@@ -575,7 +576,7 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     Space::Settings sp;
     sp.on = spaceOnParam->load() > 0.5f;
     sp.reverb.size = revSizeParam->load();
-    sp.reverb.decaySeconds = juce::jlimit (Params::revDecayMinS, Params::revDecayMaxS, revDecayParam->load() * o.revDecayMultiplier);
+    sp.reverb.decaySeconds = MacroEngine::apply (T::revDecay, revDecayParam->load(), o);
     sp.reverb.preDelayMs = revPreDelayParam->load();
     sp.reverb.damp = revDampParam->load();
     sp.reverb.type = (Params::ReverbType) juce::jlimit (0, Params::numReverbTypes - 1, (int) std::round (revTypeParam->load()));
@@ -583,14 +584,22 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     sp.delay.feedback = dlyFeedbackParam->load() / 100.0f;
     sp.delay.filterHz = dlyFilterParam->load();
     sp.delay.pingPong = dlyPingPongParam->load() > 0.5f;
-    sp.reverbMix = juce::jlimit (0.0f, 100.0f, revMixParam->load() * o.revMixMultiplier + o.revMixOffsetPts) / 100.0f;
-    sp.delayMix = juce::jlimit (0.0f, 100.0f, dlyMixParam->load() * o.dlyMixMultiplier + o.dlyMixOffsetPts) / 100.0f;
+    sp.reverbMix = MacroEngine::apply (T::revMix, revMixParam->load(), o) / 100.0f;
+    sp.delayMix = MacroEngine::apply (T::dlyMix, dlyMixParam->load(), o) / 100.0f;
     sp.reverbDuck = revDuckParam->load() / 100.0f;
     sp.delayDuck = dlyDuckParam->load() / 100.0f;
     sp.duckReleaseMs = duckReleaseParam->load();
     space.setSettings (sp);
 
     limiter.setEnabled (limiterOnParam->load() > 0.5f);
+}
+
+ToneEQ::Settings YoVoxAudioProcessor::applyMacrosToTone (ToneEQ::Settings tone, const MacroEngine::Offsets& o) noexcept
+{
+    // Clean/Hype moves presence (band 4) and air (band 5).
+    tone.bands[3].gainDb = MacroEngine::apply (MacroEngine::Target::eqB4Gain, tone.bands[3].gainDb, o);
+    tone.bands[4].gainDb = MacroEngine::apply (MacroEngine::Target::eqB5Gain, tone.bands[4].gainDb, o);
+    return tone;
 }
 
 juce::AudioProcessorEditor* YoVoxAudioProcessor::createEditor()
