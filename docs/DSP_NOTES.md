@@ -281,3 +281,15 @@ Shayne could not hear the de-esser. He asked for it to start at maximum and for 
 - **Below 100%, the knob also raises the threshold,** by up to 10 dB at 0%. Turning it down then means less cut and fewer "s" sounds caught. At 100% the Studio values are used exactly (macro rule).
 - **Measured "s" reduction:** −8.8 / −7.1 / −5.0 / −2.6 / 0 dB at 100 / 75 / 50 / 25 / 0%. The sung note changes 0.00 dB at every setting.
 - Saved projects keep the Sibilance value they were saved with. Only new instances start at 100%.
+
+## M11a — Compressor styles (2026-12-17)
+
+Shayne added the Character pack as M11 (polish and presets became M12, release M13). He also changed the clean-room rule (CLAUDE.md §1.1): a competitor's published description of what a style does may be the brief for how a YoVox style should sound. Their product and preset names, their wording, and competitor names stay out of the repository.
+
+- **One new parameter, `compStyle`,** added at the end of the layout so older projects load unchanged (Clean). The Quick and Studio Style menus are views of it (ground rule 1).
+- **A style works on top of the user's settings.** It scales attack/release, changes the knee and detector, and can add a fast catcher, release memory, transient control and colour. The Studio knobs always show the user's values. With Vocal Bus the Release knob is greyed out, because that style always uses auto release.
+- **Clean is bit-identical** to the M6c compressor. The output hash of a mixed test signal (8 settings, two block sizes) is 90ddfede1aad5d78 both before and after. Every style-only step is skipped when its amount is exactly 0.
+- **Colour follows the voice's own envelope,** so the harmonic level is the same for a quiet or a loud vocal. The first version used the absolute level and gave almost nothing (−63 dB) on a normal vocal.
+- **Release memory** is updated on a 32-sample grid that runs on across blocks, so any host buffer size sounds the same (first draft read it once per block).
+- **The Smooth transient path** reacts when the peak is more than 8 dB above the RMS. 6 dB would have nibbled at ordinary sung vowels.
+- All values are first-pass starting points (SPEC_DSP 6.5.1). They will be tuned by ear once Shayne has listened in Ableton.

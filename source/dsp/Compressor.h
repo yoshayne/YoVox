@@ -20,6 +20,18 @@
 // at or below the average (steady compression) it recovers slowly, which
 // avoids pumping on sustained notes.
 //
+// Styles (M11, SPEC_DSP.md 6.5.1): a style reshapes how the compressor
+// reacts and the colour it adds, always on top of the user's Studio values:
+//   - attack/release scaling, a peak/RMS detector blend and a wider knee;
+//   - opto-like "memory": release slows the longer and deeper it works;
+//   - a second, fast peak path blended in (the "+ FET" styles): a smooth
+//     leveller and a fast catcher share the gain reduction;
+//   - transient control (Smooth): peaks well above the average level get
+//     extra, very fast reduction;
+//   - colour: gentle odd (FET-like) and even (tube-like) harmonics from low
+//     order polynomials, growing with the gain reduction.
+// Clean is the original compressor, bit-identical.
+//
 // No lookahead in v1 M6 (decision in docs/DSP_NOTES.md), so it adds no
 // latency. Turning the module off fades it out over 20 ms and then skips it
 // entirely, so off is bit-exact. With ratio 1:1 and no makeup (Quick
@@ -39,7 +51,26 @@ public:
         float makeupDb = Params::compMakeupDefaultDb;    // effective makeup, after Quick Intensity
         float mix = 1.0f;                                // 0..1
         float sidechainHpHz = 80.0f;
+        Params::CompStyle style = Params::CompStyle::Clean;
     };
+
+    // What a style does (all neutral for Clean).
+    struct StyleProfile
+    {
+        float attackScale = 1.0f, minAttackMs = 0.0f;
+        float releaseScale = 1.0f;
+        float programRelease = 0.0f;      // release x (1 + this) once 6 dB of reduction has built up
+        float peakWeight = Compressor::peakWeight;
+        float kneeScale = 1.0f, kneeAddDb = 0.0f;
+        float ratioCap = 0.0f;            // 0 = no cap
+        float sidechainMinHz = 0.0f;
+        bool forceAutoRelease = false;
+        float fastShare = 0.0f;           // share of the reduction from the fast peak path
+        float fastAttackMs = 0.3f, fastReleaseMs = 60.0f;
+        float transient = 0.0f;           // extra reduction on sharp peaks (Smooth)
+        float oddColour = 0.0f, evenColour = 0.0f; // harmonic level (3rd / 2nd) at full drive
+    };
+    static StyleProfile profileFor (Params::CompStyle style) noexcept;
 
     // Static curve (dB in -> dB out), shared with the Studio graph.
     static float gainComputerDb (float inputDb, float thresholdDb, float ratio, float kneeDb) noexcept;
@@ -59,7 +90,7 @@ public:
 private:
     static constexpr int maxChannels = 2;
 
-    void updateSidechainFilter() noexcept;
+    void updateSidechainFilter (float hz) noexcept;
 
     double sampleRate = 48000.0;
     Settings target;
@@ -77,6 +108,17 @@ private:
 
     float peakReleaseCoeff = 0.0f, rmsCoeff = 0.0f, averageCoeff = 0.0f;
     float fastAutoReleaseCoeff = 0.0f, slowAutoReleaseCoeff = 0.0f;
+
+    // Styles (M11).
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> fastShare, transientAmount, oddColour, evenColour;
+    float fastReductionDb = 0.0f;
+    float transientReductionDb = 0.0f;
+    float transientAttackCoeff = 0.0f, transientReleaseCoeff = 0.0f, dcCoeff = 0.0f;
+    float colourEnvelope = 0.0f, colourReleaseCoeff = 0.0f;
+    std::array<float, maxChannels> evenDc {};
+    static constexpr int memoryInterval = 32;
+    int memoryCounter = 0;
+    float memoryReleaseCoeff = 0.0f;
 
     bool active = false;
 

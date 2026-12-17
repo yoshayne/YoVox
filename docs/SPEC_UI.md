@@ -10,7 +10,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 apply to everything he
 
 Avoid neon-heavy treatments, excessive glow, lens flares, decorative energy effects, clutter. Gold means selection, active controls, important values, or signal activity, not decoration. The pitch display may be a polished circular instrument, but keep its interior calm and legible. The interface must be original and must not imitate any commercial plugin.
 
-**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M11 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
+**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M12 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
 
 Typography: body and value text at least ~14 px at the default window size; high contrast between labels and background; consistent knob style (dark metal knob, restrained gold value arc). Window is resizable (offer 100% / 125% / 150% presets).
 
@@ -36,7 +36,7 @@ Quick controls are either **views** (the same APVTS parameter as the Studio cont
 
 If Studio changes a band's frequency or type, its Quick slider still controls that band's gain and shows a small "customized" dot.
 
-**EQ hard borders (Shayne's decision, 2026-12-16, "Option A").** Each band's frequency is limited to its own zone, so a Studio node can never be dragged into a neighbour's area and the Quick sliders always mean what their labels say. Zones (overlapping, so neighbours can still meet): Band 1 Low 20–400 Hz, Band 2 Low Mid 150 Hz–2 kHz, Band 3 High Mid 800 Hz–8 kHz, Band 4 Presence 2–12 kHz, Band 5 Air 5–20 kHz. The Studio graph shades the selected band's zone while dragging. This changes the band frequency parameter ranges, so it is built before the factory preset library (M11) depends on the old ranges.
+**EQ hard borders (Shayne's decision, 2026-12-16, "Option A").** Each band's frequency is limited to its own zone, so a Studio node can never be dragged into a neighbour's area and the Quick sliders always mean what their labels say. Zones (overlapping, so neighbours can still meet): Band 1 Low 20–400 Hz, Band 2 Low Mid 150 Hz–2 kHz, Band 3 High Mid 800 Hz–8 kHz, Band 4 Presence 2–12 kHz, Band 5 Air 5–20 kHz. The Studio graph shades the selected band's zone while dragging. This changes the band frequency parameter ranges, so it is built before the factory preset library (M12) depends on the old ranges.
 
 **The compressor knob shows what Studio did.** Quick "Compress" is still the `quickCompIntensity` macro, and it scales the Studio settings rather than replacing them. So the Quick card makes the link visible: the knob's ring shows the live gain reduction from the engine, and a one-line note under it reads, for example, "Studio: 3:1 at −18 dB → 4.2:1 at −22 dB now". Comp Studio shows the effective ratio and threshold next to the user's values, plus a "Use these settings fully" button that sets intensity back to its neutral.
 
@@ -104,7 +104,7 @@ All important controls stay legible at the target size and when resized.
 
 ---
 
-## 5. Gold-tick macro indicator (M11 polish)
+## 5. Gold-tick macro indicator (M12 polish)
 
 When a macro offsets a control, draw a subtle gold tick on that control's arc at the *effective* value while the knob itself shows the user's value. This makes macro activity visible without changing the user's settings.
 
@@ -112,7 +112,7 @@ When a macro offsets a control, draw a subtle gold tick on that control's arc at
 
 ## 6. Presets
 
-Factory and user presets store all parameters, macro positions, and `uiMode`. A large original factory library by M11 (Shayne wants well beyond 30), across the categories in §4 and also sorted by genre and vocal part (Lead, Hook, Doubles, Ad-libs, Background). Names and content must be original; see the preset-naming note in `CLAUDE.md`'s open questions.
+Factory and user presets store all parameters, macro positions, and `uiMode`. A large original factory library by M12 (Shayne wants well beyond 30), across the categories in §4 and also sorted by genre and vocal part (Lead, Hook, Doubles, Ad-libs, Background). Names and content must be original; see the preset-naming note in `CLAUDE.md`'s open questions.
 
 ---
 

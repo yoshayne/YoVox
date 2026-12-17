@@ -35,17 +35,18 @@ Read this file plus the relevant sections of the two specs at the start of every
 
 **Signal chain (fixed order in v1; reorderable later):**
 
-`Input Trim → CLEANUP (gate, plosive, breath) → PITCH → TONE (EQ, with optional dynamic bands) → COMP → DE-ESS → SATURATE → WIDTH (doubler, micro-pitch, stereo spread) → SPACE (reverb + delay, with ducking) → Output Gain → Safety Limiter → Meters`
+`Input Trim → CLEANUP (gate, plosive, breath) → PITCH → TONE (EQ, with optional dynamic bands) → COMP → DE-ESS → SATURATE → WIDTH (doubler, micro-pitch, stereo spread) → FX (from M11) → SPACE (reverb + delay, with ducking) → Output Gain → Safety Limiter → Meters`
 
 CLEANUP, WIDTH, dynamic EQ bands and ducking were added to v1 by Shayne on 2026-12-16 (see the milestones in §4).
 
 Each stage has bypass. Modules with a dedicated wet/dry control keep it. A global **Mix** control blends the fully processed signal with a latency-aligned dry input.
 
-**Non-goals for v1:** polyphonic correction, MIDI-driven target notes (consider M11 or later), AI/ML voice models, mobile/iOS, AAX. See also the v1.1 backlog (§5).
+**Non-goals for v1:** polyphonic correction, MIDI-driven target notes (consider M12 or later), AI/ML voice models, mobile/iOS, AAX. See also the v1.1 backlog (§5).
 
 ### 1.1 Clean-room and legal rules
 
 - YoVox must be an original product inspired by the general category of vocal-processing software. Never decompile, disassemble, or copy code, presets, graphics, names, layouts, or wording from commercial plugins. Do not use another product's name in YoVox UI, source files, or marketing.
+- **Sound targets from other products (Shayne's decision, 2026-12-17):** a competitor's published description of what a style or preset does (for example "smooth like opto, punchy like FET") may be used as the brief for what a YoVox style should sound like, and the sound is then designed and tuned from textbook methods and listening. Still never use their product or preset names (they may be trademarks), never reuse their text word for word, and keep competitor names out of the repository.
 - All DSP is implemented from published, textbook-level methods or from original listening and measurement notes.
 - Dependencies must use permissive licenses: MIT, BSD, ISC, Apache, or zlib. No GPL/AGPL/LGPL code unless Shayne explicitly decides to open-source the whole project. Verify any optional library's license at the time of use.
 
@@ -116,16 +117,17 @@ Each stage has bypass. Modules with a dedicated wet/dry control keep it. A globa
 | **M8** | **Vocal Cleanup** module at the start of the chain: noise gate, plosive reduction, breath control (may use the pitch detector's voicing). | Gate closes on room noise without chopping word ends; plosive thumps reduced while normal low end is untouched; breaths lowered but "s"/"sh" sounds are not; all at 0 = bit-exact; no added latency beyond the constant total. |
 | **M9** | **Vocal Width** module after Saturate: doubler, micro-pitch detune, stereo spread. | Doubles sound wide on a stereo track and collapse cleanly to mono (no comb-filter hollowness at the stated settings); width 0 = bit-exact; latency unchanged. |
 | **M10** | **Dynamic EQ:** each of the five Tone bands can optionally become dynamic (threshold, range, attack/release), reusing the de-esser's dynamic-band engine. | Static-band results unchanged when dynamic is off; a dynamic band cuts only above its threshold and never more than its range; graph shows the live dynamic gain from the engine. |
-| **M11** | UI polish, module navigation, Quick/Studio consistency, a large original factory preset library (Shayne wants well beyond 30; sorted by genre and vocal part, including macro and mode state), optional MIDI target-note input, optional CLAP. | Presets recall exactly; all modes resize cleanly; mode switch leaves audio identical; live pitch display responsive and accurate. |
-| **M12** | Release engineering: Apple code signing/notarization, Windows signing, installers, license/activation decision, user manual. | Fresh Mac and Windows machines install and load without Gatekeeper/SmartScreen blocks. |
+| **M11** | **Character pack** (added by Shayne, 2026-12-17): compressor styles (Clean plus seven characters: Opto + FET, a smooth dense vocal style, a smooth full-bodied style, FET, VCA + FET, Vocal Bus, Tube + FET); more Saturate flavours (analog grit, rich tube harmonics, warm tape); reverb types (Room, Large Room, Hall, Dark Hall, Plate, Digital, Ambience, Massive); a new **FX** module between Width and Space (Chorus, Phaser, Telephone, Tape, Amp, Motion, Unison); per-module preset menus (Dynamics, Tone, Saturate, Space, FX) with original names. | Existing sounds unchanged (Clean style and old reverb/saturation types bit-identical; FX off = bit-exact); each style measurably different in its stated way (attack/release behaviour, harmonics, decay, modulation); no aliasing spikes, no runaway feedback, no clicks when switching styles; latency unchanged; module presets change only their own module. |
+| **M12** | UI polish, module navigation, Quick/Studio consistency, a large original factory preset library (Shayne wants well beyond 30; sorted by genre and vocal part, including macro and mode state), optional MIDI target-note input, optional CLAP. | Presets recall exactly; all modes resize cleanly; mode switch leaves audio identical; live pitch display responsive and accurate. |
+| **M13** | Release engineering: Apple code signing/notarization, Windows signing, installers, license/activation decision, user manual. | Fresh Mac and Windows machines install and load without Gatekeeper/SmartScreen blocks. |
 
-Milestones were renumbered on 2026-12-16 when M8–M10 were added: the old M8 (polish and presets) is now M11, and the old M9 (release) is now M12. Older notes in `docs/DSP_NOTES.md` and `docs/TEST_LOG.md` use the old numbers.
+Milestones were renumbered on 2026-12-16 when M8–M10 were added (the old M8, polish and presets, became M11; the old M9, release, became M12), and again on 2026-12-17 when the character pack became M11: polish and presets is now **M12**, release is now **M13**. Older notes in `docs/DSP_NOTES.md` and `docs/TEST_LOG.md` use the old numbers.
 
 ---
 
 ## 5. v1.1 backlog (do not build in v1)
 
-Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M11); harmonizer (needs formant control and larger shifts); automatic resonance suppression; reorderable chain; editable note-based pitch editing (capture a take, show notes as editable blobs, drag pitch/timing/vibrato per note; in Ableton this needs ARA 2, which arrives with Live 13 — Shayne chose a watch-only live note view for v1 instead, 2026-12-15).
+Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantShift` and large creative pitch shifts (> ±5 semitones); linear-phase EQ; true-peak limiting; MIDI-driven target notes (unless pulled into M12); harmonizer (needs formant control and larger shifts); automatic resonance suppression; reorderable chain; editable note-based pitch editing (capture a take, show notes as editable blobs, drag pitch/timing/vibrato per note; in Ableton this needs ARA 2, which arrives with Live 13 — Shayne chose a watch-only live note view for v1 instead, 2026-12-15).
 
 ---
 
@@ -167,8 +169,8 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 - Final YoVox logo/wordmark assets and **trademark clearance** (the name is close to an existing vocal-plugin brand; search before commercial release).
 - JUCE license tier and distribution model.
-- Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for the release milestone (now M12), so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
+- Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for the release milestone (now M13), so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
 - Mac-only first, or Mac + Windows launch together?
 - MIDI target-note input in v1 or v1.1?
-- Pitch Studio screen: built in M5 as a functional watch-only scrolling note view (`ui/PitchNoteView`). Its final visual styling is part of the M11 polish pass.
+- Pitch Studio screen: built in M5 as a functional watch-only scrolling note view (`ui/PitchNoteView`). Its final visual styling is part of the M12 polish pass.
 - Preset names: Shayne likes wordplay on artist names. Plays that contain an artist's real name or another brand (for example a trademark) are the risky kind; vibe words are safest. Keep the artist/song reference list private (not in the plugin or marketing), and have a lawyer review the final list before release. Never reuse another seller's preset names (§1.1). Working name list: `docs/PRESETS.md` (names and sound plans only; artist and song references are kept off the repository).

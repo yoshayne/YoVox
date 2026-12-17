@@ -231,9 +231,15 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
             }
 
             case Slot::Comp:
+            {
+                const int style = juce::jlimit (0, Params::numCompStyles - 1, (int) std::round (value (Params::compStyle)));
+                const bool styled = style != (int) Params::CompStyle::Clean;
+                if (styled)
+                    parts.add (Params::compStyleChoices[style].removeCharacters (" "));
                 parts.add (percent (value (Params::quickCompIntensity)));
-                parts.add ("GR -" + juce::String (juce::roundToInt (processorRef.getCompGainReductionDb())) + " dB");
+                parts.add ((styled ? "-" : "GR -") + juce::String (juce::roundToInt (processorRef.getCompGainReductionDb())) + " dB");
                 break;
+            }
 
             case Slot::DeEss:
                 parts.add (percent (value (Params::quickDeEssIntensity)));

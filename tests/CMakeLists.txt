@@ -25,6 +25,7 @@ target_sources(YoVoxTests
         WidthTestsM9.cpp
         KeyScalePickerTests.cpp
         DynamicEqTestsM10.cpp
+        CompStyleTestsM11.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp

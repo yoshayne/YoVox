@@ -460,6 +460,12 @@ CompStudioView::CompStudioView (YoVoxAudioProcessor& p) : processor (p)
     autoReleaseButton.setTooltip ("Recovers fast after short peaks and slowly during sustained compression (less pumping).");
     autoReleaseAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::compAutoRelease, autoReleaseButton);
 
+    ControlStyle::combo (*this, styleBox, Params::compStyleChoices);
+    ControlStyle::label (*this, styleLabel, styleBox, "Style");
+    styleLabel.attachToComponent (&styleBox, true); // label on the left: the row has no room above
+    styleBox.setComponentID ("compStyleBox");
+    styleAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::compStyle, styleBox);
+
     for (auto* l : { &intensityNote, &effectiveNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
@@ -486,7 +492,16 @@ void CompStudioView::timerCallback()
     const float gr = processor.getCompGainReductionDb();
     curve.setOperatingPoint (processor.getCompInputLevelDb(), gr);
     grMeter.setValueDb (gr);
-    knobs[release].setEnabled (! autoReleaseButton.getToggleState());
+    const int style = juce::jlimit (0, Params::numCompStyles - 1, juce::roundToInt (paramValue (processor, Params::compStyle)));
+    const bool styleForcesAutoRelease = Compressor::profileFor ((Params::CompStyle) style).forceAutoRelease;
+    knobs[release].setEnabled (! autoReleaseButton.getToggleState() && ! styleForcesAutoRelease);
+
+    if (style != shownStyle)
+    {
+        shownStyle = style;
+        styleBox.setTooltip (Params::compStyleDescriptions[style]
+                             + "\nA style works on top of your settings below; it never changes them.");
+    }
 
     const int intensity = juce::roundToInt (paramValue (processor, Params::quickCompIntensity));
     intensityNote.setText ("Quick Compression is " + juce::String (intensity)
@@ -503,7 +518,11 @@ void CompStudioView::resized()
     auto area = getLocalBounds();
     grMeter.setBounds (area.removeFromRight (70));
     area.removeFromRight (8);
-    curve.setBounds (area.removeFromLeft (juce::jmin (area.getHeight(), area.getWidth() / 3)));
+    auto curveColumn = area.removeFromLeft (juce::jmin (area.getHeight(), area.getWidth() / 3));
+    auto styleRow = curveColumn.removeFromTop (34).reduced (0, 3);
+    styleRow.removeFromLeft (48); // the "Style" label sits here
+    styleBox.setBounds (styleRow.removeFromLeft (juce::jmin (170, styleRow.getWidth())));
+    curve.setBounds (curveColumn);
     area.removeFromLeft (12);
 
     intensityNote.setBounds (area.removeFromBottom (22));

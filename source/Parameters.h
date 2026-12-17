@@ -346,6 +346,25 @@ namespace Params
     constexpr float compMakeupMaxDb = 24.0f,  compMakeupDefaultDb = 3.0f;
     constexpr float scHpfMinHz = 20.0f,       scHpfMaxHz = 300.0f,     scHpfDefaultHz = 80.0f;
 
+    // Compressor styles (M11 character pack; SPEC_DSP.md 6.5.1). Each style
+    // changes how the compressor reacts and the colour it adds, on top of the
+    // user's Studio values. Clean is the original M6 compressor, unchanged.
+    // Stored as an index: new styles are only ever added at the end.
+    static const juce::String compStyle { "compStyle" };
+    enum class CompStyle { Clean = 0, OptoFet, Dense, Smooth, Fet, VcaFet, VocalBus, TubeFet };
+    static const juce::StringArray compStyleChoices { "Clean", "Opto + FET", "Dense", "Smooth", "FET", "VCA + FET", "Vocal Bus", "Tube + FET" };
+    constexpr int numCompStyles = 8;
+// One line per style, for the menus' tooltips and the Quick description (our own words).
+static const juce::StringArray compStyleDescriptions {
+    "Transparent: exactly your settings, no added colour.",
+    "Smooth levelling that remembers how hard it has worked, plus a fast catcher for peaks. Stays detailed even when working hard.",
+    "Very smooth and dense: thickens the voice without weighing it down. Ignores the low end.",
+    "Smooth with body and power, and keeps sharp consonants and peaks in check.",
+    "Fast, punchy and colourful: firm control and presence.",
+    "Fast and reactive with extra punch: pushes the vocal to the front.",
+    "Gentle glue for stacks and backing vocals: slower attack, gentle ratio, automatic release.",
+    "Full-bodied and warm, with punch on the peaks." };
+
     // --- De-esser (SPEC_DSP.md 1.5, 4, 6.6) -----------------------------------
     static const juce::String dsThresh { "dsThresh" };
     static const juce::String dsFreq   { "dsFreq" };
@@ -765,6 +784,10 @@ namespace Params
             addSkewedFloat (eqBandParamId (band, "DynAttack"), bandName + "Dyn Attack", eqDynAttackMinMs, eqDynAttackMaxMs, 10.0f, eqDynAttackDefaultMs, "ms", 1);
             addSkewedFloat (eqBandParamId (band, "DynRelease"), bandName + "Dyn Release", eqDynReleaseMinMs, eqDynReleaseMaxMs, 150.0f, eqDynReleaseDefaultMs, "ms", 0);
         }
+
+        // Compressor style (M11), added at the end so saved projects keep loading.
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { compStyle, currentStateVersion }, "Comp Style", compStyleChoices, 0));
 
         return { params.begin(), params.end() };
     }

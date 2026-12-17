@@ -135,6 +135,19 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
     linkNote.setTooltip ("This knob scales your Studio compressor settings; it never changes them. "
                          "Left: your Studio values. Right: what the engine is using right now.");
     addAndMakeVisible (linkNote);
+
+    ControlStyle::combo (*this, styleBox, Params::compStyleChoices);
+    ControlStyle::label (*this, styleLabel, styleBox, "Style");
+    styleBox.setComponentID ("compStyleBox");
+    styleBox.setTooltip ("How the compressor reacts and the colour it adds. Clean = transparent.");
+    styleAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::compStyle, styleBox);
+
+    styleDescription.setFont (juce::Font (juce::FontOptions (13.0f)));
+    styleDescription.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    styleDescription.setJustificationType (juce::Justification::centredTop);
+    styleDescription.setMinimumHorizontalScale (1.0f);
+    styleDescription.setComponentID ("compStyleDescription");
+    addAndMakeVisible (styleDescription);
     startTimerHz (30);
 }
 
@@ -164,6 +177,9 @@ void CompQuickView::timerCallback()
                                     processor.apvts.getRawParameterValue (Params::compThresh)->load(),
                                     processor.getCompEffectiveRatio(), processor.getCompEffectiveThresholdDb()),
                       juce::dontSendNotification);
+
+    const int style = juce::jlimit (0, Params::numCompStyles - 1, juce::roundToInt (processor.apvts.getRawParameterValue (Params::compStyle)->load()));
+    styleDescription.setText (Params::compStyleDescriptions[style], juce::dontSendNotification);
 }
 
 void CompQuickView::paint (juce::Graphics& g)
@@ -200,6 +216,11 @@ void CompQuickView::resized()
     auto area = getLocalBounds().reduced (8);
     grMeter.setBounds (area.removeFromRight (70));
     linkNote.setBounds (area.removeFromBottom (22));
+    auto side = area.removeFromLeft (juce::jmin (210, area.getWidth() / 3));
+    side.removeFromTop (22); // room for the "Style" label
+    styleBox.setBounds (side.removeFromTop (28).reduced (6, 0));
+    side.removeFromTop (8);
+    styleDescription.setBounds (side.removeFromTop (juce::jmin (side.getHeight(), 90)).reduced (6, 0));
     area.removeFromTop (22);
     const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
     intensityKnob.setBounds (area.withSizeKeepingCentre (size, size));

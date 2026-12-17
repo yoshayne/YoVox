@@ -32,6 +32,72 @@ float Compressor::gainComputerDb (float x, float threshold, float r, float knee)
     return threshold + over / r;
 }
 
+Compressor::StyleProfile Compressor::profileFor (Params::CompStyle style) noexcept
+{
+    StyleProfile p;
+    using S = Params::CompStyle;
+
+    switch (style)
+    {
+        case S::Clean:
+            break;
+
+        case S::OptoFet:   // smooth opto levelling with a fast FET catcher; detailed, little colour
+            p.attackScale = 2.0f;  p.minAttackMs = 5.0f;
+            p.releaseScale = 1.5f; p.programRelease = 1.5f;
+            p.peakWeight = 0.2f;   p.kneeAddDb = 6.0f;
+            p.fastShare = 0.35f;   p.fastAttackMs = 0.3f; p.fastReleaseMs = 60.0f;
+            p.oddColour = 0.006f;   // 3rd harmonic about -44 dB
+            break;
+
+        case S::Dense:     // ultra smooth, adds density without weight: RMS, wide knee, lows ignored
+            p.attackScale = 1.5f;  p.minAttackMs = 3.0f;
+            p.releaseScale = 1.2f; p.programRelease = 0.8f;
+            p.peakWeight = 0.1f;   p.kneeAddDb = 10.0f;
+            p.sidechainMinHz = 150.0f;
+            p.evenColour = 0.006f;  // 2nd harmonic about -44 dB
+            break;
+
+        case S::Smooth:    // body and power, with the transients held in check
+            p.attackScale = 1.3f;  p.minAttackMs = 4.0f;
+            p.programRelease = 0.8f;
+            p.peakWeight = 0.2f;   p.kneeAddDb = 6.0f;
+            p.transient = 1.0f;
+            p.evenColour = 0.012f;  // 2nd about -38 dB
+            break;
+
+        case S::Fet:       // fast, aggressive, colourful
+            p.attackScale = 0.3f;  p.releaseScale = 0.6f;
+            p.peakWeight = 0.9f;   p.kneeScale = 0.5f;
+            p.oddColour = 0.02f;   p.evenColour = 0.003f; // 3rd about -34 dB
+            break;
+
+        case S::VcaFet:    // fast and reactive with extra punch from a fast catcher
+            p.attackScale = 0.6f;  p.releaseScale = 0.7f;
+            p.peakWeight = 0.6f;   p.kneeScale = 0.3f;
+            p.fastShare = 0.4f;    p.fastAttackMs = 0.1f; p.fastReleaseMs = 40.0f;
+            p.oddColour = 0.012f;  // 3rd about -38 dB
+            break;
+
+        case S::VocalBus:  // glue for stacks: slow attack, gentle ratio, auto release
+            p.attackScale = 2.0f;  p.minAttackMs = 10.0f;
+            p.peakWeight = 0.3f;   p.kneeAddDb = 4.0f;
+            p.ratioCap = 4.0f;     p.forceAutoRelease = true;
+            p.oddColour = 0.003f;  // 3rd about -50 dB
+            break;
+
+        case S::TubeFet:   // warm tube body with FET punch
+            p.attackScale = 1.5f;  p.minAttackMs = 3.0f;
+            p.releaseScale = 1.3f; p.programRelease = 0.6f;
+            p.peakWeight = 0.3f;   p.kneeAddDb = 12.0f;
+            p.fastShare = 0.3f;    p.fastAttackMs = 0.3f; p.fastReleaseMs = 80.0f;
+            p.evenColour = 0.025f; p.oddColour = 0.004f; // 2nd about -32 dB
+            break;
+    }
+
+    return p;
+}
+
 void Compressor::prepare (double newSampleRate)
 {
     sampleRate = newSampleRate;
@@ -40,6 +106,12 @@ void Compressor::prepare (double newSampleRate)
         s->reset (sampleRate, 0.03);
 
     amount.reset (sampleRate, 0.02);
+    for (auto* s : { &fastShare, &transientAmount, &oddColour, &evenColour })
+        s->reset (sampleRate, 0.05);
+    transientAttackCoeff = timeCoefficient (sampleRate, 0.0005);
+    transientReleaseCoeff = timeCoefficient (sampleRate, 0.040);
+    colourReleaseCoeff = timeCoefficient (sampleRate, 0.050);
+    dcCoeff = 1.0f - timeCoefficient (sampleRate, 1.0 / (juce::MathConstants<double>::twoPi * 10.0)); // 10 Hz
 
     peakReleaseCoeff = timeCoefficient (sampleRate, 0.020);
     rmsCoeff = timeCoefficient (sampleRate, 0.015);
@@ -60,9 +132,19 @@ void Compressor::reset()
     amount.setCurrentAndTargetValue (target.on ? 1.0f : 0.0f);
     active = target.on;
 
+    const auto profile = profileFor (target.style);
+    fastShare.setCurrentAndTargetValue (profile.fastShare);
+    transientAmount.setCurrentAndTargetValue (profile.transient);
+    oddColour.setCurrentAndTargetValue (profile.oddColour);
+    evenColour.setCurrentAndTargetValue (profile.evenColour);
+    fastReductionDb = transientReductionDb = 0.0f;
+    evenDc = {};
+    colourEnvelope = 0.0f;
+    memoryCounter = 0;
+
     sidechainState = {};
     sidechainHpHzInUse = -1.0f;
-    updateSidechainFilter();
+    updateSidechainFilter (juce::jmax (target.sidechainHpHz, profile.sidechainMinHz));
 
     peakEnvelope = 0.0f;
     meanSquare = 0.0f;
@@ -72,12 +154,12 @@ void Compressor::reset()
     publishedInputDb.store (silenceDb, std::memory_order_relaxed);
 }
 
-void Compressor::updateSidechainFilter() noexcept
+void Compressor::updateSidechainFilter (float hz) noexcept
 {
-    if (juce::exactlyEqual (target.sidechainHpHz, sidechainHpHzInUse))
+    if (juce::exactlyEqual (hz, sidechainHpHzInUse))
         return;
 
-    sidechainHpHzInUse = target.sidechainHpHz;
+    sidechainHpHzInUse = hz;
     sidechainCoefficients = ToneEQ::designHighPass (sampleRate, sidechainHpHzInUse, ToneEQ::butterworth2Q);
 }
 
@@ -91,6 +173,10 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         active = true;
         sidechainState = {};
         peakEnvelope = meanSquare = smoothedReductionDb = averageReductionDb = 0.0f;
+        fastReductionDb = transientReductionDb = 0.0f;
+        evenDc = {};
+        colourEnvelope = 0.0f;
+        memoryCounter = 0;
         amount.setCurrentAndTargetValue (0.0f);
         thresholdDb.setCurrentAndTargetValue (target.thresholdDb);
         ratio.setCurrentAndTargetValue (target.ratio);
@@ -112,10 +198,25 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
     kneeDb.setTargetValue (juce::jmax (0.0f, target.kneeDb));
     makeupDb.setTargetValue (target.makeupDb);
     mix.setTargetValue (juce::jlimit (0.0f, 1.0f, target.mix));
-    updateSidechainFilter();
 
-    const float attackCoeff = timeCoefficient (sampleRate, target.attackMs * 0.001);
-    const float releaseCoeff = timeCoefficient (sampleRate, target.releaseMs * 0.001);
+    // The style's view of the user's settings (all identity for Clean).
+    const auto profile = profileFor (target.style);
+    updateSidechainFilter (juce::jmax (target.sidechainHpHz, profile.sidechainMinHz));
+    fastShare.setTargetValue (profile.fastShare);
+    transientAmount.setTargetValue (profile.transient);
+    oddColour.setTargetValue (profile.oddColour);
+    evenColour.setTargetValue (profile.evenColour);
+
+    const float styledAttackMs = juce::jmax (profile.minAttackMs, target.attackMs * profile.attackScale);
+    const float styledReleaseMs = target.releaseMs * profile.releaseScale;
+    const bool programRelease = profile.programRelease > 0.0f;
+    const bool autoRelease = target.autoRelease || profile.forceAutoRelease;
+    const float styledPeakWeight = profile.peakWeight;
+
+    const float attackCoeff = timeCoefficient (sampleRate, styledAttackMs * 0.001);
+    float releaseCoeff = timeCoefficient (sampleRate, styledReleaseMs * 0.001);
+    const float fastAttackCoeff = timeCoefficient (sampleRate, profile.fastAttackMs * 0.001);
+    const float fastReleaseCoeff = timeCoefficient (sampleRate, profile.fastReleaseMs * 0.001);
     const auto& c = sidechainCoefficients;
 
     float blockMaxReduction = 0.0f;
@@ -144,13 +245,14 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         peakEnvelope = juce::jmax (linkedPeak, peakEnvelope * peakReleaseCoeff);
         meanSquare = rmsCoeff * meanSquare + (1.0f - rmsCoeff) * linkedSquare;
 
-        const float level = peakWeight * peakEnvelope + (1.0f - peakWeight) * std::sqrt (meanSquare);
+        const float level = styledPeakWeight * peakEnvelope + (1.0f - styledPeakWeight) * std::sqrt (meanSquare);
         const float levelDb = level > 1.0e-5f ? 20.0f * std::log10 (level) : silenceDb;
         blockMaxInputDb = juce::jmax (blockMaxInputDb, levelDb);
 
-        const float currentRatio = ratio.getNextValue();
+        const float userRatio = ratio.getNextValue();
+        const float currentRatio = profile.ratioCap > 0.0f ? juce::jmin (userRatio, profile.ratioCap) : userRatio;
         const float currentThreshold = thresholdDb.getNextValue();
-        const float currentKnee = kneeDb.getNextValue();
+        const float currentKnee = kneeDb.getNextValue() * profile.kneeScale + profile.kneeAddDb;
         const float currentMakeup = makeupDb.getNextValue();
         const float currentMix = mix.getNextValue();
         const float currentAmount = amount.getNextValue();
@@ -158,6 +260,20 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         const float wantedReduction = currentRatio > 1.0f
             ? juce::jmax (0.0f, levelDb - gainComputerDb (levelDb, currentThreshold, currentRatio, currentKnee))
             : 0.0f;
+
+        // Opto-like memory: the release slows the longer and deeper the
+        // compressor has been working. Updated on a fixed 32-sample grid
+        // that runs on across blocks, so any host buffer size sounds the same.
+        if (programRelease)
+        {
+            if (memoryCounter == 0)
+            {
+                const float memory = juce::jlimit (0.0f, 1.0f, averageReductionDb / 6.0f);
+                memoryReleaseCoeff = timeCoefficient (sampleRate, styledReleaseMs * (1.0f + profile.programRelease * memory) * 0.001);
+            }
+            memoryCounter = (memoryCounter + 1) % memoryInterval;
+            releaseCoeff = memoryReleaseCoeff;
+        }
 
         // Attack/release smoothing of the reduction (branching, log domain).
         if (wantedReduction > smoothedReductionDb)
@@ -168,7 +284,7 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         {
             float coeff = releaseCoeff;
 
-            if (target.autoRelease)
+            if (autoRelease)
                 coeff = smoothedReductionDb > averageReductionDb ? fastAutoReleaseCoeff : slowAutoReleaseCoeff;
 
             smoothedReductionDb = coeff * smoothedReductionDb + (1.0f - coeff) * wantedReduction;
@@ -179,18 +295,87 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
 
         averageReductionDb = averageCoeff * averageReductionDb + (1.0f - averageCoeff) * smoothedReductionDb;
 
-        blockMaxReduction = juce::jmax (blockMaxReduction, smoothedReductionDb * currentAmount);
+        // Styles: a fast peak path sharing the reduction, and extra fast
+        // reduction on sharp transients. Both are exactly 0 for Clean.
+        float totalReductionDb = smoothedReductionDb;
+        const float share = fastShare.getNextValue();
+        const float transientShare = transientAmount.getNextValue();
 
-        const float gainDb = currentMakeup - smoothedReductionDb;
+        if (share > 0.0f || fastReductionDb > 0.0f)
+        {
+            const float peakDb = peakEnvelope > 1.0e-5f ? 20.0f * std::log10 (peakEnvelope) : silenceDb;
+            const float wantedFast = currentRatio > 1.0f
+                ? juce::jmax (0.0f, peakDb - gainComputerDb (peakDb, currentThreshold, currentRatio, currentKnee))
+                : 0.0f;
+            const float fc = wantedFast > fastReductionDb ? fastAttackCoeff : fastReleaseCoeff;
+            fastReductionDb = fc * fastReductionDb + (1.0f - fc) * wantedFast;
+            if (juce::exactlyEqual (wantedFast, 0.0f) && fastReductionDb < 1.0e-6f)
+                fastReductionDb = 0.0f;
+            totalReductionDb = (1.0f - share) * smoothedReductionDb + share * fastReductionDb;
+        }
 
-        if (juce::exactlyEqual (gainDb, 0.0f))
+        if (transientShare > 0.0f || transientReductionDb > 0.0f)
+        {
+            // Crest: how far the peak stands above the average level.
+            const float peakDb = peakEnvelope > 1.0e-5f ? 20.0f * std::log10 (peakEnvelope) : silenceDb;
+            const float rmsDb = meanSquare > 1.0e-10f ? 10.0f * std::log10 (meanSquare) : silenceDb;
+            const float wantedTransient = levelDb > currentThreshold - 6.0f
+                ? juce::jlimit (0.0f, 6.0f, (peakDb - rmsDb - 8.0f) * 0.6f)
+                : 0.0f;
+            const float tc = wantedTransient > transientReductionDb ? transientAttackCoeff : transientReleaseCoeff;
+            transientReductionDb = tc * transientReductionDb + (1.0f - tc) * wantedTransient;
+            if (juce::exactlyEqual (wantedTransient, 0.0f) && transientReductionDb < 1.0e-6f)
+                transientReductionDb = 0.0f;
+            totalReductionDb += transientShare * transientReductionDb;
+        }
+
+        blockMaxReduction = juce::jmax (blockMaxReduction, totalReductionDb * currentAmount);
+
+        const float gainDb = currentMakeup - totalReductionDb;
+        const float odd = oddColour.getNextValue();
+        const float even = evenColour.getNextValue();
+        const bool coloured = odd > 0.0f || even > 0.0f;
+
+        if (juce::exactlyEqual (gainDb, 0.0f) && ! coloured)
             continue; // exactly unity: leave the samples untouched
 
         const float compressedGain = std::pow (10.0f, gainDb * 0.05f);
-        const float gain = 1.0f + currentAmount * currentMix * (compressedGain - 1.0f);
+
+        if (! coloured)
+        {
+            const float gain = 1.0f + currentAmount * currentMix * (compressedGain - 1.0f);
+
+            for (int ch = 0; ch < numChannels; ++ch)
+                channels[ch][i] *= gain;
+            continue;
+        }
+
+        // Colour grows with the gain reduction (a little is always there).
+        // The shaper works on the signal divided by its own envelope, so the
+        // amount of colour is the same at any input level: for a full-scale
+        // t, "odd" is the 3rd harmonic's level and "even" the 2nd's.
+        const float drive = 0.3f + 0.7f * juce::jmin (1.0f, totalReductionDb / 10.0f);
+        const float oddK = 4.0f * odd * drive;
+        const float evenK = 2.0f * even * drive;
+        const float wet = currentAmount * currentMix;
+
+        float linkedInput = 0.0f;
+        for (int ch = 0; ch < numChannels; ++ch)
+            linkedInput = juce::jmax (linkedInput, std::abs (channels[ch][i]));
+        colourEnvelope = juce::jmax (linkedInput, colourEnvelope * colourReleaseCoeff);
+        const float envelope = juce::jmax (colourEnvelope * compressedGain, 1.0e-4f);
 
         for (int ch = 0; ch < numChannels; ++ch)
-            channels[ch][i] *= gain;
+        {
+            const float x = channels[ch][i];
+            const float y = x * compressedGain;
+            const float t = juce::jlimit (-1.0f, 1.0f, y / envelope);
+            // Even harmonics: t^2 with its DC removed (10 Hz one-pole).
+            const float evenTerm = envelope * evenK * t * t;
+            evenDc[(size_t) ch] += dcCoeff * (evenTerm - evenDc[(size_t) ch]);
+            const float coloured = y - envelope * oddK * t * t * t + (evenTerm - evenDc[(size_t) ch]);
+            channels[ch][i] = x + wet * (coloured - x);
+        }
     }
 
     publishedReductionDb.store (blockMaxReduction, std::memory_order_relaxed);

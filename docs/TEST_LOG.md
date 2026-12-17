@@ -344,3 +344,16 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - "De-esser Sibilance knob - after M10": the "s" sounds drop −8.8 / −7.1 / −5.0 / −2.6 / 0.0 dB at Sibilance 100 (the new default) / 75 / 50 / 25 / 0%. The sung note changes 0.00 dB at every setting. Before the fix it was −0.8 dB at 100%.
 - All the M6d de-esser tests still pass: frequency selectivity, range cap, bit-exact at 0, no lisp at maximum, readout matches the drop.
 - Full suite 142 test groups, exit 0.
+
+## M11a — Compressor styles, local Linux (Release, 48 kHz)
+
+- Clean bit-identical: output hash 90ddfede1aad5d78 before and after the change (8 settings, 37- and 256-sample blocks).
+- Gain reduction in the 1st / 3rd ms after a −40 → −6 dBFS step: Clean 0.2/1.2, Opto + FET 1.9/3.5, Dense 0.0/0.3, Smooth 2.7/4.8, FET 1.1/5.0, VCA + FET 3.2/5.2, Vocal Bus 0.1/0.4, Tube + FET 1.7/3.2 dB.
+- Reduction left 150 ms after a short burst vs. after a 3 s phrase: Clean 1.98 → 1.99, Opto + FET 3.12 → 4.44, Dense 2.95 → 4.42 dB (release memory).
+- Vocal Bus at a 10:1 setting: 7.5 dB, vs. Clean 9.5 dB (Clean at 4:1: 7.9 dB). Dense on an 80 Hz tone: 0.4 dB, vs. Clean 5.5 dB.
+- Harmonics (2nd / 3rd, dB below the fundamental): Clean −240 / −79, Opto + FET −137 / −44, Dense −44 / −90, Smooth −38 / −87, FET −50 / −33, VCA + FET −240 / −38, Vocal Bus −240 / −50, Tube + FET −32 / −48.
+- Smooth: consonant-like bursts stand 5.3 dB above the tone, vs. 7.2 dB in Clean.
+- Closest pair of styles differs by −25 dB. Every style gives the same output at 37- and 512-sample buffers.
+- Switching style every 53 ms on a sustained tone: −68 dBFS above 3 kHz, no clicks. Latency unchanged across all styles.
+- CPU (one core, 48 kHz stereo): Clean 0.17%, Opto + FET 0.28%, Dense 0.25%, Smooth 0.30%, FET 0.24%, VCA + FET 0.27%, Vocal Bus 0.27%, Tube + FET 0.29%.
+- Full suite exit 0. pluginval strictness 5: SUCCESS.

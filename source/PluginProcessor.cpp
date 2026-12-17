@@ -97,6 +97,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     compMakeupParam      = param (Params::compMakeup);
     compMixParam         = param (Params::compMix);
     scHpfParam           = param (Params::scHPF);
+    compStyleParam       = param (Params::compStyle);
     compIntensityParam   = param (Params::quickCompIntensity);
 
     dsThreshParam       = param (Params::dsThresh);
@@ -512,6 +513,7 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     c.makeupDb    = compMakeupParam->load() * o.compMakeupIntensityScale;
     c.mix         = compMixParam->load() / 100.0f;
     c.sidechainHpHz = scHpfParam->load();
+    c.style = (Params::CompStyle) juce::jlimit (0, Params::numCompStyles - 1, (int) compStyleParam->load());
     compressor.setSettings (c);
     compEffectiveThresholdDb.store (c.thresholdDb, std::memory_order_relaxed);
     compEffectiveRatio.store (c.ratio, std::memory_order_relaxed);

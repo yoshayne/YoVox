@@ -246,6 +246,7 @@ private:
     std::atomic<float>* compMakeupParam = nullptr;
     std::atomic<float>* compMixParam = nullptr;
     std::atomic<float>* scHpfParam = nullptr;
+    std::atomic<float>* compStyleParam = nullptr;
     std::atomic<float>* compIntensityParam = nullptr;
 
     std::atomic<float>* dsThreshParam = nullptr;

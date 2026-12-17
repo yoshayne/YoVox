@@ -139,6 +139,11 @@ private:
 
     juce::TextButton autoReleaseButton;
     std::unique_ptr<ControlStyle::ButtonAttachment> autoReleaseAttachment;
+
+    juce::ComboBox styleBox;
+    juce::Label styleLabel;
+    std::unique_ptr<ControlStyle::ComboAttachment> styleAttachment;
+    int shownStyle = -1;
 };
 
 //==============================================================================

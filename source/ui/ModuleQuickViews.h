@@ -90,6 +90,9 @@ private:
     std::unique_ptr<ControlStyle::SliderAttachment> intensityAttachment;
     ReductionMeter grMeter { "Gain Reduction" };
     juce::Label linkNote;
+    juce::ComboBox styleBox;
+    juce::Label styleLabel, styleDescription;
+    std::unique_ptr<ControlStyle::ComboAttachment> styleAttachment;
     float ringDb = 0.0f; // live gain reduction drawn as a ring around the knob
 };
 

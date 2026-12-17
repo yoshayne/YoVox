@@ -21,7 +21,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 - Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
 
 ### 1.4 Compressor
-`compOn`, `compThresh`, `compRatio` (1:1..20:1), `compAttack` (0.1..100 ms), `compRelease` (10..1000 ms), `compAutoRelease`, `compKnee` (0..12 dB), `compMakeup`, `compMix`, `scHPF`. Macro parameter: `quickCompIntensity`.
+`compOn`, `compThresh`, `compRatio` (1:1..20:1), `compAttack` (0.1..100 ms), `compRelease` (10..1000 ms), `compAutoRelease`, `compKnee` (0..12 dB), `compMakeup`, `compMix`, `scHPF`. Macro parameter: `quickCompIntensity`. From M11: `compStyle` (Clean, Opto + FET, Dense, Smooth, FET, VCA + FET, Vocal Bus, Tube + FET; default Clean), see 6.5.1.
 
 ### 1.5 De-esser
 `deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
@@ -72,7 +72,7 @@ Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `
 
 **Application order inside the engine:** user parameter value → Easy macro offsets (§3) → module intensity scaling (§4) → clamp to the parameter's valid range → smoothing. Smooth every macro change (`juce::SmoothedValue`, about 20–50 ms). The UI always displays the user's own values.
 
-Macro values and mapping constants live in `Parameters.h` as named constants so they can be tuned by ear in M7–M11 without touching DSP code.
+Macro values and mapping constants live in `Parameters.h` as named constants so they can be tuned by ear in M7–M12 without touching DSP code.
 
 ---
 
@@ -153,6 +153,28 @@ RBJ-cookbook biquads for high-pass, low-pass, bell, low shelf, high shelf; 24 dB
 
 ### 6.5 Compressor
 Feed-forward, log-domain gain computer; soft knee; peak/RMS blend detector; dual-stage auto-release (fast + slow); sidechain high-pass; parallel `compMix`; optional lookahead (0–5 ms; counted in constant latency). Publish a gain-reduction value for the UI via an atomic.
+
+### 6.5.1 Compressor styles (M11)
+A style changes how the compressor reacts and what colour it adds. It works on top of the user's Studio values and never rewrites them; Studio always shows the user's values. Clean is the M6c compressor, bit-identical (same output hash before and after M11). The tools a style can use:
+- **Timing:** attack and release multiplied (with a minimum attack), a different peak/RMS detector blend, a wider or harder knee, a ratio cap, a higher sidechain high-pass, forced auto release.
+- **Release memory (opto-like):** the release slows by up to (1 + amount)× once about 6 dB of long-term reduction has built up, so long phrases are held smoothly and short bursts let go quickly. Updated on a fixed 32-sample grid that runs on across blocks.
+- **Fast catcher (the "+ FET" styles):** a second, very fast peak path (0.1–0.3 ms attack). The applied reduction is a blend: (1 − share) × main + share × fast.
+- **Transient control (Smooth):** when the peak stands more than 8 dB above the 15 ms RMS, extra reduction (0.5 ms attack, 40 ms release, at most 6 dB) is added.
+- **Colour:** a gentle polynomial shaper on the compressed signal divided by its own envelope (50 ms release), so the amount is the same at any input level. Odd (t³, FET-like) and even (t², tube-like, with its DC removed at 10 Hz). It grows with the gain reduction: 30% at none, full at 10 dB.
+Colour, the fast-catcher share and the transient amount glide over 50 ms, so switching styles never clicks.
+
+| Style | Sound target | How |
+|---|---|---|
+| Clean | Transparent | Exactly M6c |
+| Opto + FET | Smooth levelling, detailed even at heavy reduction | Attack ×2 (≥ 5 ms), release ×1.5, memory 1.5, mostly RMS, knee +6 dB; 35% fast catcher (0.3 / 60 ms); 3rd harmonic about −44 dB |
+| Dense | Very smooth and dense, without weight | Attack ×1.5, release ×1.2, memory 0.8, RMS, knee +10 dB, sidechain HP ≥ 150 Hz; 2nd about −44 dB |
+| Smooth | Body and power, transients in check | Attack ×1.3, memory 0.8, knee +6 dB, transient control; 2nd about −38 dB |
+| FET | Fast, punchy, colourful, presence | Attack ×0.3, release ×0.6, peak detector, knee ×0.5; 3rd about −34 dB |
+| VCA + FET | Fast, reactive, vocal to the front | Attack ×0.6, release ×0.7, knee ×0.3; 40% fast catcher (0.1 / 40 ms); 3rd about −38 dB |
+| Vocal Bus | Glue for stacks, subtle | Attack ×2 (≥ 10 ms), ratio at most 4:1, knee +4 dB, auto release; 3rd about −50 dB |
+| Tube + FET | Full-bodied and warm, with punch | Attack ×1.5, release ×1.3, memory 0.6, knee +12 dB; 30% fast catcher (0.3 / 80 ms); 2nd about −32 dB |
+
+The sound targets were briefed from published style descriptions (CLAUDE.md §1.1, 2026-12-17); the methods are textbook ones and the values are starting points to tune by ear.
 
 ### 6.6 De-esser
 Band-pass detector (4th-order) around `dsFreq`. Split mode turns down everything above 0.7 × `dsFreq` with a dynamic high shelf (RBJ, slope 1, never boosts; coefficients follow the reduction every 8 samples on a counter that runs across blocks). Until after M10 Split was a narrow bell at `dsFreq`, which took only about 0.8 dB off a real "s". Wideband mode ducks the full signal. Limit ratio/range so it never lisps. Publish activity and reduction data for the UI.
