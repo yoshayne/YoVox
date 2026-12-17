@@ -303,7 +303,9 @@ namespace Params
         EqBandZone { 5000.0f, 20000.0f }   // Band 5: Air
     };
     static const juce::StringArray eqBandZoneNames { "Low", "Low Mid", "High Mid", "Presence", "Air" };
-    constexpr float eqGainRangeDb = 12.0f;
+    // ±18 dB per band (was ±12 until Shayne asked for a more sensitive EQ
+    // after M10). Saved projects store the dB value, so they sound the same.
+    constexpr float eqGainRangeDb = 18.0f;
     constexpr float eqQMin = 0.3f, eqQMax = 10.0f;
 
     // Quick Tone sliders (SPEC_UI.md 2.1): which band each one is a view of.
@@ -373,11 +375,12 @@ namespace Params
     // band above satExciterHz is used. Excite sets how hard that band is
     // driven (+12 dB at 0 to +30 dB at 100) and how much of the new
     // harmonics is added (up to satExciteLevelAt100). Default 0 = off.
+    // Made stronger after M10 at Shayne's request (the added level was 0.5).
     constexpr float satExciteDefault = 0.0f;
     constexpr float satExciterHz = 3000.0f;
     constexpr float satExciteDriveAt0Db = 12.0f;
     constexpr float satExciteDriveAt100Db = 30.0f;
-    constexpr float satExciteLevelAt100 = 0.5f;
+    constexpr float satExciteLevelAt100 = 1.2f;
     constexpr int satOversamplingOrder = 2;     // 2^2 = 4x oversampling (fixed in v1)
 
     // --- Space: reverb, delay, ducking (SPEC_DSP.md 1.7, 6.8) ----------------
@@ -509,7 +512,7 @@ namespace Params
     // detectors listen to a fixed one-octave-wide region at the shelf frequency.
     constexpr float eqDynDetectorQMin = 0.5f, eqDynDetectorQMax = 6.0f, eqDynShelfDetectorQ = 1.4f;
     // The band's total gain (set gain + dynamic change) is kept within this.
-    constexpr float eqDynTotalGainLimitDb = 30.0f;
+    constexpr float eqDynTotalGainLimitDb = 36.0f;
 
     // --- Output safety limiter (SPEC_DSP.md 1.1, 6.9) -------------------------
     static const juce::String limiterOn { "limiterOn" };

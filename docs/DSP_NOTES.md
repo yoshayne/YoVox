@@ -262,5 +262,12 @@ Shayne asked for a key picker with a sharps/flats choice and showed a reference 
 - **The detector listens to the EQ's input,** not to the output of the bands before it. Five dynamic bands can't chase each other.
 - **Shelf detectors** use a fixed Q of 1.4 around the shelf frequency. A shelf's own "Q" is its steepness, not a listening width.
 - **Coefficient grid that runs across blocks.** At first the 16-sample update counted from each block's start, so a 37-sample buffer and a 512-sample buffer differed by up to −40 dB with a fast band. Now updates are on one continuous grid and use the level measured up to that point: identical output for any buffer size. While any band is dynamic, the dynamic bands update every 4 samples; at 16 the fastest attack (0.5 ms) stepped by a few dB and the click check failed. Static bands keep their 16-sample updates. With block sizes that are multiples of 16 (every usual host size, 32..2048) the static EQ's update times are exactly the same as in M6. Only odd block sizes see the glide steps land at slightly different samples, and the result then no longer depends on the block size.
-- **Total gain limit ±30 dB** (set gain ±24 plus range ±18 could otherwise reach 42 dB).
+- **Total gain limit ±36 dB** (set gain ±18 plus range ±18).
 - The graph treats a live change under 0.01 dB as "back at the set gain", so the live curve disappears after release instead of lingering for two seconds at 0.0001 dB.
+
+## After M10 — more sensitive EQ, stronger exciter (Shayne, 2026-12-17)
+
+Shayne tested M7, M8 and M9 in Ableton: they work. He asked for "the eq more sensitive and the exciter more powerful".
+
+- **EQ band gain ±12 → ±18 dB.** The same slider or node movement now does 1.5 times as much, and each band can go further. The Quick mini graph is drawn at ±18 dB. Saved projects store dB values, so they sound the same. Automation already recorded in a host stores the slider position, so it now plays back 1.5 times stronger. That's fine before release.
+- **Exciter added level 0.5 → 1.2 (+7.6 dB at every Excite setting).** Raising the top drive to +36 dB as well made the 7 kHz alias −52.9 dB, against the −60 dB limit. So the drive stays at +12..+30 dB and only the level went up: alias −63.6 dB.

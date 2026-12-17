@@ -325,3 +325,14 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - **Latency:** 1109 and 2109 samples with all five bands dynamic. An impulse arrives at the reported latency.
 - **UI:** the band panel's Dynamic switch and its 4 knobs are the selected band's parameters. The graph shows the engine's live gain: engine −6.00 dB, graph −6.00 dB, panel "Now −6.0 dB". The Tone tab reads "Dyn 1". Screenshot reviewed.
 - **CPU:** Tone with five dynamic bands uses 1.03% of one core. The M6 static figures are unchanged (Tone 0.46%, Comp 0.27%, De-Ess 0.25%).
+
+## Shayne's Ableton tests, M7–M9 (2026-12-17)
+
+- M7, M8 and M9 work in Ableton (Shayne). Feedback: the EQ should be more sensitive and the exciter more powerful; both changed, see below.
+
+## After M10 — EQ ±18 dB, stronger exciter, local Linux
+
+- Exciter, 4 kHz tone: 2nd harmonic at Excite 20 / 50 / 100 is −25.9 / −14.2 / −6.3 dB below the tone. Before, it was −33.6 / −21.8 / −13.9. The tone itself changes 0.00 dB.
+- Exciter, 200 Hz tone: 0.000 dB change. Worst 7 kHz alias −63.6 dB.
+- EQ band gain range ±18 dB.
+- Full suite 140 test groups, exit 0.

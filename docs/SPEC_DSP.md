@@ -15,7 +15,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 ### 1.3 Tone EQ (v1 scope)
 - `eqHpOn`, `eqHpFreq` (20..300 Hz), `eqHpSlope` (12 or 24 dB/oct)
 - `eqLpOn`, `eqLpFreq` (2..20 kHz), `eqLpSlope` (12 or 24 dB/oct)
-- For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (each band has its own zone, built in M8: B1 Low 20–400 Hz, B2 Low Mid 150 Hz–2 kHz, B3 High Mid 800 Hz–8 kHz, B4 Presence 2–12 kHz, B5 Air 5–20 kHz; the zones overlap so neighbours can meet), `eqB{n}Gain` (±12 dB), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
+- For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (each band has its own zone, built in M8: B1 Low 20–400 Hz, B2 Low Mid 150 Hz–2 kHz, B3 High Mid 800 Hz–8 kHz, B4 Presence 2–12 kHz, B5 Air 5–20 kHz; the zones overlap so neighbours can meet), `eqB{n}Gain` (±18 dB; ±12 until Shayne asked for a more sensitive EQ after M10), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
 - Defaults: B1 LowShelf 120 Hz, B2 Bell 350 Hz, B3 Bell 2.5 kHz, B4 Bell 5.5 kHz, B5 HighShelf 10 kHz, all 0 dB.
 - Quick sliders: Low = `eqB1Gain`, Low Mid = `eqB2Gain`, High Mid = `eqB3Gain`, Air = `eqB5Gain` (views, not separate parameters). Band 4 is Studio-only.
 - Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
@@ -159,7 +159,7 @@ Band-pass detector (4th-order) around `dsFreq`. Split mode compresses only the s
 
 ### 6.7 Saturation
 Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a simple tape-style LF-emphasis/HF-roll-off pair. Wrap in `juce::dsp::Oversampling` (2×–4×); DC blocker after asymmetric shapers; oversampling latency counted in the constant latency.
-Exciter (`dsp/Exciter.*`, the Excite knob): a high-pass at 3 kHz takes the top band of the signal going into Saturate; at 4x (the same oversampling, so the same latency) the band goes through the even curve b·tanh(g·b), which makes only even harmonics and DC, none of the original band; a second 3 kHz high-pass removes the DC and anything low; the result is added onto the Saturate output. Excite sets the band drive (+12 dB at 0 to +30 dB at 100) and the added level (up to 0.5). Excite 0 or Saturate off adds nothing (bit-exact).
+Exciter (`dsp/Exciter.*`, the Excite knob): a high-pass at 3 kHz takes the top band of the signal going into Saturate; at 4x (the same oversampling, so the same latency) the band goes through the even curve b·tanh(g·b), which makes only even harmonics and DC, none of the original band; a second 3 kHz high-pass removes the DC and anything low; the result is added onto the Saturate output. Excite sets the band drive (+12 dB at 0 to +30 dB at 100) and the added level (up to 1.2; it was 0.5 until Shayne asked for a stronger exciter after M10). Excite 0 or Saturate off adds nothing (bit-exact).
 
 ### 6.8 Space
 Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.
@@ -188,7 +188,7 @@ Zero latency. Built from the centre of the input, (L+R)/2.
 ### 6.12 Dynamic EQ (M10)
 A band switched to dynamic changes its gain with the level in its own frequency region. Built in M10:
 - **Detector:** the shared `DynamicBand` engine (`dsp/DynamicBand.*`), which the de-esser also uses: a 4th-order band-pass at the band's (gliding) frequency, stereo-linked peak envelope with a 10 ms release. Bells listen with their own Q (kept within 0.5..6); shelves listen to a fixed region (Q 1.4) at the shelf frequency. The detector hears the EQ's input, so bands never react to each other.
-- **Gain law:** below the threshold the band is exactly its set gain. Above it the change rises at 4:1 with a 6 dB soft knee (the de-esser's curve) and stops at Range. It is smoothed as a fraction of the range, with the band's attack and release, so moving Range (even through 0 dB) never jumps. Total gain is kept within ±30 dB.
+- **Gain law:** below the threshold the band is exactly its set gain. Above it the change rises at 4:1 with a 6 dB soft knee (the de-esser's curve) and stops at Range. It is smoothed as a fraction of the range, with the band's attack and release, so moving Range (even through 0 dB) never jumps. Total gain is kept within ±36 dB.
 - **Applying it:** through the EQ's own coefficient updates. These sit on a fixed grid that continues across blocks: every 16 samples, and every 4 samples for dynamic bands while any band is dynamic. So any buffer size gives the same output, and fast attacks don't step audibly. Coefficients use the level measured up to each grid point (at most 4 samples behind). Switching Dynamic on or off glides over 30 ms.
 - **Display:** the engine publishes each band's live change once per block; the Studio graph draws the live curve and a marker from the set gain to the live gain, and the band panel reads "Now −3.2 dB".
 Automatic resonance suppression is v1.1.
