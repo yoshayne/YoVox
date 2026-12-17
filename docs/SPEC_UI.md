@@ -107,10 +107,9 @@ All important controls stay legible at the target size and when resized.
 
 ---
 
-## 5. Gold-tick macro indicator (M12 polish)
+## 5. Macro-following knobs (M12b)
 
-When a macro offsets a control, draw a subtle gold tick on that control's arc at the *effective* value while the knob itself shows the user's value. This makes macro activity visible without changing the user's settings.
-
+Shayne's decision, 2026-12-17 (replaces the earlier gold-tick idea, which was never built): when a macro offsets a control, the control's pointer and value ring show the *effective* value from the engine's own macro maths, so the knob or slider visibly moves while the macro turns, in Quick and Studio. A small gold mark on the arc stays at the user's own value, and the value box shows the effective value with the user's value in its tooltip. At the macro's neutral the mark and the pointer coincide. Dragging the control edits the user's own value (the pointer stays offset by the macro). Display only: the macro never writes the parameter, so presets, automation and the neutral test are unchanged. Covers the Easy macros (Clean/Hype, Natural/Hard-Tune, Dry/Wet Space) and Quick's Compress and De-Ess intensity knobs.
 ---
 
 ## 6. Presets
