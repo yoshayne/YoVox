@@ -1,11 +1,15 @@
 #include "KeyScalePicker.h"
+#include "Theme.h"
 
 namespace
 {
-    const juce::Colour gold     { 0xffD4A85A };
-    const juce::Colour panel    { 0xff222226 };
-    const juce::Colour offFill  { 0xff2b2b31 };
-    const juce::Colour inScale  { 0xff35353c };
+    // Colours follow the look (M12a).
+    juce::Colour gold()    { return YoVoxTheme::palette().accent; }
+    juce::Colour offFill() { return YoVoxTheme::palette().button; }
+    juce::Colour inScale() { return YoVoxTheme::palette().light ? juce::Colour (0xfff3e3bf) : juce::Colour (0xff3a3426); }
+    juce::Colour onText()  { return YoVoxTheme::palette().onAccentText; }
+    juce::Colour offText() { return YoVoxTheme::palette().buttonText; }
+    juce::Colour inText()  { return YoVoxTheme::palette().accentText; }
 
     const juce::StringArray shortScaleNames { "Chromatic", "Major", "Minor", "Dorian", "Pent Maj", "Pent Min",
                                               "Blues", "Custom", "Harm Maj", "Harm Min" };
@@ -55,7 +59,7 @@ KeyScalePicker::KeyScalePicker (juce::AudioProcessorValueTreeState& state) : apv
 
     notesLabel.setJustificationType (juce::Justification::centred);
     notesLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
-    notesLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
+    YoVoxTheme::setRole (notesLabel, YoVoxTheme::Role::dim);
     notesLabel.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (notesLabel);
 
@@ -108,8 +112,8 @@ void KeyScalePicker::refresh()
     const bool custom = currentScale == (int) Params::Scale::Custom;
     const bool chromatic = currentScale == (int) Params::Scale::Chromatic;
 
-    styleButton (flatsButton, flats ? gold : offFill, flats ? juce::Colours::black : juce::Colours::white, 1.0f);
-    styleButton (sharpsButton, flats ? offFill : gold, flats ? juce::Colours::white : juce::Colours::black, 1.0f);
+    styleButton (flatsButton, flats ? gold() : offFill(), flats ? onText() : offText(), 1.0f);
+    styleButton (sharpsButton, flats ? offFill() : gold(), flats ? offText() : onText(), 1.0f);
 
     juce::StringArray allowedNames;
     for (int pc = 0; pc < 12; ++pc)
@@ -120,22 +124,22 @@ void KeyScalePicker::refresh()
         const bool allowed = Params::isPitchClassAllowed (pc, currentKey, currentScale, mask);
         if (custom)
         {
-            styleButton (b, allowed ? gold : offFill, allowed ? juce::Colours::black : juce::Colours::white.withAlpha (0.6f), 1.0f);
+            styleButton (b, allowed ? gold() : offFill(), allowed ? onText() : offText().withAlpha (0.6f), 1.0f);
             b.setTooltip ("Click to " + juce::String (allowed ? "remove " : "allow ") + Params::noteName (pc, flats));
         }
         else if (chromatic)
         {
-            styleButton (b, offFill, juce::Colours::white, 0.45f);
+            styleButton (b, offFill(), offText(), 0.45f);
             b.setTooltip ("Chromatic uses every note, so no key is needed.");
         }
         else if (pc == currentKey)
         {
-            styleButton (b, gold, juce::Colours::black, 1.0f);
+            styleButton (b, gold(), onText(), 1.0f);
             b.setTooltip ("The key (root note).");
         }
         else
         {
-            styleButton (b, allowed ? inScale : offFill, allowed ? gold : juce::Colours::white.withAlpha (0.45f), 1.0f);
+            styleButton (b, allowed ? inScale() : offFill(), allowed ? inText() : offText().withAlpha (0.45f), 1.0f);
             b.setTooltip ("Click to make " + Params::noteName (pc, flats) + " the key.");
         }
     }
@@ -152,7 +156,7 @@ void KeyScalePicker::refresh()
     for (int i = 0; i < Params::numScales; ++i)
     {
         const bool on = i == currentScale;
-        styleButton (scaleButtons[(size_t) i], on ? gold : offFill, on ? juce::Colours::black : juce::Colours::white, 1.0f);
+        styleButton (scaleButtons[(size_t) i], on ? gold() : offFill(), on ? onText() : offText(), 1.0f);
     }
 
     if (chromatic)
@@ -167,12 +171,51 @@ void KeyScalePicker::refresh()
 
 void KeyScalePicker::paint (juce::Graphics& g)
 {
-    g.setColour (panel);
+    if (compact)
+        return; // sits on the Pitch panel
+
+    g.setColour (YoVoxColours::panel);
     g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+}
+
+void KeyScalePicker::setCompact (bool shouldBeCompact)
+{
+    if (compact == shouldBeCompact)
+        return;
+    compact = shouldBeCompact;
+    resized();
+    repaint();
 }
 
 void KeyScalePicker::resized()
 {
+    if (compact)
+    {
+        auto area = getLocalBounds();
+        const int rowHeight = juce::jlimit (18, 30, (area.getHeight() - 16 - 12) / 3);
+
+        auto keyRow = area.removeFromTop (rowHeight);
+        auto toggles = keyRow.removeFromLeft (juce::jmin (110, keyRow.getWidth() / 5));
+        flatsButton.setBounds (toggles.removeFromLeft (toggles.getWidth() / 2).reduced (0, 1));
+        sharpsButton.setBounds (toggles.reduced (0, 1));
+        keyRow.removeFromLeft (8);
+        const int keyWidth = keyRow.getWidth() / 12;
+        for (int pc = 0; pc < 12; ++pc)
+            keyButtons[(size_t) pc].setBounds ((pc == 11 ? keyRow : keyRow.removeFromLeft (keyWidth)).reduced (1, 1));
+        area.removeFromTop (6);
+
+        for (int row = 0; row < 2; ++row)
+        {
+            auto r = area.removeFromTop (rowHeight);
+            const int scaleWidth = r.getWidth() / 5;
+            for (int col = 0; col < 5; ++col)
+                scaleButtons[(size_t) scaleOrder[(size_t) (row * 5 + col)]].setBounds ((col == 4 ? r : r.removeFromLeft (scaleWidth)).reduced (1, 1));
+        }
+        area.removeFromTop (4);
+        notesLabel.setBounds (area.removeFromTop (16));
+        return;
+    }
+
     auto area = getLocalBounds().reduced (6);
 
     // 1 toggle row + 4 key rows + 5 scale rows, plus the notes line and gaps.

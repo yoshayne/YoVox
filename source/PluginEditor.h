@@ -5,42 +5,92 @@
 
 #include "PluginProcessor.h"
 #include "ui/ChainStrip.h"
+#include "ui/EditorWidgets.h"
 #include "ui/LivePitchDisplay.h"
 #include "ui/KeyboardWidget.h"
 #include "ui/PitchControls.h"
 #include "ui/PitchNoteView.h"
+#include "ui/PitchOrb.h"
 #include "ui/ModuleQuickViews.h"
 #include "ui/ModuleStudioViews.h"
 #include "ui/MeterComponents.h"
 #include "ui/ModulePresetBar.h"
+#include "ui/YoVoxLookAndFeel.h"
 
-// The Quick/Studio shell (SPEC_UI.md Sections 2 and 4). Every module has a
-// real view in both modes since M7. Quick mode adds the Easy Controls row.
-// The top bar shows the real reported latency; the right column has the IN
-// and OUT meters; the bottom bar has Input Trim, Mix, Output Gain, Bypass
-// and the safety Limiter. Per CLAUDE.md ground rule 5, nothing here may
-// change what processBlock does - this editor only reads and writes
-// existing parameters and presentation properties.
+// The YoVox window (M12a, SPEC_UI.md 1, 2 and 4).
+//
+// Everything is laid out on a fixed 1480 x 840 design canvas and scaled to
+// the window, so the layout looks the same at every window size (75% to
+// 150%, fixed aspect ratio). Top bar: logo, Quick/Studio switch, the full
+// preset selector (filled in M12c) and the latency readout. Left rail: the
+// Vocal and Settings pages. Quick shows every module at once in panels
+// around the pitch orb, plus the Easy Macros row; Studio shows the chain
+// strip and one module's detailed view. Bottom bar: input meter, Input Trim,
+// Mix, Output Gain, Limiter, Bypass and the output meter.
+//
+// Per CLAUDE.md ground rule 5, nothing here may change what processBlock
+// does - this editor only reads and writes existing parameters and
+// presentation properties. The look (Silver/Black) and the window size are
+// per-computer preferences outside the plugin state.
 class YoVoxAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                          private juce::ValueTree::Listener,
+                                         private juce::ChangeListener,
                                          private juce::Timer
 {
 public:
     explicit YoVoxAudioProcessorEditor (YoVoxAudioProcessor&);
     ~YoVoxAudioProcessorEditor() override;
 
+    static constexpr int designWidth = 1480;
+    static constexpr int designHeight = 840;
+
+    enum class Page { vocal = 0, settings };
+    void showPage (Page);
+    Page getPage() const noexcept { return page; }
+
+    // The window size as a fraction of the design size.
+    double getWindowScale() const;
+    void setWindowScale (double scale);
+
+    SettingsView& getSettingsView() { return settingsView; }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
+    struct Section
+    {
+        const char* title;
+        Params::ModuleSlot slot;
+        int width;       // 0 = the rest of the panel
+    };
+
+    struct Panel
+    {
+        juce::Rectangle<int> bounds;
+        std::vector<Section> sections;
+        std::optional<ModulePresets::Group> presets;
+    };
+
+    static const std::vector<Panel>& quickPanels();
+    static juce::Rectangle<int> sectionBounds (const Panel&, size_t sectionIndex);
+    static juce::Rectangle<int> sectionBody (const Panel&, size_t sectionIndex);
+
     void refreshFromMode();
     void updateModuleMainArea (Params::ModuleSlot slot);
+    void layoutDesign();
+    void layoutQuick();
+    void layoutStudio();
+    void layoutBottomBar();
+    void rebuildBackground();
+    void drawBackground (juce::Graphics&);
     void timerCallback() override;
     void updateStripSummaries();
     void updateLatencyLabel();
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;   // the look changed
 
     // juce::ValueTree::Listener - watches apvts.state for uiMode changes made
-    // via state reload/automation/host, not just via modeButton's own click.
+    // via state reload/automation/host, not just via the mode buttons.
     void valueTreePropertyChanged (juce::ValueTree& treeWhosePropertyHasChanged,
                                     const juce::Identifier& property) override;
     void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override {}
@@ -49,28 +99,34 @@ private:
     void valueTreeParentChanged (juce::ValueTree&) override {}
 
     YoVoxAudioProcessor& processorRef;
+    YoVoxLookAndFeel lookAndFeel;     // first in, last out: every child uses it
 
     juce::TooltipWindow tooltipWindow { this, 600 };
 
-    juce::Label titleLabel;
-    juce::Label latencyLabel;
-    juce::TextButton modeButton;
+    Page page = Page::vocal;
 
-    // Inert full-preset selector skeleton (SPEC_UI.md Section 4's top bar).
-    // Not wired yet: the factory preset library arrives in M12. The
-    // per-module menus (M11d) are modulePresetBar below.
+    // Top bar.
+    juce::Label latencyLabel;
+    juce::TextButton quickModeButton { "Quick Mode" }, studioModeButton { "Studio Mode" };
+
+    // Full-preset selector: the factory library and its drop-down arrive in
+    // M12c. The per-module menus (M11d) are the panel buttons and the Studio
+    // modulePresetBar below.
     juce::ComboBox presetBox;
     juce::TextButton presetPrevButton { "<" };
     juce::TextButton presetNextButton { ">" };
 
-    ChainStrip chainStrip;
+    // Left rail.
+    RailButton vocalPageButton { "Vocal", RailButton::Icon::vocal };
+    RailButton settingsPageButton { "Settings", RailButton::Icon::settings };
 
-    // Shown only if a module ever has no view (kept for future modules).
-    juce::Label moduleMainAreaLabel;
-    LivePitchDisplay livePitchDisplay;
+    ChainStrip chainStrip;           // Studio: module tabs with summaries
+
+    LivePitchDisplay livePitchDisplay;   // Studio pitch readouts
     PitchControls pitchControls;
     PitchNoteView pitchNoteView;     // Studio: scrolling note view
     KeyboardWidget keyboardWidget;   // Quick: scale-aware keyboard
+    PitchOrb pitchOrb;               // Quick: the centre orb
 
     CleanupQuickView cleanupQuickView;
     ToneQuickView toneQuickView;
@@ -88,27 +144,30 @@ private:
     WidthStudioView widthStudioView;
     FxStudioView fxStudioView;
     SpaceStudioView spaceStudioView;
-    juce::Rectangle<int> moduleMainArea;
 
-    // Per-module preset menu (M11d) at the top of the Tone, Comp, De-Ess,
-    // Saturate, FX and Space panels; hidden for the other modules.
+    // Quick panel headers: a power button per module and a preset button
+    // per preset group.
+    std::array<juce::ToggleButton, Params::numModuleSlots> panelPower;
+    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>, Params::numModuleSlots> panelPowerAttachments;
+    std::array<std::unique_ptr<ModulePresetButton>, ModulePresets::numGroups> presetButtons;
+
+    // Studio: the per-module preset menu (M11d) in the module panel's header.
     ModulePresetBar modulePresetBar;
 
     EasyControls easyControls;       // Quick mode only
+    SettingsView settingsView;
 
-    LevelMeter inMeter { "IN", -60.0f, 0.0f }, outMeter { "OUT", -60.0f, 0.0f };
+    // Bottom bar.
+    SegmentMeter inMeter, outMeter;
 
     juce::Slider inTrimSlider;
-    juce::Label  inTrimLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> inTrimAttachment;
 
     juce::Slider outGainSlider;
-    juce::Label  outGainLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> outGainAttachment;
 
-    // Global Mix (SPEC_UI.md's bottom bar): processed vs latency-aligned dry.
+    // Global Mix: processed vs latency-aligned dry.
     juce::Slider mixSlider;
-    juce::Label  mixLabel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> mixAttachment;
 
     juce::ToggleButton bypassButton { "Bypass" };
@@ -117,6 +176,13 @@ private:
     juce::TextButton limiterButton;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
     juce::Label limiterReadout;
+
+    // Every child laid out on the design canvas (they all get the same
+    // scale transform; the tooltip window and the resize corner do not).
+    std::vector<juce::Component*> designChildren;
+    juce::AffineTransform designTransform;
+    juce::Image backgroundCache;
+    juce::Rectangle<int> studioModuleArea;
 
     int lastShownLatency = -1;
     int summaryCountdown = 0;

@@ -90,7 +90,7 @@ private:
     juce::Slider intensityKnob;
     juce::Label intensityLabel;
     std::unique_ptr<ControlStyle::SliderAttachment> intensityAttachment;
-    ReductionMeter grMeter { "Gain Reduction" };
+    ReductionMeter grMeter { "GR" };
     juce::Label linkNote;
     juce::ComboBox styleBox;
     juce::Label styleLabel, styleDescription;

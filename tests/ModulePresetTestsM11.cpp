@@ -3,6 +3,7 @@
 #include "ModulePresets.h"
 #include "ui/ChainStrip.h"
 #include "ui/ModulePresetBar.h"
+#include "ui/EditorWidgets.h"
 #include "ui/ModuleQuickViews.h"
 #include "ui/ModuleStudioViews.h"
 
@@ -356,6 +357,9 @@ public:
     void runTest() override
     {
         beginTest ("The preset menu shows on Tone, Comp, De-Ess, Saturate, FX and Space, in Quick and Studio");
+        // Since M12a, Quick shows every module at once and each group has
+        // its own preset button in its panel header; the single preset bar
+        // belongs to Studio's one-module view.
         {
             YoVoxAudioProcessor p;
             p.prepareToPlay (fs, 512);
@@ -377,12 +381,18 @@ public:
                     strip->setSelectedModule (slot);
                     waitFor ([&] { return strip->getSelectedModule() == slot; });
                     const auto group = ModulePresets::groupForSlot (slot);
-                    expect (bar->isVisible() == group.has_value(), Params::moduleDisplayNames[(size_t) i]);
+                    expect (bar->isVisible() == (studio && group.has_value()), Params::moduleDisplayNames[(size_t) i]);
+                    if (group.has_value() && ! studio)
+                    {
+                        auto* button = dynamic_cast<ModulePresetButton*> (findById (*editor, "presetButton" + ModulePresets::groupName (*group)));
+                        expect (button != nullptr && button->isVisible(), "Quick panel preset button");
+                    }
                     if (group.has_value())
                     {
                         expect (bar->getGroup() == group);
                         expectEquals (bar->getBox().getNumItems(), (int) ModulePresets::presets (*group).size());
-                        expect (bar->getBounds().getBottom() <= editor->getHeight() && ! bar->getBounds().isEmpty());
+                        if (studio)
+                            expect (bar->getBounds().getBottom() <= YoVoxAudioProcessorEditor::designHeight && ! bar->getBounds().isEmpty());
                     }
                 }
             }

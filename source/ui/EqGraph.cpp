@@ -1,4 +1,5 @@
 #include "EqGraph.h"
+#include "YoVoxLookAndFeel.h"
 
 #include <cmath>
 
@@ -268,8 +269,7 @@ void EqGraph::paint (juce::Graphics& g)
 {
     const auto r = plotArea();
 
-    g.setColour (YoVoxColours::panel.darker (0.3f));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+    YoVoxLookAndFeel::drawScreen (g, getLocalBounds().toFloat(), 6.0f);
 
     // Grid.
     g.setFont (juce::Font (juce::FontOptions (12.0f)));
@@ -282,7 +282,7 @@ void EqGraph::paint (juce::Graphics& g)
 
         if (interactive)
         {
-            g.setColour (YoVoxColours::textDim);
+            g.setColour (YoVoxColours::screenTextDim);
             g.drawText (frequencyLabel (hz), juce::Rectangle<float> (x - 20.0f, r.getBottom() + 2.0f, 40.0f, bottomMargin - 2.0f),
                         juce::Justification::centred);
         }
@@ -297,7 +297,7 @@ void EqGraph::paint (juce::Graphics& g)
 
         if (interactive)
         {
-            g.setColour (YoVoxColours::textDim);
+            g.setColour (YoVoxColours::screenTextDim);
             g.drawText ((db > 0 ? "+" : "") + juce::String ((int) db),
                         juce::Rectangle<float> (2.0f, y - 8.0f, leftMargin - 6.0f, 16.0f), juce::Justification::centredRight);
         }

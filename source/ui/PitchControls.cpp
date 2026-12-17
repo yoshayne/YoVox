@@ -1,10 +1,10 @@
 #include "PitchControls.h"
+#include "Theme.h"
 
 namespace
 {
     constexpr int labelHeight = 18;
     constexpr int comboHeight = 26;
-    const juce::Colour gold { 0xffD4A85A };
 }
 
 PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts) : picker (apvts)
@@ -15,7 +15,7 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts) : picke
     {
         label.setText (text, juce::dontSendNotification);
         label.setFont (juce::Font (juce::FontOptions (13.0f)));
-        label.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
+        YoVoxTheme::setRole (label, YoVoxTheme::Role::dim);
         label.attachToComponent (&owner, false);
         addAndMakeVisible (label);
     };
@@ -35,7 +35,6 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts) : picke
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 64, 20);
         slider.setTextValueSuffix (suffix);
-        slider.setColour (juce::Slider::rotarySliderFillColourId, gold);
         addAndMakeVisible (slider);
         setUpLabel (label, slider, text);
         label.setJustificationType (juce::Justification::centred);
@@ -66,8 +65,17 @@ PitchControls::PitchControls (juce::AudioProcessorValueTreeState& apvts) : picke
 void PitchControls::setStudioMode (bool studio)
 {
     studioMode = studio;
+    picker.setCompact (! studio);
     voiceRangeBox.setVisible (studio);
     latencyModeBox.setVisible (studio);
+    resized();
+}
+
+void PitchControls::setQuickAreas (juce::Rectangle<int> leftKnobs, juce::Rectangle<int> rightKnobs, juce::Rectangle<int> pickerArea)
+{
+    quickLeft = leftKnobs;
+    quickRight = rightKnobs;
+    quickPicker = pickerArea;
     resized();
 }
 
@@ -76,6 +84,25 @@ void PitchControls::resized()
     auto area = getLocalBounds();
     juce::Slider* knobs[] = { &retuneSlider, &amountSlider, &flexSlider, &humanizeSlider };
     constexpr int knobHeight = 86;
+
+    if (! studioMode && ! quickPicker.isEmpty())
+    {
+        // Quick (M12a): two knobs either side of the orb, picker below.
+        picker.setBounds (quickPicker);
+        for (auto [column, first] : { std::pair { quickLeft, 0 }, std::pair { quickRight, 2 } })
+        {
+            auto col = column;
+            const int h = col.getHeight() / 2;
+            for (int k = 0; k < 2; ++k)
+            {
+                auto cell = col.removeFromTop (h);
+                cell.removeFromTop (labelHeight);
+                const int size = juce::jmin (cell.getWidth(), cell.getHeight() - 6);
+                knobs[first + k]->setBounds (cell.withSizeKeepingCentre (cell.getWidth(), size));
+            }
+        }
+        return;
+    }
 
     if (! studioMode)
     {

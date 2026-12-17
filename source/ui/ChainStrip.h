@@ -49,6 +49,7 @@ private:
         void resized() override;
         void mouseUp (const juce::MouseEvent&) override;
         void setSelected (bool shouldBeSelected);
+        void lookAndFeelChanged() override;
 
         Params::ModuleSlot slot;
         juce::Label summary;

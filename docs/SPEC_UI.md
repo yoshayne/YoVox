@@ -6,11 +6,13 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 apply to everything he
 
 ## 1. Design direction
 
-**Quiet luxury meets professional audio engineering:** near-black charcoal and graphite surfaces, restrained champagne-gold accents (`#D4A85A`), subtle silver details, soft inner shadows, thin highlights, rounded but disciplined panels, clean sans-serif type.
+**Machined metal, futuristic but calm (Shayne's decision, 2026-12-17, from the "Option C, textured" mockup; replaces the earlier flat near-black direction):** brushed-metal panels with corner screws, dark glass screens for every graph and the pitch orb, recessed wells for meters and slider tracks, machined knobs with a knurled rim, champagne-gold accents (`#D4A85A`), clean sans-serif type.
 
-Avoid neon-heavy treatments, excessive glow, lens flares, decorative energy effects, clutter. Gold means selection, active controls, important values, or signal activity, not decoration. The pitch display may be a polished circular instrument, but keep its interior calm and legible. The interface must be original and must not imitate any commercial plugin.
+- **Two looks:** **Silver** (light brushed metal) is the default; **Black** (dark machined metal) is chosen in Settings. The look is a per-computer preference saved in YoVox's settings file with the window size; it is not a parameter and is not saved in projects or presets, so it can never change the sound. Graphs, the orb and the note view stay dark glass in both looks.
+- **Value glow:** a knob or slider glows with its own setting, so you can see what you are doing: Drive glows hotter (amber to red-orange), Excite glows towards icy white, Saturate Tone from deep amber to bright cream, Tone/gain sliders warm when boosting and cool blue when cutting; other knobs use a gold arc whose halo grows with the value. Glow is a value display, never decoration.
+- Gold still means selection, active controls, important values or signal activity. Avoid neon, lens flares and clutter. The interface must be original and must not imitate any commercial plugin.
 
-**Build order for visuals:** build layout, controls, and behavior first with flat gradients and simple vector shapes. Glossy details (glass orb, glowing tube icon, textures) are polish for M12 and may use pre-rendered image layers. Use a simple flat icon for Saturate, not a photographic object.
+**Build order for visuals:** M12a draws the whole look in code (vector shapes, gradients, a generated grain texture), so it scales cleanly at every window size. M12b adds the orb's circular spectrum, grouped Studio tabs and the Studio Pitch piano roll. Use a simple flat icon for Saturate, not a photographic object.
 
 Typography: body and value text at least ~14 px at the default window size; high contrast between labels and background; consistent knob style (dark metal knob, restrained gold value arc). Window is resizable (offer 100% / 125% / 150% presets).
 
@@ -42,10 +44,10 @@ If Studio changes a band's frequency or type, its Quick slider still controls th
 
 ### 2.2 Quick Mode
 
-The fast vocal-finishing workspace. The full chain strip stays visible. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
+The fast vocal-finishing workspace. **Since M12a every module is on screen at once** in brushed panels around the pitch orb (left: Cleanup, Tone, Compressor + De-Ess; centre: Pitch; right: Saturate + Width, FX, Space), with the Easy Macros row underneath. Each panel header has the module's power button and, for modules with module presets, a small preset button that opens that module's preset menu (a tick marks the preset that still matches). The chain strip is Studio's navigation and is not shown in Quick. Large readable values, clear labels, immediate feedback. Do not expose threshold, ratio, attack, release, Q, or detailed filter settings in Quick.
 
 - **Cleanup (M8):** Noise, Plosives and Breaths knobs (how much of each to remove) plus a small activity light.
-- **Pitch:** compact orb with note/target readout, the key/scale picker (below), scale-aware keyboard, Retune/Correction/Flex/Humanize.
+- **Pitch:** the orb (machined bezel, glass sphere) shows the sung note, its cents (a marker on a −50..+50 ring) and the target note, with VOICED/UNVOICED and the key/scale; the glass glows with the live input level (M12b replaces the glow with a circular spectrum that pulses with the voice). Retune/Correction left of the orb, Flex-Tune/Humanize right, the scale-aware keyboard and the key/scale picker (compact: the 12 keys in one row, the scales in two rows of five) underneath.
 - **Key/scale picker (both modes, added after M9 at Shayne's request):** a Flats | Sharps switch, a 3 × 4 grid of the 12 keys, and two columns of scale buttons (Major, Minor, Pent Maj, Pent Min, Harm Maj, Harm Min, Dorian, Blues, Chromatic, Custom). The key is filled gold, other scale notes have gold text, notes outside the scale are dimmed, and a line underneath spells the notes ("Notes: A B C D E F Ab"). With Custom selected, clicking a note in the grid turns it on or off (this replaces the separate row of 12 note-mask buttons). Flats/Sharps only changes how note names are spelled everywhere in the UI; it is saved with the project and never changes the sound. Styling is YoVox's own (gold on dark, rounded buttons), not a copy of any reference picture.
 - **Tone:** five vertical sliders (Low, Low Mid, High Mid, Presence, Air), one per EQ band, plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
@@ -53,7 +55,7 @@ The fast vocal-finishing workspace. The full chain strip stays visible. Large re
 - **Saturate:** Drive knob, **Excite** knob (the exciter, its own control; Shayne's decision 2026-12-16), and type selector (Tape, Tube, Soft Clip). Studio adds Tone and Mix next to them.
 - **Width (M9):** Double and Width knobs.
 - **Space:** Reverb/Delay selector with Mix, Decay, Pre-Delay, plus a Duck knob (M7).
-- **Easy Controls:** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. **Three only** (Shayne's decision, 2026-12-16: no Warm↔Bright or Narrow↔Wide macros). Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
+- **Easy Macros (called Easy Controls before M12a; Quick only):** Clean↔Hype, Natural↔Hard-Tune, Dry↔Wet Space. **Three only** (Shayne's decision, 2026-12-16: no Warm↔Bright or Narrow↔Wide macros). Document the mapping (`SPEC_DSP.md` §3) in a tooltip/info popover per macro.
 
 ### 2.3 Studio Mode
 
@@ -93,12 +95,13 @@ Driven by the real detector and correction engine, never simulated. For each val
 
 ## 4. Main window layout
 
-- **Top bar:** YoVox wordmark, preset selector with previous/next, Save, A/B, Undo, Redo, Settings, and a real **latency readout** (milliseconds, from the actual reported latency).
-- **Left column:** Quick/Studio toggle and preset categories (Clean, Radio, Hype, Natural, Hard Tune, Dream, Favorites).
-- **Chain strip (one shared component in both modes; two lines with a live summary in Studio, §2.3):** tabs for Cleanup (M8), Pitch, Tone, Comp, De-Ess, Saturate, Width (M9), Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.** Input and Output are not strip nodes: input trim sits beside the IN meter (small knob) and output gain is in the bottom bar.
-- **Main area:** the selected module workspace (Studio) or the Quick layout.
-- **Right meter area:** IN and OUT level meters with dB scale and peak hold. Do not duplicate these meters elsewhere.
-- **Bottom bar:** global Mix slider, Output Gain knob, Limiter toggle, YoVox branding.
+Built in M12a on a fixed 1480 × 840 design canvas that is scaled to the window (Window size 75/90/100/125/150% in Settings, or drag the corner; the shape stays fixed, and the first size is the largest of 75/90/100% that fits the screen).
+
+- **Top bar:** YoVox wordmark, Quick Mode | Studio Mode switch, the full preset selector with previous/next (the factory library and its scrollable drop-down with search and favourites arrive in M12c, with Save, A/B, Undo and Redo), and the real **latency readout** (milliseconds, from the actual reported latency).
+- **Left rail:** page buttons: Vocal (the chain) and Settings (Look, Latency mode, Note names, Window size). Chain view comes in M12b and the full preset browser in M12c.
+- **Chain strip (Studio only since M12a; two lines with a live summary, §2.3):** tabs for Cleanup, Pitch, Tone, Comp, De-Ess, Saturate, Width, FX, Space. **Clicking a tab selects that module; the power icon on the tab toggles its bypass.**
+- **Main area:** the Quick panels (§2.2) or the selected Studio module in one large panel, with that module's preset menu in the panel header.
+- **Bottom bar:** input meter (segmented, peak readout), Input Trim, global Mix slider, Output Gain, Safety Limiter with its live reduction, Bypass, output meter. The meters are not duplicated elsewhere.
 
 All important controls stay legible at the target size and when resized.
 

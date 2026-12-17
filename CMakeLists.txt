@@ -79,6 +79,10 @@ target_sources(YoVox
         source/ui/ModuleQuickViews.cpp
         source/ui/ModuleStudioViews.cpp
         source/ui/ModulePresetBar.cpp
+        source/ui/Theme.cpp
+        source/ui/YoVoxLookAndFeel.cpp
+        source/ui/PitchOrb.cpp
+        source/ui/EditorWidgets.cpp
 )
 
 target_compile_definitions(YoVox

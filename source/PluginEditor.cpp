@@ -1,60 +1,141 @@
 #include "PluginEditor.h"
 #include "ui/ControlStyle.h"
 
+#include <map>
+
 namespace
 {
-    constexpr int defaultWidth  = 1040;
-    constexpr int defaultHeight = 820;
+    using Slot = Params::ModuleSlot;
+
+    // Design-canvas regions (1480 x 840, see PluginEditor.h).
+    const juce::Rectangle<int> topBarArea    { 0, 0, 1480, 72 };
+    const juce::Rectangle<int> bottomBarArea { 0, 776, 1480, 64 };
+    const juce::Rectangle<int> railArea      { 8, 84, 80, 680 };
+    const juce::Rectangle<int> mainArea      { 100, 84, 1368, 680 };     // Studio and Settings
+    const juce::Rectangle<int> macrosArea    { 100, 664, 1368, 100 };    // Quick: Easy Macros
+    const juce::Rectangle<int> chainArea     { 100, 84, 1368, 72 };      // Studio: chain strip
+    const juce::Rectangle<int> studioPanel   { 100, 168, 1368, 596 };    // Studio: module panel
+
+    // Quick pitch panel contents.
+    const juce::Rectangle<int> orbArea       { 634, 118, 300, 300 };
+    const juce::Rectangle<int> keyboardArea  { 526, 438, 516, 46 };
+    const juce::Rectangle<int> keyboardScreen { 514, 430, 540, 62 };
+
+    constexpr int headerHeight = 32;
+
+    juce::String moduleTitle (Slot slot)
+    {
+        return Params::moduleDisplayNames[(size_t) slot];
+    }
 }
 
+const std::vector<YoVoxAudioProcessorEditor::Panel>& YoVoxAudioProcessorEditor::quickPanels()
+{
+    using G = ModulePresets::Group;
+    static const std::vector<Panel> panels {
+        { { 100, 84, 390, 150 },   { { "Cleanup", Slot::Cleanup, 0 } }, std::nullopt },
+        { { 100, 246, 390, 200 },  { { "Tone", Slot::Tone, 0 } }, G::Tone },
+        { { 100, 458, 390, 194 },  { { "Compressor", Slot::Comp, 224 }, { "De-Ess", Slot::DeEss, 0 } }, G::Dynamics },
+        { { 502, 84, 564, 568 },   { { "Pitch", Slot::Pitch, 0 } }, std::nullopt },
+        { { 1078, 84, 390, 168 },  { { "Saturate", Slot::Saturate, 224 }, { "Width", Slot::Width, 0 } }, G::Saturate },
+        { { 1078, 264, 390, 150 }, { { "FX", Slot::Fx, 0 } }, G::Fx },
+        { { 1078, 426, 390, 226 }, { { "Space", Slot::Space, 0 } }, G::Space },
+    };
+    return panels;
+}
+
+juce::Rectangle<int> YoVoxAudioProcessorEditor::sectionBounds (const Panel& panel, size_t index)
+{
+    auto area = panel.bounds;
+    for (size_t i = 0; i < panel.sections.size(); ++i)
+    {
+        const int w = panel.sections[i].width;
+        auto part = (w > 0 && i + 1 < panel.sections.size()) ? area.removeFromLeft (w) : area;
+        if (i == index)
+            return part;
+    }
+    return area;
+}
+
+juce::Rectangle<int> YoVoxAudioProcessorEditor::sectionBody (const Panel& panel, size_t index)
+{
+    auto r = sectionBounds (panel, index);
+    r.removeFromTop (headerHeight + 2);
+    return r.reduced (12, 0).withTrimmedBottom (10);
+}
+
+//==============================================================================
 YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     : AudioProcessorEditor (&p), processorRef (p), chainStrip (p.apvts), livePitchDisplay (p),
-      pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
+      pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p), pitchOrb (p),
       cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), widthQuickView (p), fxQuickView (p), spaceQuickView (p),
       cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), widthStudioView (p), fxStudioView (p), spaceStudioView (p),
-      modulePresetBar (p.apvts), easyControls (p)
+      modulePresetBar (p.apvts), easyControls (p),
+      settingsView (p.apvts, [this] (double s) { setWindowScale (s); }, [this] { return getWindowScale(); })
 {
-    titleLabel.setText ("YoVox", juce::dontSendNotification);
-    titleLabel.setJustificationType (juce::Justification::centredLeft);
-    titleLabel.setFont (juce::Font (juce::FontOptions (18.0f, juce::Font::bold)));
-    addAndMakeVisible (titleLabel);
+    setLookAndFeel (&lookAndFeel);
 
-    latencyLabel.setJustificationType (juce::Justification::centredLeft);
+    // --- Top bar
+    latencyLabel.setJustificationType (juce::Justification::centredRight);
     latencyLabel.setFont (juce::Font (juce::FontOptions (14.0f)));
-    latencyLabel.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    YoVoxTheme::setRole (latencyLabel, YoVoxTheme::Role::dim);
     latencyLabel.setTooltip ("The fixed delay YoVox reports to your DAW (pitch engine + oversampling + limiter "
                              "lookahead). Your DAW compensates for it automatically. Only Latency Mode changes it.");
     latencyLabel.setComponentID ("latencyLabel");
     addAndMakeVisible (latencyLabel);
 
-    modeButton.onClick = [this]
-    {
-        processorRef.setStudioMode (! processorRef.isStudioMode());
-        refreshFromMode();
-    };
-    addAndMakeVisible (modeButton);
+    quickModeButton.setComponentID ("quickModeButton");
+    studioModeButton.setComponentID ("studioModeButton");
+    quickModeButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    studioModeButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    quickModeButton.setTooltip ("Quick Mode: every module at once, a few musical controls each.");
+    studioModeButton.setTooltip ("Studio Mode: one module at a time with every detail. Same sound, same settings.");
+    quickModeButton.onClick  = [this] { processorRef.setStudioMode (false); refreshFromMode(); };
+    studioModeButton.onClick = [this] { processorRef.setStudioMode (true); refreshFromMode(); };
+    addAndMakeVisible (quickModeButton);
+    addAndMakeVisible (studioModeButton);
 
-    // Inert for now - SPEC_UI.md's real preset list and recall logic land in M11.
-    presetBox.setTextWhenNoChoicesAvailable ("(presets in M11)");
+    presetBox.setTextWhenNoChoicesAvailable ("Factory presets: coming in the next update");
+    presetBox.setTextWhenNothingSelected ("Current settings");
+    presetBox.setTooltip ("The full factory preset library (by genre and vocal part) arrives in M12c. "
+                          "Module presets are in each panel's preset button.");
     presetBox.setEnabled (false);
     presetPrevButton.setEnabled (false);
     presetNextButton.setEnabled (false);
+    presetPrevButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    presetNextButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
     addAndMakeVisible (presetBox);
     addAndMakeVisible (presetPrevButton);
     addAndMakeVisible (presetNextButton);
 
+    // --- Rail
+    vocalPageButton.setComponentID ("vocalPageButton");
+    settingsPageButton.setComponentID ("settingsPageButton");
+    vocalPageButton.setTooltip ("The vocal chain.");
+    settingsPageButton.setTooltip ("Look, latency mode, note names and window size.");
+    for (auto* b : { &vocalPageButton, &settingsPageButton })
+    {
+        b->setRadioGroupId (0x7a11);
+        addAndMakeVisible (*b);
+    }
+    vocalPageButton.onClick    = [this] { showPage (Page::vocal); };
+    settingsPageButton.onClick = [this] { showPage (Page::settings); };
+
+    // --- Modules
     chainStrip.setComponentID ("chainStrip");
-    addAndMakeVisible (chainStrip);
+    addChildComponent (chainStrip);
     chainStrip.onModuleSelected = [this] (Params::ModuleSlot slot) { updateModuleMainArea (slot); };
 
-    moduleMainAreaLabel.setJustificationType (juce::Justification::centred);
-    moduleMainAreaLabel.setFont (juce::Font (juce::FontOptions (15.0f)));
-    moduleMainAreaLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
-    addChildComponent (moduleMainAreaLabel);
-    addAndMakeVisible (livePitchDisplay);
-    addAndMakeVisible (pitchControls);
+    livePitchDisplay.setComponentID ("livePitchDisplay");
+    pitchNoteView.setComponentID ("pitchNoteView");
+    keyboardWidget.setComponentID ("keyboardWidget");
+    pitchControls.setComponentID ("pitchControls");
+    pitchControls.setInterceptsMouseClicks (false, true); // its empty middle sits under the orb
+    addChildComponent (livePitchDisplay);
+    addChildComponent (pitchControls);
     addChildComponent (pitchNoteView);
     addChildComponent (keyboardWidget);
+    addChildComponent (pitchOrb);
 
     const std::initializer_list<std::pair<juce::Component*, const char*>> views {
         { &cleanupQuickView, "cleanupQuickView" },   { &cleanupStudioView, "cleanupStudioView" },
@@ -72,31 +153,56 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         view->setComponentID (id);
     }
 
+    for (int i = 0; i < Params::numModuleSlots; ++i)
+    {
+        auto& b = panelPower[(size_t) i];
+        b.setComponentID ("panelPower" + juce::String (i));
+        b.setTooltip ("Turn " + Params::moduleDisplayNames[(size_t) i] + " on or off.");
+        panelPowerAttachments[(size_t) i] = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+            processorRef.apvts, Params::moduleOnParamIds[(size_t) i], b);
+        addChildComponent (b);
+    }
+
+    for (int g = 0; g < ModulePresets::numGroups; ++g)
+    {
+        presetButtons[(size_t) g] = std::make_unique<ModulePresetButton> (processorRef.apvts, (ModulePresets::Group) g);
+        addChildComponent (*presetButtons[(size_t) g]);
+    }
+
     addChildComponent (modulePresetBar);
 
     easyControls.setComponentID ("easyControls");
     addChildComponent (easyControls);
+    addChildComponent (settingsView);
+
+    // --- Bottom bar
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
+    inMeter.setComponentID ("inputMeter");
+    outMeter.setComponentID ("outputMeter");
     inMeter.setTooltip ("Input level (peak), live from the engine.");
     outMeter.setTooltip ("Output level (peak) after the safety limiter, live from the engine.");
 
-    auto setUpSlider = [this] (juce::Slider& slider, juce::Label& label, const juce::String& text)
+    auto setUpKnob = [this] (juce::Slider& slider)
     {
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-        slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
+        slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
+        YoVoxTheme::setGlow (slider, YoVoxTheme::Glow::bipolar);
         addAndMakeVisible (slider);
-
-        label.setText (text, juce::dontSendNotification);
-        label.setJustificationType (juce::Justification::centred);
-        label.attachToComponent (&slider, false);
-        addAndMakeVisible (label);
     };
 
-    setUpSlider (inTrimSlider, inTrimLabel, "Input Trim");
-    setUpSlider (outGainSlider, outGainLabel, "Output Gain");
-    setUpSlider (mixSlider, mixLabel, "Mix");
+    setUpKnob (inTrimSlider);
+    setUpKnob (outGainSlider);
+    inTrimSlider.setTooltip ("Input Trim: level into the chain.");
+    outGainSlider.setTooltip ("Output Gain: level after the chain, before the safety limiter.");
+    inTrimSlider.setDoubleClickReturnValue (true, 0.0);
+    outGainSlider.setDoubleClickReturnValue (true, 0.0);
+
+    mixSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    mixSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
     mixSlider.setTextValueSuffix (" %");
+    mixSlider.setTooltip ("Mix: the processed voice blended with the dry input (time-aligned, so no comb filtering).");
+    addAndMakeVisible (mixSlider);
 
     inTrimAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (
         processorRef.apvts, Params::inTrim, inTrimSlider);
@@ -106,6 +212,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         processorRef.apvts, Params::mix, mixSlider);
 
     addAndMakeVisible (bypassButton);
+    bypassButton.setComponentID ("bypassButton");
     bypassButton.setTooltip ("Hear the input untouched (still delayed by the reported latency, so timing never jumps).");
     bypassAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
         processorRef.apvts, Params::bypass, bypassButton);
@@ -118,22 +225,86 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         processorRef.apvts, Params::limiterOn, limiterButton);
 
     limiterReadout.setFont (juce::Font (juce::FontOptions (13.0f)));
-    limiterReadout.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    YoVoxTheme::setRole (limiterReadout, YoVoxTheme::Role::accent);
     addAndMakeVisible (limiterReadout);
 
+    // Everything above sits on the design canvas.
+    for (auto* child : getChildren())
+        if (child != &tooltipWindow)
+            designChildren.push_back (child);
+
+    // The children were built before they were added here: let every one of
+    // them pick up the YoVox look (slider text boxes copy their colours then).
+    sendLookAndFeelChange();
+
     processorRef.apvts.state.addListener (this);
+    YoVoxTheme::addListener (this);
+    vocalPageButton.setToggleState (true, juce::dontSendNotification);
     refreshFromMode();
 
+    // Fixed-aspect resizing, 75% .. 150% of the design size.
     setResizable (true, true);
-    setResizeLimits (860, 760, 1700, 1300);
-    setSize (defaultWidth, defaultHeight);
+    setResizeLimits (juce::roundToInt (designWidth * 0.75), juce::roundToInt (designHeight * 0.75),
+                     juce::roundToInt (designWidth * 1.5), juce::roundToInt (designHeight * 1.5));
+    if (auto* constrainer = getConstrainer())
+        constrainer->setFixedAspectRatio ((double) designWidth / (double) designHeight);
+
+    double scale = YoVoxTheme::getSavedWindowScale();
+    if (scale <= 0.0)
+    {
+        // First run on this computer: the largest of 75/90/100% that fits.
+        scale = 1.0;
+        if (auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        {
+            const auto user = display->userArea;
+            for (double s : { 1.0, 0.9, 0.75 })
+            {
+                scale = s;
+                if (designWidth * s <= user.getWidth() - 40 && designHeight * s <= user.getHeight() - 120)
+                    break;
+            }
+        }
+    }
+
+    setSize (juce::roundToInt (designWidth * scale), juce::roundToInt (designHeight * scale));
     updateLatencyLabel(); // filled straight away, not on the first timer tick
     startTimerHz (30);
 }
 
 YoVoxAudioProcessorEditor::~YoVoxAudioProcessorEditor()
 {
+    stopTimer();
+    YoVoxTheme::removeListener (this);
     processorRef.apvts.state.removeListener (this);
+    setLookAndFeel (nullptr);
+}
+
+double YoVoxAudioProcessorEditor::getWindowScale() const
+{
+    return (double) getWidth() / (double) designWidth;
+}
+
+void YoVoxAudioProcessorEditor::setWindowScale (double scale)
+{
+    scale = juce::jlimit (0.75, 1.5, scale);
+    YoVoxTheme::saveWindowScale (scale);
+    setSize (juce::roundToInt (designWidth * scale), juce::roundToInt (designHeight * scale));
+}
+
+void YoVoxAudioProcessorEditor::showPage (Page newPage)
+{
+    page = newPage;
+    vocalPageButton.setToggleState (page == Page::vocal, juce::dontSendNotification);
+    settingsPageButton.setToggleState (page == Page::settings, juce::dontSendNotification);
+    refreshFromMode();
+}
+
+void YoVoxAudioProcessorEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    lookAndFeel.applyPalette();
+    sendLookAndFeelChange();
+    rebuildBackground();
+    repaint();
 }
 
 void YoVoxAudioProcessorEditor::updateLatencyLabel()
@@ -309,8 +480,8 @@ void YoVoxAudioProcessorEditor::valueTreePropertyChanged (juce::ValueTree& treeW
 void YoVoxAudioProcessorEditor::refreshFromMode()
 {
     const bool studio = processorRef.isStudioMode();
-    modeButton.setButtonText (studio ? "Studio" : "Quick");
-    easyControls.setVisible (! studio);
+    quickModeButton.setToggleState (! studio, juce::dontSendNotification);
+    studioModeButton.setToggleState (studio, juce::dontSendNotification);
     chainStrip.setShowSummaries (studio);
     if (studio)
         updateStripSummaries();
@@ -320,137 +491,268 @@ void YoVoxAudioProcessorEditor::refreshFromMode()
 void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 {
     const bool studio = processorRef.isStudioMode();
-    const bool isPitch = slot == Params::ModuleSlot::Pitch;
+    const bool vocal = page == Page::vocal;
+    const bool quickPage = vocal && ! studio;
+    const bool studioPage = vocal && studio;
     auto is = [slot] (Params::ModuleSlot s) { return slot == s; };
 
-    livePitchDisplay.setVisible (isPitch);
-    pitchControls.setVisible (isPitch);
+    // Quick: every module at once.
+    for (auto* view : std::initializer_list<juce::Component*> { &cleanupQuickView, &toneQuickView, &compQuickView, &deEssQuickView,
+                                                                 &saturateQuickView, &widthQuickView, &fxQuickView, &spaceQuickView,
+                                                                 &pitchOrb, &keyboardWidget, &easyControls })
+        view->setVisible (quickPage);
+    for (auto& b : panelPower)
+        b.setVisible (quickPage);
+    for (auto& b : presetButtons)
+        b->setVisible (quickPage);
+
+    // Studio: the chain strip and one module.
+    chainStrip.setVisible (studioPage);
+    const bool isPitch = is (Params::ModuleSlot::Pitch);
+    livePitchDisplay.setVisible (studioPage && isPitch);
+    pitchNoteView.setVisible (studioPage && isPitch);
+    pitchControls.setVisible (quickPage || (studioPage && isPitch));
     pitchControls.setStudioMode (studio);
-    pitchNoteView.setVisible (isPitch && studio);
-    keyboardWidget.setVisible (isPitch && ! studio);
 
-    cleanupQuickView.setVisible (is (Params::ModuleSlot::Cleanup) && ! studio);
-    cleanupStudioView.setVisible (is (Params::ModuleSlot::Cleanup) && studio);
-    toneQuickView.setVisible (is (Params::ModuleSlot::Tone) && ! studio);
-    toneStudioView.setVisible (is (Params::ModuleSlot::Tone) && studio);
-    compQuickView.setVisible (is (Params::ModuleSlot::Comp) && ! studio);
-    compStudioView.setVisible (is (Params::ModuleSlot::Comp) && studio);
-    deEssQuickView.setVisible (is (Params::ModuleSlot::DeEss) && ! studio);
-    deEssStudioView.setVisible (is (Params::ModuleSlot::DeEss) && studio);
-    saturateQuickView.setVisible (is (Params::ModuleSlot::Saturate) && ! studio);
-    saturateStudioView.setVisible (is (Params::ModuleSlot::Saturate) && studio);
-    widthQuickView.setVisible (is (Params::ModuleSlot::Width) && ! studio);
-    widthStudioView.setVisible (is (Params::ModuleSlot::Width) && studio);
-    fxQuickView.setVisible (is (Params::ModuleSlot::Fx) && ! studio);
-    fxStudioView.setVisible (is (Params::ModuleSlot::Fx) && studio);
-    spaceQuickView.setVisible (is (Params::ModuleSlot::Space) && ! studio);
-    spaceStudioView.setVisible (is (Params::ModuleSlot::Space) && studio);
-
-    moduleMainAreaLabel.setVisible (false); // every module has a view since M7
+    cleanupStudioView.setVisible (studioPage && is (Params::ModuleSlot::Cleanup));
+    toneStudioView.setVisible (studioPage && is (Params::ModuleSlot::Tone));
+    compStudioView.setVisible (studioPage && is (Params::ModuleSlot::Comp));
+    deEssStudioView.setVisible (studioPage && is (Params::ModuleSlot::DeEss));
+    saturateStudioView.setVisible (studioPage && is (Params::ModuleSlot::Saturate));
+    widthStudioView.setVisible (studioPage && is (Params::ModuleSlot::Width));
+    fxStudioView.setVisible (studioPage && is (Params::ModuleSlot::Fx));
+    spaceStudioView.setVisible (studioPage && is (Params::ModuleSlot::Space));
 
     const auto presetGroup = ModulePresets::groupForSlot (slot);
     modulePresetBar.setGroup (presetGroup);
-    modulePresetBar.setVisible (presetGroup.has_value());
+    modulePresetBar.setVisible (studioPage && presetGroup.has_value());
+
+    settingsView.setVisible (page == Page::settings);
 
     resized();
 }
 
+//==============================================================================
 void YoVoxAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // Flat placeholder background. SPEC_UI.md's "quiet luxury" look (near-black
-    // charcoal/graphite, champagne-gold accents) lands with the real LookAndFeel
-    // in the M11 polish pass.
-    g.fillAll (juce::Colour (0xff1a1a1d));
+    if (backgroundCache.isNull() || backgroundCache.getWidth() < getWidth())
+        rebuildBackground();
 
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
-    g.drawRect (moduleMainArea, 1);
+    g.drawImage (backgroundCache, getLocalBounds().toFloat());
 }
 
+void YoVoxAudioProcessorEditor::rebuildBackground()
+{
+    if (getWidth() <= 0 || getHeight() <= 0)
+        return;
+
+    // Draw at the screen's pixel density so the metal stays sharp.
+    float pixelScale = 1.0f;
+    if (auto* display = juce::Desktop::getInstance().getDisplays().getDisplayForRect (getScreenBounds()))
+        pixelScale = (float) juce::jlimit (1.0, 3.0, display->scale);
+
+    backgroundCache = juce::Image (juce::Image::RGB, juce::roundToInt ((float) getWidth() * pixelScale),
+                                   juce::roundToInt ((float) getHeight() * pixelScale), true);
+    juce::Graphics g (backgroundCache);
+    g.addTransform (designTransform.scaled (pixelScale));
+    drawBackground (g);
+}
+
+void YoVoxAudioProcessorEditor::drawBackground (juce::Graphics& g)
+{
+    const auto& p = YoVoxTheme::palette();
+    const bool studio = processorRef.isStudioMode();
+
+    YoVoxLookAndFeel::drawChassis (g, juce::Rectangle<float> (-200.0f, -200.0f, designWidth + 400.0f, designHeight + 400.0f));
+    YoVoxLookAndFeel::drawBar (g, topBarArea.toFloat(), true);
+    YoVoxLookAndFeel::drawBar (g, bottomBarArea.toFloat(), false);
+
+    // Logo: "Yo" in the text colour, "Vox" in gold.
+    {
+        const juce::Font logoFont (juce::FontOptions (32.0f, juce::Font::bold));
+        g.setFont (logoFont);
+        const juce::String yo ("Yo"), vox ("Vox");
+        const float yoWidth = juce::GlyphArrangement::getStringWidth (logoFont, yo);
+        const juce::Rectangle<float> logo (28.0f, 14.0f, 200.0f, 44.0f);
+        g.setColour (p.text);
+        g.drawText (yo, logo, juce::Justification::centredLeft);
+        g.setColour (p.accentText);
+        g.drawText (vox, logo.withTrimmedLeft (yoWidth), juce::Justification::centredLeft);
+        g.setColour (p.textFaint);
+        g.setFont (juce::Font (juce::FontOptions (10.0f, juce::Font::bold)).withExtraKerningFactor (0.2f));
+        g.drawText ("VOCAL SUITE", juce::Rectangle<float> (30.0f, 50.0f, 200.0f, 14.0f), juce::Justification::centredLeft);
+    }
+
+    // Rail plate.
+    YoVoxLookAndFeel::drawPanel (g, railArea.toFloat(), false);
+
+    if (page == Page::settings)
+    {
+        YoVoxLookAndFeel::drawPanel (g, mainArea.toFloat());
+    }
+    else if (! studio)
+    {
+        for (const auto& panel : quickPanels())
+        {
+            YoVoxLookAndFeel::drawPanel (g, panel.bounds.toFloat());
+            for (size_t i = 0; i < panel.sections.size(); ++i)
+            {
+                const auto section = sectionBounds (panel, i);
+                YoVoxLookAndFeel::drawPanelTitle (g, juce::Rectangle<float> ((float) section.getX() + 44.0f, (float) section.getY() + 4.0f,
+                                                                             (float) section.getWidth() - 90.0f, 26.0f),
+                                                  panel.sections[i].title);
+                if (i > 0)
+                {
+                    g.setColour (juce::Colours::black.withAlpha (p.light ? 0.15f : 0.5f));
+                    g.drawVerticalLine (section.getX(), (float) section.getY() + 12.0f, (float) section.getBottom() - 12.0f);
+                    g.setColour (juce::Colours::white.withAlpha (p.light ? 0.5f : 0.04f));
+                    g.drawVerticalLine (section.getX() + 1, (float) section.getY() + 12.0f, (float) section.getBottom() - 12.0f);
+                }
+            }
+        }
+
+        YoVoxLookAndFeel::drawScreen (g, keyboardScreen.toFloat(), 8.0f);
+
+        YoVoxLookAndFeel::drawPanel (g, macrosArea.toFloat());
+        YoVoxLookAndFeel::drawPanelTitle (g, juce::Rectangle<float> ((float) macrosArea.getX() + 24.0f, (float) macrosArea.getY() + 4.0f, 300.0f, 22.0f),
+                                          "Easy Macros");
+    }
+    else
+    {
+        YoVoxLookAndFeel::drawPanel (g, studioPanel.toFloat());
+        YoVoxLookAndFeel::drawPanelTitle (g, juce::Rectangle<float> ((float) studioPanel.getX() + 24.0f, (float) studioPanel.getY() + 6.0f, 400.0f, 26.0f),
+                                          moduleTitle (chainStrip.getSelectedModule()));
+    }
+
+    // Bottom-bar captions.
+    g.setColour (p.textFaint);
+    g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)).withExtraKerningFactor (0.15f));
+    g.drawText ("INPUT", juce::Rectangle<float> (24.0f, 781.0f, 120.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("INPUT TRIM", juce::Rectangle<float> (352.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("MIX", juce::Rectangle<float> (476.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("OUTPUT GAIN", juce::Rectangle<float> (782.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("SAFETY", juce::Rectangle<float> (900.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("OUTPUT", juce::Rectangle<float> (1206.0f, 781.0f, 120.0f, 14.0f), juce::Justification::centredLeft);
+}
+
+//==============================================================================
 void YoVoxAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (16);
+    // Scale the design canvas into the window, keeping its shape (centred
+    // if the host gives a different aspect ratio).
+    const float scale = juce::jmin ((float) getWidth() / (float) designWidth, (float) getHeight() / (float) designHeight);
+    const float offsetX = ((float) getWidth() - designWidth * scale) * 0.5f;
+    const float offsetY = ((float) getHeight() - designHeight * scale) * 0.5f;
+    designTransform = juce::AffineTransform::scale (scale).translated (offsetX, offsetY);
 
-    auto topBar = area.removeFromTop (32);
-    titleLabel.setBounds (topBar.removeFromLeft (90));
-    latencyLabel.setBounds (topBar.removeFromLeft (170));
-    modeButton.setBounds (topBar.removeFromRight (90));
-    topBar.removeFromRight (8);
-    presetNextButton.setBounds (topBar.removeFromRight (28));
-    presetBox.setBounds (topBar.removeFromRight (160));
-    presetPrevButton.setBounds (topBar.removeFromRight (28));
+    for (auto* child : designChildren)
+        child->setTransform (designTransform);
 
-    area.removeFromTop (12);
-    chainStrip.setBounds (area.removeFromTop (processorRef.isStudioMode() ? 72 : 56)); // Studio tabs have a summary line
+    layoutDesign();
+    rebuildBackground();
+    repaint();
+}
 
-    // Bottom section first, so the module area gets whatever height is left.
-    auto buttonRow = area.removeFromBottom (28);
-    auto buttons = buttonRow.withSizeKeepingCentre (360, 26);
-    bypassButton.setBounds (buttons.removeFromLeft (110));
-    buttons.removeFromLeft (10);
-    limiterButton.setBounds (buttons.removeFromLeft (100));
-    buttons.removeFromLeft (8);
-    limiterReadout.setBounds (buttons);
+void YoVoxAudioProcessorEditor::layoutDesign()
+{
+    // Top bar.
+    quickModeButton.setBounds (250, 18, 130, 36);
+    studioModeButton.setBounds (380, 18, 130, 36);
+    presetPrevButton.setBounds (590, 18, 34, 36);
+    presetBox.setBounds (624, 18, 330, 36);
+    presetNextButton.setBounds (954, 18, 34, 36);
+    latencyLabel.setBounds (1150, 18, 306, 36);
 
-    auto knobArea = area.removeFromBottom (100);
-    area.removeFromBottom (24); // room for the slider labels attached above the sliders
-    area.removeFromBottom (8);
+    // Rail.
+    vocalPageButton.setBounds (railArea.getX() + 6, railArea.getY() + 12, railArea.getWidth() - 12, 64);
+    settingsPageButton.setBounds (railArea.getX() + 6, railArea.getY() + 84, railArea.getWidth() - 12, 64);
 
-    const auto knobWidth = knobArea.getWidth() / 3;
-    inTrimSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
-    mixSlider.setBounds (knobArea.removeFromLeft (knobWidth).reduced (20, 0));
-    outGainSlider.setBounds (knobArea.reduced (20, 0));
+    settingsView.setBounds (mainArea.reduced (8));
 
-    if (! processorRef.isStudioMode())
+    layoutQuick();
+    layoutStudio();
+    layoutBottomBar();
+}
+
+void YoVoxAudioProcessorEditor::layoutQuick()
+{
+    std::map<Slot, juce::Component*> views {
+        { Slot::Cleanup, &cleanupQuickView }, { Slot::Tone, &toneQuickView }, { Slot::Comp, &compQuickView },
+        { Slot::DeEss, &deEssQuickView }, { Slot::Saturate, &saturateQuickView }, { Slot::Width, &widthQuickView },
+        { Slot::Fx, &fxQuickView }, { Slot::Space, &spaceQuickView } };
+
+    for (const auto& panel : quickPanels())
     {
-        easyControls.setBounds (area.removeFromBottom (110));
-        area.removeFromBottom (8);
+        for (size_t i = 0; i < panel.sections.size(); ++i)
+        {
+            const auto& section = panel.sections[i];
+            const auto bounds = sectionBounds (panel, i);
+            panelPower[(size_t) section.slot].setBounds (bounds.getX() + 12, bounds.getY() + 6, 24, 24);
+
+            if (auto it = views.find (section.slot); it != views.end())
+                it->second->setBounds (sectionBody (panel, i));
+        }
+
+        if (panel.presets.has_value())
+            presetButtons[(size_t) *panel.presets]->setBounds (panel.bounds.getRight() - 12 - 36, panel.bounds.getY() + 6, 36, 24);
     }
 
-    // Right meter column (SPEC_UI.md Section 4).
-    auto meterColumn = area.removeFromRight (100);
-    area.removeFromRight (10);
-    inMeter.setBounds (meterColumn.removeFromLeft (50).reduced (2, 0));
-    outMeter.setBounds (meterColumn.reduced (2, 0));
+    // Pitch panel: the orb in the middle, two knobs either side, the
+    // keyboard and the key picker under it.
+    pitchOrb.setBounds (orbArea);
+    keyboardWidget.setBounds (keyboardArea);
+    easyControls.setBounds (macrosArea.withTrimmedTop (26).reduced (24, 4));
+}
 
-    area.removeFromTop (12);
-    moduleMainArea = area;
-    moduleMainAreaLabel.setBounds (moduleMainArea);
+void YoVoxAudioProcessorEditor::layoutStudio()
+{
+    chainStrip.setBounds (chainArea);
 
-    // Modules with a preset menu give its row the top of their panel.
-    auto viewArea = moduleMainArea.reduced (10);
-    if (ModulePresets::groupForSlot (chainStrip.getSelectedModule()).has_value())
-    {
-        modulePresetBar.setBounds (viewArea.removeFromTop (26));
-        viewArea.removeFromTop (6);
-    }
+    auto body = studioPanel.reduced (14, 0);
+    auto header = body.removeFromTop (38);
+    modulePresetBar.setBounds (header.removeFromRight (440).withSizeKeepingCentre (440, 26));
+    body.removeFromBottom (12);
+    studioModuleArea = body;
 
-    for (auto* view : std::initializer_list<juce::Component*> { &cleanupQuickView, &toneQuickView, &compQuickView, &deEssQuickView,
-                                                                 &saturateQuickView, &widthQuickView, &fxQuickView, &spaceQuickView, &cleanupStudioView,
-                                                                 &toneStudioView, &compStudioView, &deEssStudioView,
+    for (auto* view : std::initializer_list<juce::Component*> { &cleanupStudioView, &toneStudioView, &compStudioView, &deEssStudioView,
                                                                  &saturateStudioView, &widthStudioView, &fxStudioView, &spaceStudioView })
-        view->setBounds (viewArea);
-
-    auto pitchArea = moduleMainArea.reduced (8);
+        view->setBounds (body);
 
     if (processorRef.isStudioMode())
     {
-        // Studio: the note view fills the area, readouts in a strip under
-        // it, detailed controls in a side panel (SPEC_UI.md 7).
-        auto sidePanel = pitchArea.removeFromRight (290);
+        // Studio pitch: the note view fills the area, readouts in a strip
+        // under it, detailed controls in a side panel (SPEC_UI.md 7).
+        auto pitchArea = body;
+        auto sidePanel = pitchArea.removeFromRight (300);
         pitchArea.removeFromRight (12);
         pitchControls.setBounds (sidePanel);
 
-        livePitchDisplay.setBounds (pitchArea.removeFromBottom (64));
+        livePitchDisplay.setBounds (pitchArea.removeFromBottom (68));
         pitchArea.removeFromBottom (8);
         pitchNoteView.setBounds (pitchArea);
     }
     else
     {
-        // Quick: readout on the left; keyboard above the simple controls.
-        livePitchDisplay.setBounds (pitchArea.removeFromLeft (200));
-        pitchArea.removeFromLeft (16);
-        keyboardWidget.setBounds (pitchArea.removeFromTop (64).withWidth (juce::jmin (pitchArea.getWidth(), 420)));
-        pitchArea.removeFromTop (10);
-        pitchControls.setBounds (pitchArea);
+        const auto& pitchPanel = quickPanels()[3];
+        const auto pitchBody = sectionBody (pitchPanel, 0);
+        pitchControls.setBounds (pitchBody);
+        const auto origin = pitchBody.getPosition();
+        const int columnWidth = orbArea.getX() - 8 - pitchBody.getX();
+        pitchControls.setQuickAreas ({ 0, orbArea.getY() - origin.y, columnWidth, orbArea.getHeight() },
+                                     { orbArea.getRight() + 8 - origin.x, orbArea.getY() - origin.y, columnWidth, orbArea.getHeight() },
+                                     { 0, keyboardScreen.getBottom() + 10 - origin.y, pitchBody.getWidth(),
+                                       pitchBody.getBottom() - (keyboardScreen.getBottom() + 10) });
     }
+}
+
+void YoVoxAudioProcessorEditor::layoutBottomBar()
+{
+    inMeter.setBounds (24, 798, 250, 28);
+    inTrimSlider.setBounds (296, 780, 132, 56);
+    mixSlider.setBounds (476, 796, 250, 32);
+    outGainSlider.setBounds (726, 780, 132, 56);
+    limiterButton.setBounds (900, 796, 100, 30);
+    limiterReadout.setBounds (1006, 796, 70, 30);
+    bypassButton.setBounds (1086, 796, 110, 30);
+    outMeter.setBounds (1206, 798, 250, 28);
 }

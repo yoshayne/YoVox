@@ -30,6 +30,11 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override { refresh(); }
+
+    // Compact (Quick, M12a): flats/sharps and the 12 keys on one row, the
+    // scales in two rows of five, the notes line under them.
+    void setCompact (bool shouldBeCompact);
 
     // For tests.
     juce::TextButton& getKeyButton (int pitchClass) { return keyButtons[(size_t) pitchClass]; }
@@ -63,6 +68,7 @@ private:
     std::unique_ptr<juce::ParameterAttachment> keyAttachment, scaleAttachment;
     std::array<std::unique_ptr<juce::ParameterAttachment>, Params::numNoteMaskSlots> maskAttachments;
 
+    bool compact = false;
     int currentKey = Params::keyDefaultIndex;
     int currentScale = Params::scaleDefaultIndex;
     std::array<bool, 12> mask {};

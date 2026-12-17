@@ -407,3 +407,12 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 ## After M11 — Presence slider in Quick Tone, local Linux
 
 - Quick Tone: five sliders; each sets exactly its band's gain (bands 1–5), and Studio changes show on the matching Quick slider. Full suite exit 0.
+
+## M12a — The new look, local Linux (Release, 48 kHz)
+
+- New tests (`tests/LookTestsM12.cpp`): both palettes keep text readable on panels, screens, buttons and menus; the glow colours move the right way (Drive red-orange, Excite towards white, Tone brighter, EQ cut cool / boost warm); every knob and slider value box uses the look's text colour in Silver and Black; switching Silver ↔ Black with the editor open changes no parameter, no saved state and no sample of audio (bit-identical against a twin processor); Quick shows all eight module views (no overlaps), the orb, the key picker, Easy Macros and five preset buttons; Studio shows exactly one module view; Settings hides the chain and coming back restores it; at 75/90/100/125/150% every visible control stays inside the design canvas and the window, and the aspect ratio is fixed; Settings' Latency menu sets `latencyMode` both ways; Note names change no parameter; a Quick panel preset button applies exactly the same values as `ModulePresets::apply` and its menu ticks the match; the orb reads A3 for a 220 Hz tone and shows "--" / unvoiced for silence.
+- Updated test: the M11d preset-menu test now expects the single preset bar in Studio only, and the panel's preset button in Quick.
+- Existing UI tests unchanged and passing (Quick views are visible in Quick, the selected Studio view in Studio, Easy Macros Quick only, latency readout, mode switch bit-identical).
+- Latency unchanged: 1109 samples Low (23.1 ms at 48 kHz), 2109 High Quality. No DSP changed, so CPU on the audio thread is as in M11.
+- Full suite exit 0 (208 test groups). pluginval strictness 5 with GUI tests: SUCCESS.
+- Screenshots (both looks): Quick, Studio Pitch, Studio Tone, Studio Space, Settings. Not yet tried in Ableton by Shayne.

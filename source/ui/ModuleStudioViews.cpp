@@ -1,6 +1,7 @@
 #include "ModuleStudioViews.h"
 
 #include "../dsp/Compressor.h"
+#include "YoVoxLookAndFeel.h"
 
 namespace
 {
@@ -22,8 +23,6 @@ namespace
     void styleBarSlider (juce::Component& owner, juce::Slider& s)
     {
         s.setSliderStyle (juce::Slider::LinearBar);
-        s.setColour (juce::Slider::trackColourId, YoVoxColours::gold.withAlpha (0.35f));
-        s.setColour (juce::Slider::textBoxTextColourId, juce::Colours::white);
         owner.addAndMakeVisible (s);
     }
 }
@@ -62,7 +61,7 @@ CleanupStudioView::CleanupStudioView (YoVoxAudioProcessor& p) : processor (p)
     for (auto* l : { &gateState, &plosiveNote, &breathNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
-        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (*l, YoVoxTheme::Role::dim);
         l->setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (*l);
     }
@@ -98,7 +97,7 @@ void CleanupStudioView::paint (juce::Graphics& g)
         g.fillRoundedRectangle (panel.toFloat(), 6.0f);
         g.setColour (YoVoxColours::panelEdge);
         g.drawRoundedRectangle (panel.toFloat().reduced (0.5f), 6.0f, 1.0f);
-        g.setColour (YoVoxColours::gold);
+        g.setColour (YoVoxColours::goldText);
         g.drawText (title, panel.reduced (10, 6).removeFromTop (18), juce::Justification::centredLeft);
     }
 }
@@ -189,7 +188,7 @@ ToneStudioView::ToneStudioView (YoVoxAudioProcessor& p) : processor (p), graph (
 
     // Band panel.
     bandTitle.setFont (juce::Font (juce::FontOptions (16.0f, juce::Font::bold)));
-    bandTitle.setColour (juce::Label::textColourId, YoVoxColours::gold);
+    YoVoxTheme::setRole (bandTitle, YoVoxTheme::Role::accent);
     addAndMakeVisible (bandTitle);
     ControlStyle::toggle (*this, bandOnButton, "On");
     ControlStyle::combo (*this, bandType, Params::eqBandTypeChoices);
@@ -213,7 +212,7 @@ ToneStudioView::ToneStudioView (YoVoxAudioProcessor& p) : processor (p), graph (
     dynKnobs[dynRange].setDoubleClickReturnValue (true, Params::eqDynRangeDefaultDb);
     dynNowLabel.setJustificationType (juce::Justification::centred);
     dynNowLabel.setFont (juce::Font (juce::FontOptions (13.0f)));
-    dynNowLabel.setColour (juce::Label::textColourId, YoVoxColours::gold);
+    YoVoxTheme::setRole (dynNowLabel, YoVoxTheme::Role::accent);
     addAndMakeVisible (dynNowLabel);
 
     selectBand (0);
@@ -401,8 +400,7 @@ void CompCurve::paint (juce::Graphics& g)
     auto toX = [&] (float db) { return juce::jmap (juce::jlimit (lo, 0.0f, db), lo, 0.0f, r.getX(), r.getRight()); };
     auto toY = [&] (float db) { return juce::jmap (juce::jlimit (lo, 0.0f, db), lo, 0.0f, r.getBottom(), r.getY()); };
 
-    g.setColour (YoVoxColours::panel.darker (0.3f));
-    g.fillRoundedRectangle (r, 6.0f);
+    YoVoxLookAndFeel::drawScreen (g, r, 6.0f);
 
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     for (float db = -48.0f; db < 0.0f; db += 12.0f)
@@ -410,7 +408,7 @@ void CompCurve::paint (juce::Graphics& g)
         g.setColour (juce::Colours::white.withAlpha (0.07f));
         g.drawVerticalLine ((int) toX (db), r.getY(), r.getBottom());
         g.drawHorizontalLine ((int) toY (db), r.getX(), r.getRight());
-        g.setColour (YoVoxColours::textDim);
+        g.setColour (YoVoxColours::screenTextDim);
         g.drawText (juce::String ((int) db), juce::Rectangle<float> (toX (db) - 14.0f, r.getBottom() - 14.0f, 28.0f, 12.0f), juce::Justification::centred);
     }
 
@@ -469,10 +467,10 @@ CompStudioView::CompStudioView (YoVoxAudioProcessor& p) : processor (p)
     for (auto* l : { &intensityNote, &effectiveNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
-        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (*l, YoVoxTheme::Role::dim);
         addAndMakeVisible (*l);
     }
-    effectiveNote.setColour (juce::Label::textColourId, YoVoxColours::gold);
+    YoVoxTheme::setRole (effectiveNote, YoVoxTheme::Role::accent);
     effectiveNote.setTooltip ("What the engine is using right now, after Quick Compression and the Clean/Hype control. "
                               "The knobs always show your own settings.");
 
@@ -603,8 +601,7 @@ void DeEssSpectrum::timerCallback()
 void DeEssSpectrum::paint (juce::Graphics& g)
 {
     const auto r = getLocalBounds().toFloat();
-    g.setColour (YoVoxColours::panel.darker (0.3f));
-    g.fillRoundedRectangle (r, 6.0f);
+    YoVoxLookAndFeel::drawScreen (g, r, 6.0f);
 
     // Active region: everything above the split shelf's corner is turned down.
     const float x1 = frequencyToX (bandHz * DeEsser::splitShelfRatio), x2 = r.getRight();
@@ -621,7 +618,7 @@ void DeEssSpectrum::paint (juce::Graphics& g)
     }
 
     g.setFont (juce::Font (juce::FontOptions (12.0f)));
-    g.setColour (YoVoxColours::textDim);
+    g.setColour (YoVoxColours::screenTextDim);
     for (float hz : { 2000.0f, 5000.0f, 10000.0f })
     {
         const float x = frequencyToX (hz);
@@ -641,7 +638,7 @@ DeEssStudioView::DeEssStudioView (YoVoxAudioProcessor& p) : processor (p), spect
     sibilanceAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickDeEssIntensity, sibilanceKnob);
 
     intensityNote.setFont (juce::Font (juce::FontOptions (13.0f)));
-    intensityNote.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    YoVoxTheme::setRole (intensityNote, YoVoxTheme::Role::dim);
     intensityNote.setJustificationType (juce::Justification::centred);
     intensityNote.setText ("One knob in both modes. The gold band shows where it is listening; the meters show it working.",
                            juce::dontSendNotification);
@@ -686,8 +683,7 @@ void SatCurve::setCurve (Params::SatType newType, float newDrive)
 void SatCurve::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (4.0f);
-    g.setColour (YoVoxColours::panel);
-    g.fillRoundedRectangle (r, 6.0f);
+    YoVoxLookAndFeel::drawScreen (g, r, 6.0f);
 
     auto plot = r.reduced (14.0f);
     const float range = 1.5f;
@@ -720,7 +716,7 @@ void SatCurve::paint (juce::Graphics& g)
     g.setColour (YoVoxColours::gold);
     g.strokePath (p, juce::PathStrokeType (2.0f));
 
-    g.setColour (YoVoxColours::textDim);
+    g.setColour (YoVoxColours::screenTextDim);
     g.setFont (juce::Font (juce::FontOptions (12.0f)));
     g.drawText ("in", plot.removeFromBottom (14.0f), juce::Justification::centredRight);
 }
@@ -750,11 +746,14 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
     }
 
     knobs[(size_t) tone].setDoubleClickReturnValue (true, Params::satToneDefault);
+    YoVoxTheme::setGlow (knobs[0], YoVoxTheme::Glow::heat);   // Drive
+    YoVoxTheme::setGlow (knobs[1], YoVoxTheme::Glow::tone);   // Tone
+    YoVoxTheme::setGlow (knobs[3], YoVoxTheme::Glow::air);    // Excite
 
     for (auto* l : { &statusNote, &macroNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
-        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (*l, YoVoxTheme::Role::dim);
         addAndMakeVisible (*l);
     }
 
@@ -827,7 +826,7 @@ WidthStudioView::WidthStudioView (YoVoxAudioProcessor& p) : processor (p)
     addAndMakeVisible (correlationMeter);
 
     note.setFont (juce::Font (juce::FontOptions (13.0f)));
-    note.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    YoVoxTheme::setRole (note, YoVoxTheme::Role::dim);
     note.setJustificationType (juce::Justification::centred);
     note.setText ("Width only moves the copies between the centre and the sides, so the mono sum stays the same "
                   "at every Width setting. On a mono track the copies stay in the centre.",
@@ -868,7 +867,7 @@ FxStudioView::FxStudioView (YoVoxAudioProcessor& p) : processor (p)
     for (auto* l : { &description, &speedNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
-        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (*l, YoVoxTheme::Role::dim);
         l->setJustificationType (juce::Justification::centred);
         addAndMakeVisible (*l);
     }
@@ -985,7 +984,7 @@ SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
     for (auto* l : { &timeNote, &macroNote })
     {
         l->setFont (juce::Font (juce::FontOptions (13.0f)));
-        l->setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (*l, YoVoxTheme::Role::dim);
         addAndMakeVisible (*l);
     }
 

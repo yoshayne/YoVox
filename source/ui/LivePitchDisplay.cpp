@@ -1,4 +1,5 @@
 #include "LivePitchDisplay.h"
+#include "YoVoxLookAndFeel.h"
 
 #include <array>
 #include <cmath>
@@ -39,6 +40,7 @@ LivePitchDisplay::LivePitchDisplay (YoVoxAudioProcessor& processor)
     {
         label.setJustificationType (juce::Justification::centred);
         label.setFont (juce::Font (juce::FontOptions (fontSize, juce::Font::bold)));
+        label.setColour (juce::Label::textColourId, juce::Colour (0xffeceef2)); // always on the dark screen
         addAndMakeVisible (label);
     };
 
@@ -118,8 +120,7 @@ void LivePitchDisplay::timerCallback()
 
 void LivePitchDisplay::paint (juce::Graphics& g)
 {
-    g.setColour (juce::Colour (0xff23262e));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+    YoVoxLookAndFeel::drawScreen (g, getLocalBounds().toFloat(), 6.0f);
 }
 
 void LivePitchDisplay::resized()

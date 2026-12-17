@@ -1,4 +1,5 @@
 #include "ChainStrip.h"
+#include "Theme.h"
 
 ChainStrip::Tab::Tab (Params::ModuleSlot slotIn, juce::AudioProcessorValueTreeState& apvts, ChainStrip& ownerIn)
     : slot (slotIn), owner (ownerIn)
@@ -11,11 +12,13 @@ ChainStrip::Tab::Tab (Params::ModuleSlot slotIn, juce::AudioProcessorValueTreeSt
 
     selectButton.setButtonText (Params::moduleDisplayNames[index]);
     selectButton.setClickingTogglesState (false);
+    selectButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    selectButton.setColour (juce::TextButton::buttonOnColourId, juce::Colours::transparentBlack);
     selectButton.onClick = [this] { owner.setSelectedModule (slot); };
     addAndMakeVisible (selectButton);
 
     summary.setFont (juce::Font (juce::FontOptions (12.0f)));
-    summary.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+    YoVoxTheme::setRole (summary, YoVoxTheme::Role::dim);
     summary.setJustificationType (juce::Justification::centred);
     summary.setMinimumHorizontalScale (0.8f);
     summary.setInterceptsMouseClicks (false, false); // a click on the summary selects the tab (mouseUp below)
@@ -30,11 +33,28 @@ void ChainStrip::Tab::mouseUp (const juce::MouseEvent& e)
 
 void ChainStrip::Tab::paint (juce::Graphics& g)
 {
-    auto bounds = getLocalBounds().toFloat();
-    g.setColour (isSelected ? juce::Colour (0xff3a3f4a) : juce::Colour (0xff23262e));
-    g.fillRoundedRectangle (bounds, 4.0f);
-    g.setColour (isSelected ? juce::Colours::white.withAlpha (0.6f) : juce::Colours::transparentBlack);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 4.0f, 1.0f);
+    // Raised metal tabs; the selected one is lit gold (M12a).
+    const auto& p = YoVoxTheme::palette();
+    auto bounds = getLocalBounds().toFloat().reduced (0.5f);
+    const auto face = isSelected ? (p.light ? juce::Colour (0xfff1dfb6) : juce::Colour (0xff3a3324)) : p.button;
+    juce::ColourGradient fill (face.brighter (0.06f), 0.0f, bounds.getY(), face.darker (p.light ? 0.08f : 0.15f), 0.0f, bounds.getBottom(), false);
+    g.setGradientFill (fill);
+    g.fillRoundedRectangle (bounds, 6.0f);
+    g.setColour (isSelected ? p.accent : juce::Colours::black.withAlpha (p.light ? 0.2f : 0.5f));
+    g.drawRoundedRectangle (bounds, 6.0f, isSelected ? 1.5f : 1.0f);
+    if (isSelected)
+    {
+        g.setColour (p.accent);
+        g.fillRoundedRectangle (bounds.getX() + 10.0f, bounds.getBottom() - 3.0f, bounds.getWidth() - 20.0f, 2.5f, 1.0f);
+    }
+}
+
+void ChainStrip::Tab::lookAndFeelChanged()
+{
+    const auto& p = YoVoxTheme::palette();
+    selectButton.setColour (juce::TextButton::textColourOffId, isSelected ? p.accentText : p.text);
+    selectButton.setColour (juce::TextButton::textColourOnId, isSelected ? p.accentText : p.text);
+    repaint();
 }
 
 void ChainStrip::Tab::resized()
@@ -51,7 +71,7 @@ void ChainStrip::Tab::resized()
 void ChainStrip::Tab::setSelected (bool shouldBeSelected)
 {
     isSelected = shouldBeSelected;
-    repaint();
+    lookAndFeelChanged();
 }
 
 ChainStrip::ChainStrip (juce::AudioProcessorValueTreeState& apvts)

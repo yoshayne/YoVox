@@ -25,6 +25,11 @@ public:
 
     void setStudioMode (bool studio);
 
+    // Quick (M12a): the knobs sit in two columns either side of the pitch
+    // orb and the picker uses its compact one-row layout underneath. The
+    // areas are in this component's own coordinates.
+    void setQuickAreas (juce::Rectangle<int> leftKnobs, juce::Rectangle<int> rightKnobs, juce::Rectangle<int> pickerArea);
+
     KeyScalePicker& getPicker() noexcept { return picker; }
 
     void resized() override;
@@ -45,6 +50,7 @@ private:
     std::unique_ptr<SliderAttachment> retuneAttachment, amountAttachment, flexAttachment, humanizeAttachment;
 
     bool studioMode = false;
+    juce::Rectangle<int> quickLeft, quickRight, quickPicker;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PitchControls)
 };

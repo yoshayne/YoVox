@@ -24,8 +24,9 @@ CleanupQuickView::CleanupQuickView (YoVoxAudioProcessor& p) : processor (p)
 
     addAndMakeVisible (activity);
     activityLabel.setText ("Working", juce::dontSendNotification);
-    activityLabel.setFont (juce::Font (juce::FontOptions (14.0f)));
-    activityLabel.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    activityLabel.setFont (juce::Font (juce::FontOptions (12.0f)));
+    activityLabel.setJustificationType (juce::Justification::centredTop);
+    YoVoxTheme::setRole (activityLabel, YoVoxTheme::Role::dim);
     addAndMakeVisible (activityLabel);
     startTimerHz (30);
 }
@@ -39,14 +40,14 @@ void CleanupQuickView::timerCallback()
 
 void CleanupQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    auto lightRow = area.removeFromTop (24).withSizeKeepingCentre (110, 24);
-    activity.setBounds (lightRow.removeFromLeft (24));
+    // Compact panel layout (M12a): the three knobs in a row, the activity
+    // light at the right.
+    auto area = getLocalBounds();
+    auto side = area.removeFromRight (64);
+    auto lightRow = side.withSizeKeepingCentre (64, 40);
+    activity.setBounds (lightRow.removeFromTop (20));
     activityLabel.setBounds (lightRow);
-    area.removeFromTop (8);
-
-    auto knobArea = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 200));
-    ControlStyle::layoutRow (knobArea, { &knobs[0], &knobs[1], &knobs[2] }, 180);
+    ControlStyle::layoutRow (area, { &knobs[0], &knobs[1], &knobs[2] }, 110);
 }
 
 //==============================================================================
@@ -55,6 +56,9 @@ ToneQuickView::ToneQuickView (YoVoxAudioProcessor& p) : processor (p), miniCurve
     for (size_t i = 0; i < sliders.size(); ++i)
     {
         ControlStyle::verticalSlider (*this, sliders[i], labels[i], Params::quickToneNames[(int) i]);
+        labels[i].setFont (juce::Font (juce::FontOptions (12.0f)));
+        labels[i].setMinimumHorizontalScale (0.7f);
+        sliders[i].setTextBoxStyle (juce::Slider::TextBoxBelow, false, 60, 20);
         sliders[i].setTextValueSuffix (" dB");
         sliders[i].setDoubleClickReturnValue (true, 0.0);
         attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (
@@ -109,17 +113,19 @@ void ToneQuickView::paint (juce::Graphics& g)
 
 void ToneQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    auto curveArea = area.removeFromRight (juce::jmin (320, area.getWidth() / 2));
-    miniCurve.setBounds (curveArea.withSizeKeepingCentre (curveArea.getWidth(), juce::jmin (curveArea.getHeight(), 160)));
+    // Compact panel layout (M12a): five sliders, the mini curve on the right.
+    auto area = getLocalBounds();
+    auto curveArea = area.removeFromRight (juce::jmin (110, area.getWidth() / 3));
+    miniCurve.setBounds (curveArea.withSizeKeepingCentre (curveArea.getWidth(), juce::jmin (curveArea.getHeight() - 20, 110)));
+    area.removeFromRight (6);
 
-    area.removeFromTop (22);
+    area.removeFromTop (20);
     const int count = (int) sliders.size();
-    const int width = juce::jmin (90, area.getWidth() / count);
+    const int width = juce::jmin (64, area.getWidth() / count);
     auto row = area.withWidth (width * count);
 
     for (auto& s : sliders)
-        s.setBounds (row.removeFromLeft (width).reduced (6, 0));
+        s.setBounds (row.removeFromLeft (width).reduced (2, 0));
 }
 
 //==============================================================================
@@ -131,8 +137,9 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
     intensityAttachment = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, Params::quickCompIntensity, intensityKnob);
     addAndMakeVisible (grMeter);
 
-    linkNote.setFont (juce::Font (juce::FontOptions (14.0f)));
-    linkNote.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    linkNote.setFont (juce::Font (juce::FontOptions (11.0f)));
+    linkNote.setMinimumHorizontalScale (0.7f);
+    YoVoxTheme::setRole (linkNote, YoVoxTheme::Role::dim);
     linkNote.setJustificationType (juce::Justification::centred);
     linkNote.setTooltip ("This knob scales your Studio compressor settings; it never changes them. "
                          "Left: your Studio values. Right: what the engine is using right now.");
@@ -145,11 +152,12 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
     styleAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::compStyle, styleBox);
 
     styleDescription.setFont (juce::Font (juce::FontOptions (13.0f)));
-    styleDescription.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    YoVoxTheme::setRole (styleDescription, YoVoxTheme::Role::dim);
     styleDescription.setJustificationType (juce::Justification::centredTop);
     styleDescription.setMinimumHorizontalScale (1.0f);
     styleDescription.setComponentID ("compStyleDescription");
-    addAndMakeVisible (styleDescription);
+    addChildComponent (styleDescription); // kept up to date; the panel is too small to show it (tooltip on the menu)
+    styleLabel.setVisible (false);
     startTimerHz (30);
 }
 
@@ -200,7 +208,7 @@ void CompQuickView::paint (juce::Graphics& g)
 
     juce::Path track;
     track.addCentredArc (centre.x, centre.y, radius, radius, 0.0f, start, end, true);
-    g.setColour (juce::Colours::white.withAlpha (0.08f));
+    g.setColour (YoVoxColours::well.withAlpha (0.35f));
     g.strokePath (track, juce::PathStrokeType (3.0f));
 
     const float fraction = juce::jlimit (0.0f, 1.0f, ringDb / 24.0f);
@@ -215,16 +223,15 @@ void CompQuickView::paint (juce::Graphics& g)
 
 void CompQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    grMeter.setBounds (area.removeFromRight (70));
-    linkNote.setBounds (area.removeFromBottom (22));
-    auto side = area.removeFromLeft (juce::jmin (210, area.getWidth() / 3));
-    side.removeFromTop (22); // room for the "Style" label
-    styleBox.setBounds (side.removeFromTop (28).reduced (6, 0));
-    side.removeFromTop (8);
-    styleDescription.setBounds (side.removeFromTop (juce::jmin (side.getHeight(), 90)).reduced (6, 0));
-    area.removeFromTop (22);
-    const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
+    // Compact panel layout (M12a): style menu on top, the knob with its GR
+    // ring, the GR meter at the right and the link line underneath.
+    auto area = getLocalBounds();
+    grMeter.setBounds (area.removeFromRight (40));
+    area.removeFromRight (4);
+    styleBox.setBounds (area.removeFromTop (24).reduced (4, 0));
+    linkNote.setBounds (area.removeFromBottom (14));
+    area.removeFromTop (20); // the "Compression" label
+    const int size = juce::jmin (area.getWidth() - 16, area.getHeight(), 120);
     intensityKnob.setBounds (area.withSizeKeepingCentre (size, size));
 }
 
@@ -239,8 +246,9 @@ DeEssQuickView::DeEssQuickView (YoVoxAudioProcessor& p) : processor (p)
     addAndMakeVisible (activity);
 
     activityLabel.setText ("Active", juce::dontSendNotification);
-    activityLabel.setFont (juce::Font (juce::FontOptions (14.0f)));
-    activityLabel.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    activityLabel.setJustificationType (juce::Justification::centred);
+    activityLabel.setFont (juce::Font (juce::FontOptions (11.0f)));
+    YoVoxTheme::setRole (activityLabel, YoVoxTheme::Role::dim);
     addAndMakeVisible (activityLabel);
     startTimerHz (30);
 }
@@ -254,15 +262,15 @@ void DeEssQuickView::timerCallback()
 
 void DeEssQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    auto side = area.removeFromRight (90);
-    auto lightRow = side.removeFromTop (24);
-    activity.setBounds (lightRow.removeFromLeft (24));
+    auto area = getLocalBounds();
+    auto side = area.removeFromRight (44);
+    auto lightRow = side.removeFromTop (34);
+    activity.setBounds (lightRow.removeFromTop (18));
     activityLabel.setBounds (lightRow);
-    reductionMeter.setBounds (side.withSizeKeepingCentre (70, side.getHeight()));
+    reductionMeter.setBounds (side);
 
-    area.removeFromTop (22);
-    const int size = juce::jmin (area.getWidth(), area.getHeight(), 220);
+    area.removeFromTop (28 + 20);
+    const int size = juce::jmin (area.getWidth() - 8, area.getHeight(), 120);
     intensityKnob.setBounds (area.withSizeKeepingCentre (size, size));
 }
 
@@ -285,19 +293,17 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
     ControlStyle::label (*this, typeLabel, typeBox, "Type");
     typeBox.setTooltip (Params::satTypeDescriptions.joinIntoString ("\n"));
     typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::satType, typeBox);
+    typeLabel.setVisible (false); // the panel title says what the menu is
+
+    YoVoxTheme::setGlow (driveKnob, YoVoxTheme::Glow::heat);
+    YoVoxTheme::setGlow (exciteKnob, YoVoxTheme::Glow::air);
 }
 
 void SaturateQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    auto side = area.removeFromRight (juce::jmin (200, area.getWidth() / 3));
-    typeBox.setBounds (side.withSizeKeepingCentre (side.getWidth() - 20, 28));
-
-    area.removeFromTop (22);
-    const int size = juce::jmin (area.getWidth() / 2 - 10, area.getHeight(), 200);
-    auto left = area.removeFromLeft (area.getWidth() / 2);
-    driveKnob.setBounds (left.withSizeKeepingCentre (size, size));
-    exciteKnob.setBounds (area.withSizeKeepingCentre (size, size));
+    auto area = getLocalBounds();
+    typeBox.setBounds (area.removeFromTop (24).reduced (4, 0));
+    ControlStyle::layoutRow (area, { &driveKnob, &exciteKnob }, 100);
 }
 
 //==============================================================================
@@ -318,15 +324,15 @@ WidthQuickView::WidthQuickView (YoVoxAudioProcessor& p) : processor (p)
         knobs[i].setDoubleClickReturnValue (true, specs[i].resetTo);
         knobs[i].setTooltip (specs[i].tip);
         attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+
     }
 }
 
 void WidthQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    area.removeFromTop (22);
-    auto knobArea = area.withSizeKeepingCentre (juce::jmin (area.getWidth(), 520), juce::jmin (area.getHeight(), 220));
-    ControlStyle::layoutRow (knobArea, { &knobs[0], &knobs[1] }, 200);
+    auto area = getLocalBounds();
+    area.removeFromTop (24); // lines up with Saturate's menu row
+    ControlStyle::layoutRow (area, { &knobs[0], &knobs[1] }, 90);
 }
 
 //==============================================================================
@@ -337,6 +343,7 @@ SpaceQuickView::SpaceQuickView (YoVoxAudioProcessor& p) : processor (p)
         ControlStyle::toggle (*this, *b, b->getButtonText());
         b->setRadioGroupId (0x5ace);
         b->setClickingTogglesState (false);
+        b->setConnectedEdges (b == &reverbButton ? juce::Button::ConnectedOnRight : juce::Button::ConnectedOnLeft);
     }
 
     reverbButton.onClick = [this] { processor.apvts.state.setProperty (Params::spaceQuickSideProperty, 0, nullptr); };
@@ -422,24 +429,25 @@ void SpaceQuickView::timerCallback()
 
 void SpaceQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    duckMeter.setBounds (area.removeFromRight (70));
-    area.removeFromRight (8);
+    // Compact panel layout (M12a): Reverb/Delay switch and the reverb type
+    // on the top row, four knobs, the ducking meter at the right.
+    auto area = getLocalBounds();
+    duckMeter.setBounds (area.removeFromRight (40));
+    area.removeFromRight (6);
 
-    auto buttons = area.removeFromTop (30);
-    auto pair = buttons.withSizeKeepingCentre (juce::jmin (240, buttons.getWidth()), 28);
-    reverbButton.setBounds (pair.removeFromLeft (pair.getWidth() / 2).reduced (2, 0));
-    delayButton.setBounds (pair.reduced (2, 0));
-    area.removeFromTop (8);
-    reverbTypeBox.setBounds (area.removeFromTop (28).withSizeKeepingCentre (juce::jmin (200, area.getWidth()), 28));
-    area.removeFromTop (8);
+    auto top = area.removeFromTop (24);
+    auto pair = top.removeFromLeft (juce::jmin (150, top.getWidth() / 2));
+    reverbButton.setBounds (pair.removeFromLeft (pair.getWidth() / 2));
+    delayButton.setBounds (pair);
+    top.removeFromLeft (8);
+    reverbTypeBox.setBounds (top);
+    area.removeFromTop (6);
 
-    auto knobArea = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 170));
-    ControlStyle::layoutRow (knobArea, { &reverbKnobs[mix], &reverbKnobs[decay], &reverbKnobs[time], &reverbKnobs[duck] }, 130);
-    ControlStyle::layoutRow (knobArea, { &delayKnobs[mix], &delayKnobs[decay], &delayKnobs[time], &delayKnobs[duck] }, 130);
+    ControlStyle::layoutRow (area, { &reverbKnobs[mix], &reverbKnobs[decay], &reverbKnobs[time], &reverbKnobs[duck] }, 90);
+    ControlStyle::layoutRow (area, { &delayKnobs[mix], &delayKnobs[decay], &delayKnobs[time], &delayKnobs[duck] }, 90);
 
     // The note selector sits where the Time knob is.
-    noteBox.setBounds (delayKnobs[time].getBounds().withSizeKeepingCentre (delayKnobs[time].getWidth(), 28));
+    noteBox.setBounds (delayKnobs[time].getBounds().withSizeKeepingCentre (delayKnobs[time].getWidth(), 24));
 }
 
 //==============================================================================
@@ -451,8 +459,9 @@ FxQuickView::FxQuickView (YoVoxAudioProcessor& p) : processor (p)
     typeBox.setTooltip (Params::fxTypeDescriptions.joinIntoString ("\n"));
     typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::fxType, typeBox);
 
-    description.setFont (juce::Font (juce::FontOptions (13.0f)));
-    description.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+    typeLabel.setVisible (false); // the panel title says what the menu is
+    description.setFont (juce::Font (juce::FontOptions (11.0f)));
+    YoVoxTheme::setRole (description, YoVoxTheme::Role::dim);
     description.setJustificationType (juce::Justification::centredTop);
     addAndMakeVisible (description);
 
@@ -478,18 +487,13 @@ void FxQuickView::timerCallback()
 
 void FxQuickView::resized()
 {
-    auto area = getLocalBounds().reduced (8);
-    auto side = area.removeFromLeft (juce::jmin (230, area.getWidth() / 3));
-    side.removeFromTop (22);
-    typeBox.setBounds (side.removeFromTop (28).reduced (6, 0));
-    side.removeFromTop (8);
-    description.setBounds (side.removeFromTop (juce::jmin (side.getHeight(), 90)).reduced (6, 0));
-
-    area.removeFromTop (22);
-    const int size = juce::jmin (area.getWidth() / 2 - 10, area.getHeight(), 200);
-    auto left = area.removeFromLeft (area.getWidth() / 2);
-    amountKnob.setBounds (left.withSizeKeepingCentre (size, size));
-    mixKnob.setBounds (area.withSizeKeepingCentre (size, size));
+    auto area = getLocalBounds();
+    auto side = area.removeFromLeft (juce::jmin (160, area.getWidth() / 2 - 10));
+    typeBox.setBounds (side.removeFromTop (24).reduced (2, 0));
+    side.removeFromTop (4);
+    description.setBounds (side.reduced (2, 0));
+    area.removeFromLeft (8);
+    ControlStyle::layoutRow (area, { &amountKnob, &mixKnob }, 100);
 }
 
 //==============================================================================
@@ -515,25 +519,28 @@ EasyControls::EasyControls (YoVoxAudioProcessor& p) : processor (p)
         knobs[i].setDoubleClickReturnValue (true, Params::macroNeutral);
         knobs[i].setTooltip (specs[i].tip);
         attachments[i] = std::make_unique<ControlStyle::SliderAttachment> (processor.apvts, *specs[i].id, knobs[i]);
+
+        // A long row: name on the left, the knob, the value on the right.
+        knobs[i].setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+        labels[i].attachToComponent (&knobs[i], true);
+        labels[i].setJustificationType (juce::Justification::centredRight);
+        labels[i].setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
     }
 }
 
-void EasyControls::paint (juce::Graphics& g)
+void EasyControls::paint (juce::Graphics&)
 {
-    auto r = getLocalBounds().toFloat();
-    g.setColour (YoVoxColours::panel);
-    g.fillRoundedRectangle (r, 6.0f);
-    g.setColour (YoVoxColours::panelEdge);
-    g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
-
-    g.setColour (YoVoxColours::gold);
-    g.setFont (juce::Font (juce::FontOptions (13.0f, juce::Font::bold)));
-    g.drawText ("EASY CONTROLS", getLocalBounds().removeFromLeft (130).reduced (12, 0), juce::Justification::centredLeft);
+    // The panel behind is painted by the editor (M12a).
 }
 
 void EasyControls::resized()
 {
-    auto area = getLocalBounds().reduced (6);
-    area.removeFromLeft (130);
-    ControlStyle::layoutRow (area, { &knobs[0], &knobs[1], &knobs[2] }, 170);
+    auto area = getLocalBounds();
+    const int slot = area.getWidth() / 3;
+    for (auto& k : knobs)
+    {
+        auto r = area.removeFromLeft (slot);
+        r.removeFromLeft (juce::jmin (170, r.getWidth() / 2)); // room for the name label on the left
+        k.setBounds (r.withWidth (juce::jmin (r.getWidth(), 140)).withSizeKeepingCentre (juce::jmin (r.getWidth(), 140), juce::jmin (r.getHeight(), 64)));
+    }
 }

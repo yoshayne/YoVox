@@ -2,16 +2,11 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Theme.h"
+
 // Small meters fed with values the audio thread published (CLAUDE.md
 // ground rule 6: never simulated). The owner polls the engine on a timer
 // and calls setValueDb(); the meter only draws.
-namespace YoVoxColours
-{
-    const juce::Colour gold      { 0xffD4A85A };
-    const juce::Colour panel     { 0xff222226 };
-    const juce::Colour panelEdge { 0x22ffffff };
-    const juce::Colour textDim   { 0xb3ffffff };
-}
 
 // Gain-reduction style bar: fills downward from the top as reduction grows,
 // with a short peak-hold line and a numeric readout.
@@ -74,4 +69,22 @@ public:
 
 private:
     float displayed = 1.0f;
+};
+
+// Horizontal segmented level meter for the bottom bar (M12a): green-gold
+// segments up to -6 dBFS, amber to -1, red above, with a peak readout.
+class SegmentMeter final : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SegmentMeter (float minDb = -60.0f, float maxDb = 0.0f) : minDb (minDb), maxDb (maxDb) {}
+
+    void setLevelDb (float levelDb);
+    float getLevelDb() const noexcept { return levelDb; }
+    void paint (juce::Graphics&) override;
+
+private:
+    float minDb, maxDb;
+    float levelDb = -100.0f;
+    float peakDb = -100.0f;
+    int peakHoldFrames = 0;
 };

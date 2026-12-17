@@ -29,6 +29,7 @@ target_sources(YoVoxTests
         CharacterTestsM11.cpp
         FxTestsM11.cpp
         ModulePresetTestsM11.cpp
+        LookTestsM12.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -60,6 +61,10 @@ target_sources(YoVoxTests
         ../source/ui/ModuleQuickViews.cpp
         ../source/ui/ModuleStudioViews.cpp
         ../source/ui/ModulePresetBar.cpp
+        ../source/ui/Theme.cpp
+        ../source/ui/YoVoxLookAndFeel.cpp
+        ../source/ui/PitchOrb.cpp
+        ../source/ui/EditorWidgets.cpp
 )
 
 # Tests only: lets the view tests run the message loop for a few

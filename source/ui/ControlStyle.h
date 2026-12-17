@@ -6,7 +6,7 @@
 #include "MeterComponents.h"
 
 // Shared look for the module views' knobs, sliders, labels and buttons
-// (functional styling; the visual design pass is M11).
+// (colours and the knob glow come from YoVoxLookAndFeel, M12a).
 namespace ControlStyle
 {
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -17,7 +17,7 @@ namespace ControlStyle
     {
         l.setText (text, juce::dontSendNotification);
         l.setFont (juce::Font (juce::FontOptions (14.0f)));
-        l.setColour (juce::Label::textColourId, YoVoxColours::textDim);
+        YoVoxTheme::setRole (l, YoVoxTheme::Role::dim);
         l.setJustificationType (juce::Justification::centred);
         l.attachToComponent (&attachTo, false);
         owner.addAndMakeVisible (l);
@@ -27,7 +27,6 @@ namespace ControlStyle
     {
         s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, textBoxWidth, 20);
-        s.setColour (juce::Slider::rotarySliderFillColourId, YoVoxColours::gold);
         owner.addAndMakeVisible (s);
         label (owner, l, s, text);
     }
@@ -36,8 +35,7 @@ namespace ControlStyle
     {
         s.setSliderStyle (juce::Slider::LinearVertical);
         s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 70, 20);
-        s.setColour (juce::Slider::trackColourId, YoVoxColours::gold);
-        s.setColour (juce::Slider::thumbColourId, YoVoxColours::gold.brighter (0.2f));
+        YoVoxTheme::setGlow (s, YoVoxTheme::Glow::bipolar);
         owner.addAndMakeVisible (s);
         label (owner, l, s, text);
     }
@@ -46,8 +44,6 @@ namespace ControlStyle
     {
         b.setButtonText (text);
         b.setClickingTogglesState (true);
-        b.setColour (juce::TextButton::buttonOnColourId, YoVoxColours::gold);
-        b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
         owner.addAndMakeVisible (b);
     }
 
