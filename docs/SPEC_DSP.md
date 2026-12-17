@@ -17,7 +17,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 - `eqLpOn`, `eqLpFreq` (2..20 kHz), `eqLpSlope` (12 or 24 dB/oct)
 - For n = 1..5: `eqB{n}On`, `eqB{n}Type` (Bell, LowShelf, HighShelf), `eqB{n}Freq` (each band has its own zone, built in M8: B1 Low 20–400 Hz, B2 Low Mid 150 Hz–2 kHz, B3 High Mid 800 Hz–8 kHz, B4 Presence 2–12 kHz, B5 Air 5–20 kHz; the zones overlap so neighbours can meet), `eqB{n}Gain` (±18 dB; ±12 until Shayne asked for a more sensitive EQ after M10), `eqB{n}Q` (0.3..10; acts as shelf steepness for shelf types)
 - Defaults: B1 LowShelf 120 Hz, B2 Bell 350 Hz, B3 Bell 2.5 kHz, B4 Bell 5.5 kHz, B5 HighShelf 10 kHz, all 0 dB.
-- Quick sliders: Low = `eqB1Gain`, Low Mid = `eqB2Gain`, High Mid = `eqB3Gain`, Air = `eqB5Gain` (views, not separate parameters). Band 4 is Studio-only.
+- Quick sliders: Low = `eqB1Gain`, Low Mid = `eqB2Gain`, High Mid = `eqB3Gain`, Presence = `eqB4Gain`, Air = `eqB5Gain` (views, not separate parameters). Band 4 was Studio-only until after M11 (Shayne, 2026-12-17).
 - Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
 
 ### 1.4 Compressor

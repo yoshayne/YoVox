@@ -63,8 +63,9 @@ ToneQuickView::ToneQuickView (YoVoxAudioProcessor& p) : processor (p), miniCurve
 
     sliders[0].setTooltip ("Body and warmth (EQ band 1).");
     sliders[1].setTooltip ("Boxiness / fullness (EQ band 2).");
-    sliders[2].setTooltip ("Presence and clarity (EQ band 3).");
-    sliders[3].setTooltip ("Air and sparkle (EQ band 5).");
+    sliders[2].setTooltip ("Clarity and forwardness (EQ band 3).");
+    sliders[3].setTooltip ("Presence and bite (EQ band 4).");
+    sliders[4].setTooltip ("Air and sparkle (EQ band 5).");
 
     addAndMakeVisible (miniCurve);
     startTimerHz (10);
@@ -113,8 +114,9 @@ void ToneQuickView::resized()
     miniCurve.setBounds (curveArea.withSizeKeepingCentre (curveArea.getWidth(), juce::jmin (curveArea.getHeight(), 160)));
 
     area.removeFromTop (22);
-    const int width = juce::jmin (90, area.getWidth() / 4);
-    auto row = area.withWidth (width * 4);
+    const int count = (int) sliders.size();
+    const int width = juce::jmin (90, area.getWidth() / count);
+    auto row = area.withWidth (width * count);
 
     for (auto& s : sliders)
         s.setBounds (row.removeFromLeft (width).reduced (6, 0));

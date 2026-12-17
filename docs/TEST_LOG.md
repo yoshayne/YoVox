@@ -403,3 +403,7 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 
 - Every Dynamics preset except S Tamer sets Compression to 100%; Start Fresh restores 65% / 100%. Picking Punch Lane from the menu: Quick Compression 100%, Style VCA + FET; Studio Threshold −18, Ratio 5.0, Attack 1.5 ms, Makeup 4 dB; the engine's ratio 5.0.
 - Full suite exit 0.
+
+## After M11 — Presence slider in Quick Tone, local Linux
+
+- Quick Tone: five sliders; each sets exactly its band's gain (bands 1–5), and Studio changes show on the matching Quick slider. Full suite exit 0.

@@ -329,3 +329,7 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 - **Shayne's Ableton test:** the compressor presets seemed to change nothing. In Quick mode the Comp panel's main control is the Compression knob (`quickCompIntensity`), which the presets didn't touch, so only the Style menu moved. The knob also sat at its 65% default, which scales the ratio and makeup, so presets didn't sound as designed (Rap Upfront's 8:1 ran at 5.2:1).
 - **Fix:** the Dynamics group now includes the Comp and De-Ess Quick knobs (`quickCompIntensity`, `quickDeEssIntensity`). Every Dynamics preset sets Compression to 100% (S Tamer, a de-ess preset, leaves it at 65%); Start Fresh puts both back to their defaults. These are module intensity knobs, so presets still never touch the Easy macros.
 - The Studio knobs did already follow the presets; a new UI test checks both the Quick knob and the Studio knobs, and that the engine then runs the preset's full ratio.
+
+## After M11 — Presence slider in Quick Tone (Shayne, 2026-12-17)
+
+- Shayne noticed Studio's EQ has five bands but Quick only four. Quick Tone now has five sliders: Low, Low Mid, High Mid, **Presence** (band 4, 2–12 kHz) and Air, each a view of its band's gain, so both modes stay one source of truth (ground rule 1). No parameters changed, so saved projects and presets sound the same.

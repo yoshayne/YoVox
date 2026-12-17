@@ -100,7 +100,7 @@ public:
 
             if (quick != nullptr && studio != nullptr)
             {
-                for (int q = 0; q < 4; ++q)
+                for (int q = 0; q < Params::numQuickToneSliders; ++q)
                 {
                     const int band = Params::quickToneBands[(size_t) q];
                     const float value = -7.0f + 4.5f * (float) q;
@@ -113,7 +113,7 @@ public:
                 // And the other way: a Studio-side change shows on the Quick slider.
                 setPlain (p, Params::eqBandParamId (4, "Gain"), 3.5f);
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (50); // attachments update asynchronously
-                expectWithinAbsoluteError ((float) quick->getSlider (3).getValue(), 3.5f, 0.01f);
+                expectWithinAbsoluteError ((float) quick->getSlider (4).getValue(), 3.5f, 0.01f); // Air = band 5 = the fifth slider
             }
         }
 

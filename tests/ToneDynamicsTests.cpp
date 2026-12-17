@@ -572,22 +572,25 @@ public:
             }
         }
 
-        beginTest ("Quick Low/Low Mid/High Mid/Air are views of EQ band 1/2/3/5 gain: same parameter, same sound");
+        beginTest ("Quick Low/Low Mid/High Mid/Presence/Air are views of EQ band 1/2/3/4/5 gain: same parameter, same sound");
         {
             YoVoxAudioProcessor p;
             setBool (p, Params::moduleOnParamId (Params::ModuleSlot::Pitch), false);
             p.prepareToPlay (fs, 512);
 
-            expectEquals ((int) Params::quickToneBands.size(), 4);
-            expectEquals (Params::quickToneBands[0], 0);
-            expectEquals (Params::quickToneBands[1], 1);
-            expectEquals (Params::quickToneBands[2], 2);
-            expectEquals (Params::quickToneBands[3], 4);
+            expectEquals ((int) Params::quickToneBands.size(), 5);
+            for (int q = 0; q < 5; ++q)
+                expectEquals (Params::quickToneBands[(size_t) q], q);
+            expectEquals (Params::quickToneNames[3], juce::String ("Presence"));
 
             setFloat (p, Params::eqBandParamId (Params::quickToneBands[3], "Gain"), 4.5f);
-            const auto t = p.readToneSettings();
-            expectWithinAbsoluteError (t.bands[4].gainDb, 4.5f, 1.0e-4f);
-            expectWithinAbsoluteError (t.bands[3].gainDb, 0.0f, 1.0e-6f);
+            auto t = p.readToneSettings();
+            expectWithinAbsoluteError (t.bands[3].gainDb, 4.5f, 1.0e-4f);
+            expectWithinAbsoluteError (t.bands[4].gainDb, 0.0f, 1.0e-6f);
+
+            setFloat (p, Params::eqBandParamId (Params::quickToneBands[4], "Gain"), -2.0f);
+            t = p.readToneSettings();
+            expectWithinAbsoluteError (t.bands[4].gainDb, -2.0f, 1.0e-4f);
         }
 
         beginTest ("State save/restore round-trips every parameter (including all M6 ones) and the EQ display state");

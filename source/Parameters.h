@@ -262,8 +262,9 @@ namespace Params
 
     // --- Tone EQ (SPEC_DSP.md 1.3, 6.4; CLAUDE.md ground rule 4) -----------
     // High-pass, low-pass and five bands (Bell / Low Shelf / High Shelf).
-    // Quick's four sliders are views of eqB1Gain, eqB2Gain, eqB3Gain and
-    // eqB5Gain (SPEC_UI.md 2.1); band 4 is Studio-only.
+    // Quick's five sliders are views of eqB1Gain..eqB5Gain (SPEC_UI.md 2.1).
+    // Band 4 (Presence) was Studio-only until Shayne asked for it in Quick
+    // after M11.
     static const juce::String eqHpOn    { "eqHpOn" };
     static const juce::String eqHpFreq  { "eqHpFreq" };
     static const juce::String eqHpSlope { "eqHpSlope" };
@@ -318,8 +319,9 @@ namespace Params
     constexpr float eqQMin = 0.3f, eqQMax = 10.0f;
 
     // Quick Tone sliders (SPEC_UI.md 2.1): which band each one is a view of.
-    static const std::array<int, 4> quickToneBands { 0, 1, 2, 4 };
-    static const juce::StringArray quickToneNames { "Low", "Low Mid", "High Mid", "Air" };
+    constexpr int numQuickToneSliders = 5;
+    static const std::array<int, numQuickToneSliders> quickToneBands { 0, 1, 2, 3, 4 };
+    static const juce::StringArray quickToneNames { "Low", "Low Mid", "High Mid", "Presence", "Air" };
 
     // EQ display state saved with the project (SPEC_DSP.md 1.3). Like uiMode
     // these are plain apvts.state properties, never audio parameters.

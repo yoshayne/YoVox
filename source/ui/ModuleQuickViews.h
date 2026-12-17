@@ -60,10 +60,10 @@ private:
     void timerCallback() override;
 
     YoVoxAudioProcessor& processor;
-    std::array<juce::Slider, 4> sliders;
-    std::array<juce::Label, 4> labels;
-    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, 4> attachments;
-    std::array<bool, 4> customized {};
+    std::array<juce::Slider, Params::numQuickToneSliders> sliders;
+    std::array<juce::Label, Params::numQuickToneSliders> labels;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, Params::numQuickToneSliders> attachments;
+    std::array<bool, Params::numQuickToneSliders> customized {};
     EqGraph miniCurve;
 };
 

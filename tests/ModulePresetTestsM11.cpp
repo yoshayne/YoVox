@@ -479,6 +479,7 @@ public:
             auto* strip = dynamic_cast<ChainStrip*> (findById (*editor, "chainStrip"));
             struct Shot { Params::ModuleSlot slot; bool studio; const char* file; };
             for (auto shot : { Shot { Params::ModuleSlot::Comp, false, "/m11-presets-comp-quick.png" },
+                               Shot { Params::ModuleSlot::Tone, false, "/m11-presets-tone-quick.png" },
                                Shot { Params::ModuleSlot::Tone, true, "/m11-presets-tone-studio.png" },
                                Shot { Params::ModuleSlot::Space, true, "/m11-presets-space-studio.png" } })
             {

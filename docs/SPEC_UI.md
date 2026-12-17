@@ -27,7 +27,7 @@ Quick controls are either **views** (the same APVTS parameter as the Studio cont
 | Quick control | What it is |
 |---|---|
 | Pitch: Key, Scale, Retune, Correction, Flex Tune, Humanize | Views of `key`, `scale`, `retuneSpeed`, `amount`, `flexTune`, `humanize` |
-| Tone: Low, Low Mid, High Mid, Air | Views of the **gain** of EQ Bands 1, 2, 3, 5 |
+| Tone: Low, Low Mid, High Mid, Presence, Air | Views of the **gain** of EQ Bands 1, 2, 3, 4, 5 (Presence added to Quick at Shayne's request after M11, 2026-12-17) |
 | Comp: Compression | Macro parameter `quickCompIntensity` |
 | De-Ess: Sibilance | Macro parameter `quickDeEssIntensity` |
 | Saturate: Drive, Type | Views of `satDrive`, `satType` |
@@ -47,7 +47,7 @@ The fast vocal-finishing workspace. The full chain strip stays visible. Large re
 - **Cleanup (M8):** Noise, Plosives and Breaths knobs (how much of each to remove) plus a small activity light.
 - **Pitch:** compact orb with note/target readout, the key/scale picker (below), scale-aware keyboard, Retune/Correction/Flex/Humanize.
 - **Key/scale picker (both modes, added after M9 at Shayne's request):** a Flats | Sharps switch, a 3 × 4 grid of the 12 keys, and two columns of scale buttons (Major, Minor, Pent Maj, Pent Min, Harm Maj, Harm Min, Dorian, Blues, Chromatic, Custom). The key is filled gold, other scale notes have gold text, notes outside the scale are dimmed, and a line underneath spells the notes ("Notes: A B C D E F Ab"). With Custom selected, clicking a note in the grid turns it on or off (this replaces the separate row of 12 note-mask buttons). Flats/Sharps only changes how note names are spelled everywhere in the UI; it is saved with the project and never changes the sound. Styling is YoVox's own (gold on dark, rounded buttons), not a copy of any reference picture.
-- **Tone:** four vertical sliders (Low, Low Mid, High Mid, Air) plus a small response curve.
+- **Tone:** five vertical sliders (Low, Low Mid, High Mid, Presence, Air), one per EQ band, plus a small response curve.
 - **Comp:** one large Compression knob plus gain-reduction meter.
 - **De-Ess:** one large Sibilance knob plus a small activity/reduction display. **The de-esser is one knob in both modes** (Shayne's decision, 2026-12-16): there is no detailed De-Ess Studio screen (see §2.3).
 - **Saturate:** Drive knob, **Excite** knob (the exciter, its own control; Shayne's decision 2026-12-16), and type selector (Tape, Tube, Soft Clip). Studio adds Tone and Mix next to them.
