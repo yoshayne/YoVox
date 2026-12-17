@@ -731,8 +731,7 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
 
     ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
     ControlStyle::label (*this, typeLabel, typeBox, "Type");
-    typeBox.setTooltip ("Tape: smooth, the lows saturate a little more. Tube: asymmetric, adds even harmonics. "
-                        "Soft Clip: firmer, flattens out completely at full level.");
+    typeBox.setTooltip (Params::satTypeDescriptions.joinIntoString ("\n"));
     typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::satType, typeBox);
 
     struct Spec { const juce::String* id; const char* name; const char* tip; };
@@ -764,7 +763,7 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
 
 void SaturateStudioView::timerCallback()
 {
-    const auto type = static_cast<Params::SatType> (juce::jlimit (0, 2, juce::roundToInt (paramValue (processor, Params::satType))));
+    const auto type = static_cast<Params::SatType> (juce::jlimit (0, Params::numSatTypes - 1, juce::roundToInt (paramValue (processor, Params::satType))));
     curve.setCurve (type, paramValue (processor, Params::satDrive));
 
     const int samples = processor.getSaturatorLatencySamples();
@@ -861,6 +860,11 @@ void WidthStudioView::resized()
 //==============================================================================
 SpaceStudioView::SpaceStudioView (YoVoxAudioProcessor& p) : processor (p)
 {
+    ControlStyle::combo (*this, reverbTypeBox, Params::revTypeChoices);
+    reverbTypeBox.setComponentID ("reverbTypeBox");
+    reverbTypeBox.setTooltip (Params::revTypeDescriptions.joinIntoString ("\n"));
+    reverbTypeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::revType, reverbTypeBox);
+
     struct Spec { const juce::String* id; const char* name; const char* tip; };
 
     const std::array<Spec, numReverbKnobs> reverbSpecs {{
@@ -973,7 +977,9 @@ void SpaceStudioView::resized()
     area.removeFromLeft (8);
     delayPanel = area;
 
-    auto rev = reverbPanel.reduced (6).withTrimmedTop (18);
+    // The type menu sits on the panel's title row, right of "REVERB".
+    reverbTypeBox.setBounds (reverbPanel.reduced (8, 5).removeFromTop (24).removeFromRight (juce::jmin (150, reverbPanel.getWidth() / 2)));
+    auto rev = reverbPanel.reduced (6).withTrimmedTop (26);
     const int rowH = rev.getHeight() / 2;
     ControlStyle::layoutRow (rev.removeFromTop (rowH), { &reverbKnobs[revSize], &reverbKnobs[revDecay], &reverbKnobs[revPreDelay] });
     ControlStyle::layoutRow (rev, { &reverbKnobs[revDamp], &reverbKnobs[revMix], &reverbKnobs[revDuck] });

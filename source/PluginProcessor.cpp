@@ -116,6 +116,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     revDecayParam    = param (Params::revDecay);
     revPreDelayParam = param (Params::revPreDelay);
     revDampParam     = param (Params::revDamp);
+    revTypeParam     = param (Params::revType);
     revMixParam      = param (Params::revMix);
     dlyTimeParam     = param (Params::dlyTime);
     dlySyncParam     = param (Params::dlySync);
@@ -531,7 +532,7 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     Saturator::Settings s;
     s.on    = saturateOnParam->load() > 0.5f;
     s.drive = juce::jlimit (0.0f, 100.0f, satDriveParam->load() + o.satDrivePts);
-    s.type  = static_cast<Params::SatType> (juce::jlimit (0, 2, (int) std::round (satTypeParam->load())));
+    s.type  = static_cast<Params::SatType> (juce::jlimit (0, Params::numSatTypes - 1, (int) std::round (satTypeParam->load())));
     s.tone  = satToneParam->load();
     s.mix   = satMixParam->load() / 100.0f;
     saturator.setSettings (s);
@@ -557,6 +558,7 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     sp.reverb.decaySeconds = juce::jlimit (Params::revDecayMinS, Params::revDecayMaxS, revDecayParam->load() * o.revDecayMultiplier);
     sp.reverb.preDelayMs = revPreDelayParam->load();
     sp.reverb.damp = revDampParam->load();
+    sp.reverb.type = (Params::ReverbType) juce::jlimit (0, Params::numReverbTypes - 1, (int) std::round (revTypeParam->load()));
     sp.delay.timeMs = resolveDelayTimeMs();
     sp.delay.feedback = dlyFeedbackParam->load() / 100.0f;
     sp.delay.filterHz = dlyFilterParam->load();

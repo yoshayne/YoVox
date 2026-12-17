@@ -387,8 +387,18 @@ static const juce::StringArray compStyleDescriptions {
     static const juce::String satMix   { "satMix" };
     static const juce::String satExcite { "satExcite" };   // Exciter amount (added after M8)
 
-    enum class SatType { Tape = 0, Tube = 1, SoftClip = 2 };
-    static const juce::StringArray satTypeChoices { "Tape", "Tube", "Soft Clip" };
+    // Grit, Rich Tube and Warm Tape were added in M11 (at the end, so saved
+    // projects keep their type).
+    enum class SatType { Tape = 0, Tube = 1, SoftClip = 2, Grit = 3, RichTube = 4, WarmTape = 5 };
+    static const juce::StringArray satTypeChoices { "Tape", "Tube", "Soft Clip", "Grit", "Rich Tube", "Warm Tape" };
+    constexpr int numSatTypes = 6;
+    static const juce::StringArray satTypeDescriptions {
+        "Tape: smooth, the lows saturate a little more, a gentle top roll-off.",
+        "Tube: asymmetric, adds even harmonics.",
+        "Soft Clip: firmer, flattens out completely at full level.",
+        "Grit: analog-style grit. The mids drive harder into a firmer, lopsided curve; edgy and forward.",
+        "Rich Tube: two tube stages; dense, rich even and odd harmonics.",
+        "Warm Tape: heavier tape; fat low end, a soft low bump and a rounder, darker top." };
 
     constexpr float satDriveDefault = 20.0f;    // 0..100 points
     constexpr float satDriveMaxDb = 24.0f;      // drive 100 = +24 dB into the shaper
@@ -425,6 +435,21 @@ static const juce::StringArray compStyleDescriptions {
     static const juce::String dlyPingPong { "dlyPingPong" };
 
     static const juce::String revDuck     { "revDuck" };
+    static const juce::String revType     { "revType" };      // M11
+
+    // Reverb types (M11). Room is the original M7 reverb.
+    enum class ReverbType { Room = 0, LargeRoom, Hall, DarkHall, Plate, Digital, Ambience, Massive };
+    static const juce::StringArray revTypeChoices { "Room", "Large Room", "Hall", "Dark Hall", "Plate", "Digital", "Ambience", "Massive" };
+    constexpr int numReverbTypes = 8;
+    static const juce::StringArray revTypeDescriptions {
+        "Room: the original YoVox room, natural and even.",
+        "Large Room: a bigger room with a longer, open tail.",
+        "Hall: a big, smooth concert-hall tail.",
+        "Dark Hall: a big hall with a soft, darker top.",
+        "Plate: dense and bright, builds fast; a classic vocal sheen with a light low end.",
+        "Digital: clean and crisp, no movement in the tail.",
+        "Ambience: a short sense of space without an obvious tail.",
+        "Massive: huge and long, with a slow, wide movement." };
     static const juce::String dlyDuck     { "dlyDuck" };
     static const juce::String duckRelease { "duckRelease" };
 
@@ -788,6 +813,10 @@ static const juce::StringArray compStyleDescriptions {
         // Compressor style (M11), added at the end so saved projects keep loading.
         params.push_back (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { compStyle, currentStateVersion }, "Comp Style", compStyleChoices, 0));
+
+        // Reverb type (M11), at the end for the same reason.
+        params.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { revType, currentStateVersion }, "Reverb Type", revTypeChoices, 0));
 
         return { params.begin(), params.end() };
     }

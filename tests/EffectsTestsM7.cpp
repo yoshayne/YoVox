@@ -199,8 +199,9 @@ public:
 
         beginTest ("The shaping curves have a slope of 1 for small signals and stay bounded");
         {
-            for (auto type : { Params::SatType::Tape, Params::SatType::Tube, Params::SatType::SoftClip })
+            for (int typeIndex = 0; typeIndex < Params::numSatTypes; ++typeIndex) // all types, including the M11 ones
             {
+                const auto type = static_cast<Params::SatType> (typeIndex);
                 const float small = 1.0e-4f;
                 expectWithinAbsoluteError (Saturator::shape (type, small) / small, 1.0f, 1.0e-3f);
                 expectLessThan (std::abs (Saturator::shape (type, 50.0f)), 2.0f);
@@ -213,8 +214,9 @@ public:
             const int n = 1 << 14;
             double worstOverall = -200.0;
 
-            for (auto type : { Params::SatType::Tape, Params::SatType::Tube, Params::SatType::SoftClip })
+            for (int typeIndex = 0; typeIndex < Params::numSatTypes; ++typeIndex) // all types, including the M11 ones
             {
+                const auto type = static_cast<Params::SatType> (typeIndex);
                 for (int bin : { 341, 853, 1365, 2389 }) // about 1, 2.5, 4 and 7 kHz
                 {
                     const double hz = bin * sr / n;
@@ -248,9 +250,10 @@ public:
 
         beginTest ("Auto gain: a -12 dBFS sine keeps about the same level at any drive");
         {
-            for (auto type : { Params::SatType::Tape, Params::SatType::Tube, Params::SatType::SoftClip })
+            for (int typeIndex = 0; typeIndex < Params::numSatTypes; ++typeIndex) // all types, including the M11 ones
                 for (float drive : { 10.0f, 50.0f, 100.0f })
                 {
+                    const auto type = static_cast<Params::SatType> (typeIndex);
                     Saturator s;
                     Saturator::Settings st;
                     st.drive = drive;
@@ -278,7 +281,7 @@ public:
             {
                 Saturator::Settings st;
                 st.drive = (float) (block % 100);
-                st.type = static_cast<Params::SatType> ((block / 40) % 3);
+                st.type = static_cast<Params::SatType> ((block / 40) % Params::numSatTypes);
                 st.on = (block / 60) % 2 == 0;
                 s.setSettings (st);
 

@@ -9,9 +9,10 @@ namespace
     constexpr std::array<float, FdnReverb::numLines> lineLengthsMs { 29.7f, 37.1f, 41.1f, 43.7f, 53.3f, 59.9f, 67.7f, 73.1f };
     constexpr std::array<float, FdnReverb::numLines> lfoRatesHz { 0.11f, 0.17f, 0.23f, 0.29f, 0.37f, 0.41f, 0.53f, 0.61f };
     constexpr std::array<float, 4> diffuserMs { 4.77f, 3.59f, 12.73f, 9.31f };
-    constexpr float diffuserGain = 0.6f;
-    constexpr float modulationMs = 0.3f;
     constexpr float maxScale = 1.6f;
+    constexpr float maxSizeMul = 2.2f;          // the largest type (Massive)
+    constexpr float maxModulationMs = 0.8f;
+    constexpr float maxDecaySeconds = 30.0f;    // after a type's decay multiplier
     constexpr float inputGain = 0.5f;
     constexpr float outputGain = 0.3f;
     constexpr int updateInterval = 16;
@@ -38,17 +39,37 @@ namespace
     }
 }
 
+FdnReverb::TypeProfile FdnReverb::profileFor (Params::ReverbType type) noexcept
+{
+    using T = Params::ReverbType;
+    TypeProfile p;
+
+    switch (type)
+    {
+        case T::Room:      break; // the original M7 reverb
+        case T::LargeRoom: p.sizeMul = 1.35f; p.decayMul = 1.3f; p.diffusion = 0.65f; p.modulationMs = 0.35f; break;
+        case T::Hall:      p.sizeMul = 1.8f;  p.decayMul = 1.8f; p.dampAdd = 5.0f;  p.diffusion = 0.7f; p.modulationMs = 0.5f; p.lowCutHz = 80.0f; break;
+        case T::DarkHall:  p.sizeMul = 1.8f;  p.decayMul = 2.0f; p.dampAdd = 35.0f; p.diffusion = 0.7f; p.modulationMs = 0.5f; p.lowCutHz = 80.0f; p.highCutHz = 4500.0f; break;
+        case T::Plate:     p.sizeMul = 0.7f;  p.decayMul = 1.4f; p.dampAdd = -45.0f; p.diffusion = 0.75f; p.modulationMs = 0.15f; p.lowCutHz = 180.0f; p.brightDb = 5.0f; break;
+        case T::Digital:   p.sizeMul = 1.1f;  p.decayMul = 1.2f; p.dampAdd = -50.0f; p.diffusion = 0.5f; p.modulationMs = 0.0f; p.brightDb = 3.0f; break;
+        case T::Ambience:  p.sizeMul = 0.45f; p.decayMul = 0.35f; p.dampAdd = 10.0f; p.diffusion = 0.7f; p.modulationMs = 0.2f; break;
+        case T::Massive:   p.sizeMul = 2.2f;  p.decayMul = 2.5f; p.dampAdd = -5.0f; p.diffusion = 0.75f; p.modulationMs = 0.8f; p.lowCutHz = 60.0f; break;
+    }
+
+    return p;
+}
+
 void FdnReverb::prepare (double newSampleRate)
 {
     sampleRate = newSampleRate;
     const float samplesPerMs = (float) (sampleRate * 0.001);
 
-    modDepthSamples = modulationMs * samplesPerMs;
+    maxModulationSamples = maxModulationMs * samplesPerMs;
 
     for (int i = 0; i < numLines; ++i)
     {
         baseLengths[(size_t) i] = lineLengthsMs[(size_t) i] * samplesPerMs;
-        const auto size = (size_t) std::ceil (baseLengths[(size_t) i] * maxScale + 2.0f * modDepthSamples + 4.0f);
+        const auto size = (size_t) std::ceil (baseLengths[(size_t) i] * maxScale * maxSizeMul + 2.0f * maxModulationSamples + 4.0f);
         lines[(size_t) i].buffer.assign (size, 0.0f);
 
         const float w = juce::MathConstants<float>::twoPi * lfoRatesHz[(size_t) i] / (float) sampleRate;
@@ -64,6 +85,7 @@ void FdnReverb::prepare (double newSampleRate)
     scale.reset (sampleRate, 0.3);
     preDelaySamples.reset (sampleRate, 0.2);
     decay.reset (sampleRate, 0.2);
+    typeFade.reset (sampleRate, 0.03);
 
     reset();
 }
@@ -77,6 +99,9 @@ void FdnReverb::reset()
     preDelay.clear();
 
     damping = {};
+    startType (target.type);
+    switchingType = false;
+    typeFade.setCurrentAndTargetValue (1.0f);
 
     for (int i = 0; i < numLines; ++i)
     {
@@ -86,7 +111,7 @@ void FdnReverb::reset()
         lfoCos[(size_t) i] = std::cos (phase);
     }
 
-    scale.setCurrentAndTargetValue (sizeScale (target.size));
+    scale.setCurrentAndTargetValue (sizeScale (target.size) * profile.sizeMul);
     preDelaySamples.setCurrentAndTargetValue (juce::jlimit (0.0f, Params::revPreDelayMaxMs, target.preDelayMs) * (float) (sampleRate * 0.001));
     decay.setCurrentAndTargetValue (juce::jlimit (Params::revDecayMinS, Params::revDecayMaxS, target.decaySeconds));
     dampInUse = -1.0f;
@@ -94,17 +119,41 @@ void FdnReverb::reset()
     updateLoopFilters();
 }
 
+void FdnReverb::startType (Params::ReverbType type) noexcept
+{
+    activeType = type;
+    profile = profileFor (type);
+    modDepthSamples = profile.modulationMs * (float) (sampleRate * 0.001);
+    dampInUse = -1.0f;
+
+    for (auto& f : lowCut)
+    {
+        f.c = profile.lowCutHz > 0.0f ? ToneEQ::designHighPass (sampleRate, profile.lowCutHz, ToneEQ::butterworth2Q) : ToneEQ::Coefficients {};
+        f.z = {};
+    }
+    for (auto& f : bright)
+    {
+        f.c = profile.brightDb != 0.0f ? ToneEQ::designHighShelf (sampleRate, 4000.0, profile.brightDb, ToneEQ::butterworth2Q) : ToneEQ::Coefficients {};
+        f.z = {};
+    }
+    for (auto& f : highCut)
+    {
+        f.c = profile.highCutHz > 0.0f ? ToneEQ::designLowPass (sampleRate, profile.highCutHz, ToneEQ::butterworth2Q) : ToneEQ::Coefficients {};
+        f.z = {};
+    }
+}
+
 void FdnReverb::updateLoopFilters() noexcept
 {
     const float sc = scale.getCurrentValue();
-    const float t60 = decay.getCurrentValue();
+    const float t60 = juce::jmin (maxDecaySeconds, decay.getCurrentValue() * profile.decayMul);
 
     // Jot: a line of L samples needs gain 10^(-3 L / (T60 * fs)) for the
     // whole loop to fall 60 dB in T60 seconds.
     for (int i = 0; i < numLines; ++i)
         lineGain[(size_t) i] = std::pow (10.0f, -3.0f * baseLengths[(size_t) i] * sc / (t60 * (float) sampleRate));
 
-    const float damp = juce::jlimit (0.0f, 100.0f, target.damp);
+    const float damp = juce::jlimit (0.0f, 100.0f, target.damp + profile.dampAdd);
     if (! juce::exactlyEqual (damp, dampInUse))
     {
         dampInUse = damp;
@@ -116,7 +165,31 @@ void FdnReverb::updateLoopFilters() noexcept
 
 void FdnReverb::process (const float* input, float* outLeft, float* outRight, int numSamples) noexcept
 {
-    scale.setTargetValue (sizeScale (target.size));
+    // A type change fades out, clears the network, switches and fades in.
+    if (target.type != activeType && ! switchingType)
+    {
+        switchingType = true;
+        typeFade.setTargetValue (0.0f);
+    }
+
+    if (switchingType && ! typeFade.isSmoothing())
+    {
+        for (auto& l : lines)
+            l.clear();
+        for (auto& d : diffusers)
+            d.clear();
+        damping = {};
+        startType (target.type);
+        scale.setCurrentAndTargetValue (sizeScale (target.size) * profile.sizeMul);
+        updateLoopFilters();
+        switchingType = false;
+        typeFade.setTargetValue (1.0f);
+    }
+
+    const bool cutLow = profile.lowCutHz > 0.0f, cutHigh = profile.highCutHz > 0.0f, brighten = profile.brightDb != 0.0f;
+    const float diffusion = profile.diffusion;
+
+    scale.setTargetValue (sizeScale (target.size) * profile.sizeMul);
     preDelaySamples.setTargetValue (juce::jlimit (0.0f, Params::revPreDelayMaxMs, target.preDelayMs) * (float) (sampleRate * 0.001));
     decay.setTargetValue (juce::jlimit (Params::revDecayMinS, Params::revDecayMaxS, target.decaySeconds));
 
@@ -146,7 +219,7 @@ void FdnReverb::process (const float* input, float* outLeft, float* outRight, in
         float x = preDelay.read (juce::jmax (1.0f, pd));
 
         for (auto& d : diffusers)
-            x = d.process (x, diffuserGain);
+            x = d.process (x, diffusion);
 
         float left = 0.0f, right = 0.0f;
 
@@ -172,7 +245,20 @@ void FdnReverb::process (const float* input, float* outLeft, float* outRight, in
         for (int i = 0; i < numLines; ++i)
             lines[(size_t) i].write (v[(size_t) i] + inputGain * leftTaps[(size_t) i] * x);
 
-        outLeft[n] = outputGain * left;
-        outRight[n] = outputGain * right;
+        float l = outputGain * left, r = outputGain * right;
+
+        if (cutLow)  { l = lowCut[0].run (l);  r = lowCut[1].run (r); }
+        if (cutHigh) { l = highCut[0].run (l); r = highCut[1].run (r); }
+        if (brighten) { l = bright[0].run (l); r = bright[1].run (r); }
+
+        if (typeFade.isSmoothing() || typeFade.getCurrentValue() < 1.0f)
+        {
+            const float f = typeFade.getNextValue();
+            l *= f;
+            r *= f;
+        }
+
+        outLeft[n] = l;
+        outRight[n] = r;
     }
 }

@@ -27,10 +27,10 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 `deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
 
 ### 1.6 Saturation
-`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip), `satTone`, `satMix`, optional oversampling quality. (Built in M7 with fixed 4x oversampling and no quality switch, so the latency never changes; see DSP_NOTES M7.) `satExcite` (0..100%, default 0; added after M8, Shayne's decision 2026-12-16): the Exciter, its own knob in Saturate, independent of `satType`, `satTone` and `satMix`.
+`saturateOn`, `satDrive`, `satType` (Tape, Tube, Soft Clip; from M11 also Grit, Rich Tube, Warm Tape, added at the end of the list), `satTone`, `satMix`, optional oversampling quality. (Built in M7 with fixed 4x oversampling and no quality switch, so the latency never changes; see DSP_NOTES M7.) `satExcite` (0..100%, default 0; added after M8, Shayne's decision 2026-12-16): the Exciter, its own knob in Saturate, independent of `satType`, `satTone` and `satMix`.
 
 ### 1.7 Space
-`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Built in M7 as `dlyTime` (ms, used when sync is off), `dlySync` (on/off), `dlyNote` (note value when synced), and `dlyPingPong`. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops).
+`spaceOn`, `revSize`, `revDecay`, `revPreDelay`, `revDamp`, `revMix`, `dlyTime` (ms or synced), `dlyFeedback`, `dlyFilter`, `dlyMix`, optional ping-pong. Built in M7 as `dlyTime` (ms, used when sync is off), `dlySync` (on/off), `dlyNote` (note value when synced), and `dlyPingPong`. Ducking (added 2026-12-16, built in M7): `revDuck`, `dlyDuck` (amount, 0..100%; 0 = no ducking), shared `duckRelease` (how fast the effects return after the vocal stops). From M11: `revType` (Room, Large Room, Hall, Dark Hall, Plate, Digital, Ambience, Massive; default Room = the M7 reverb), see 6.8.1.
 
 ### 1.8 Vocal Cleanup (M8; added 2026-12-16)
 First module in the chain, after Input Trim and before Pitch. Final IDs (built in M8):
@@ -183,8 +183,34 @@ Band-pass detector (4th-order) around `dsFreq`. Split mode turns down everything
 Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a simple tape-style LF-emphasis/HF-roll-off pair. Wrap in `juce::dsp::Oversampling` (2×–4×); DC blocker after asymmetric shapers; oversampling latency counted in the constant latency.
 Exciter (`dsp/Exciter.*`, the Excite knob): a high-pass at 3 kHz takes the top band of the signal going into Saturate; at 4x (the same oversampling, so the same latency) the band goes through the even curve b·tanh(g·b), which makes only even harmonics and DC, none of the original band; a second 3 kHz high-pass removes the DC and anything low; the result is added onto the Saturate output. Excite sets the band drive (+12 dB at 0 to +30 dB at 100) and the added level (up to 1.2; it was 0.5 until Shayne asked for a stronger exciter after M10). Excite 0 or Saturate off adds nothing (bit-exact).
 
+#### 6.7.1 Saturate flavours (M11)
+Tape, Tube and Soft Clip are unchanged (same output hash before and after M11). The new types use the same 4x oversampling, auto gain, Tone and Mix:
+- **Grit** (analog grit): a +6 dB bell at 1.6 kHz before the curve and the exact inverse after it, so the mids saturate harder. The curve is v / cbrt (1 + |v|³), firmer than tanh, driven 1.6 dB harder, with the negative half flattening at 0.75 (even harmonics). Measured at Drive 60, 1 kHz: 4th–9th harmonics −14 dB (Tape −38). 
+- **Rich Tube** (rich tube harmonics): two stages, a strongly biased tanh (bias 1.2) into a gentle second tanh. At Drive 60, 300 Hz: 2nd −12.9 dB (Tube −20.6), 4th–9th −22 dB (Tube −33).
+- **Warm Tape** (warm tape): a +9 dB low shelf at 140 Hz before and its inverse after (the lows saturate much harder), a slightly lopsided tanh (bias 0.1), a +1.5 dB bump at 100 Hz and a −4 dB shelf at 6 kHz. 80 Hz distortion 4.8 dB more than Tape; 10 kHz 2.8 dB darker.
+- Grit and Rich Tube make many harmonics, so the top is tilted down before the curve (high shelf at 5 kHz, −6 / −8 dB) and back up after it. A 7 kHz tone then drives the curve less, and the worst alias at full drive stays below −60 dB (measured −68 dB).
+- Asymmetric curves (Tube, Grit, Rich Tube, Warm Tape) are followed by the 10 Hz DC blocker. Rich Tube and Warm Tape compute their biased curve as u / (1 + tanh(b)·u), u = tanh(x), which is exact and keeps full precision for tiny signals.
+
 ### 6.8 Space
 Reverb: 8-line feedback delay network (Householder/Hadamard matrix), per-line damping, modulated delay lines, pre-delay, size/decay/damp/mix. Do not ship stock `juce::Reverb` as the final reverb. Delay: tempo sync from host BPM, feedback, filtered feedback path, optional ping-pong.
+
+#### 6.8.1 Reverb types (M11)
+Every type reshapes the same network, on top of the user's Size, Decay and Damping (the knobs always show the user's values). Room is the M7 reverb, bit-identical.
+
+| Type | Lines × | Decay × | Damping | Diffusion | Drift | Output |
+|---|---|---|---|---|---|---|
+| Room | 1 | 1 | ±0 | 0.6 | 0.3 ms | none |
+| Large Room | 1.35 | 1.3 | ±0 | 0.65 | 0.35 ms | none |
+| Hall | 1.8 | 1.8 | +5 | 0.7 | 0.5 ms | low cut 80 Hz |
+| Dark Hall | 1.8 | 2.0 | +35 | 0.7 | 0.5 ms | low cut 80 Hz, high cut 4.5 kHz |
+| Plate | 0.7 | 1.4 | −45 | 0.75 | 0.15 ms | low cut 180 Hz, +5 dB shelf at 4 kHz |
+| Digital | 1.1 | 1.2 | −50 | 0.5 | none | +3 dB shelf at 4 kHz |
+| Ambience | 0.45 | 0.35 | +10 | 0.7 | 0.2 ms | none |
+| Massive | 2.2 | 2.5 | −5 | 0.75 | 0.8 ms | low cut 60 Hz |
+
+- Decay after the type's multiplier is kept at or below 30 s. Every line gain stays below 1, so every type is stable at maximum Size and Decay (tested).
+- Shorter lines pass through the damping more often per second, so the bright types need much less damping.
+- Changing type fades the reverb out over 30 ms, clears it, switches and fades back in. The old tail stops instead of morphing, and nothing clicks.
 
 ### 6.10 Vocal Cleanup (M8)
 Zero latency. Detection is linked across channels; decisions are made every 8 samples and the gains glide per sample, so nothing steps.

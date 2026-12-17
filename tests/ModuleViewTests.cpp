@@ -605,8 +605,12 @@ public:
                 studio->getExciteKnob().setValue (60.0, juce::sendNotificationSync);
                 expectWithinAbsoluteError (plainValue (p, Params::satExcite), 60.0f, 0.05f);
 
-                // The type choice is unchanged: still Tape, Tube and Soft Clip only.
-                expectEquals (Params::satTypeChoices.size(), 3);
+                // The exciter is its own knob, not a Type (the types are Tape, Tube,
+                // Soft Clip, and from M11 Grit, Rich Tube and Warm Tape).
+                expectEquals (Params::satTypeChoices.size(), Params::numSatTypes);
+                expect (! Params::satTypeChoices.joinIntoString (" ").containsIgnoreCase ("excit"));
+                expectEquals (Params::satTypeChoices[0] + "/" + Params::satTypeChoices[1] + "/" + Params::satTypeChoices[2],
+                              juce::String ("Tape/Tube/Soft Clip"));
             }
         }
 

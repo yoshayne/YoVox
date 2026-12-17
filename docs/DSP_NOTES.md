@@ -293,3 +293,14 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 - **Release memory** is updated on a 32-sample grid that runs on across blocks, so any host buffer size sounds the same (first draft read it once per block).
 - **The Smooth transient path** reacts when the peak is more than 8 dB above the RMS. 6 dB would have nibbled at ordinary sung vowels.
 - All values are first-pass starting points (SPEC_DSP 6.5.1). They will be tuned by ear once Shayne has listened in Ableton.
+
+## M11b — Saturate flavours and reverb types (2026-12-17)
+
+- **New choices are appended** to `satType` (Grit, Rich Tube, Warm Tape), so saved projects keep their type. New parameter `revType` at the end of the layout (default Room).
+- **The old sounds are bit-identical.** Output hashes before and after: Tape 25d12500b8e9dc16, Tube 65c3d7bb1818aedd, Soft Clip b64d2ebfa996e873, reverb c21550c96ae57920 (default) and aeda16f3a63dcdc0 (size 90, decay 6 s).
+- **Grit went through three versions.** A straight-then-tanh knee made fewer harmonics than Tape. A harder knee aliased at 4–7 kHz (−55 dB). The final version uses a smooth firm curve, a little extra drive and a top tilt around the curve: alias −68 dB, still much grittier than Tape.
+- **The top tilt** (Grit and Rich Tube) is a high shelf down before the curve and the exact inverse after it. It keeps the small-signal response flat and stops the highest notes from aliasing, without changing the fixed oversampling (so the latency stays constant).
+- **Rich Tube's first version** lost precision for very quiet signals, because it subtracted two nearly equal numbers. It now uses the tanh addition rule.
+- **Reverb type changes fade out, clear and fade in** (30 ms). Morphing a running network into another type would glide every line length at once and smear the pitch.
+- **Reverb Type menus** in Space Quick (Reverb side) and Studio (on the Reverb panel's title row). The Space tab shows the type when it isn't Room.
+- All values are first-pass starting points, to be tuned by ear.

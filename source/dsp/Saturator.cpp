@@ -28,6 +28,38 @@ float Saturator::shape (Params::SatType type, float x) noexcept
             return x * (1.0f - x2 * (2.0f / (3.0f * c * c)) + x2 * x2 * (1.0f / (5.0f * c * c * c * c)));
         }
 
+        case Params::SatType::Grit:
+        {
+            // A firm, smooth knee: v / cbrt (1 + |v|^3), which has slope 1 at
+            // 0 and flattens out at 1. The negative half is the same curve
+            // scaled to flatten at 0.75 (still slope 1), so the halves
+            // differ (even harmonics). The pre-gain is undone for small
+            // signals, so the slope at 0 stays 1.
+            auto knee = [] (float v) noexcept { const float a = std::abs (v); return v / std::cbrt (1.0f + a * a * a); };
+            const float v = x * gritPreGain;
+            const float y = v >= 0.0f ? knee (v) : gritNegativeCeiling * knee (v / gritNegativeCeiling);
+            return y / gritPreGain;
+        }
+
+        case Params::SatType::RichTube:
+        {
+            // Stage 1: a strongly biased tanh (slope 1 at 0); stage 2: a
+            // plain tanh (slope 1 at 0), so the pair still has slope 1.
+            // tanh (x + b) - tanh (b), divided by its slope 1 - tanh (b)^2, is
+            // exactly u / (1 + tanh (b) u) with u = tanh (x) (the tanh
+            // addition rule); this form keeps full precision for tiny signals.
+            const float t = std::tanh (richTubeBias);
+            const float u = std::tanh (x);
+            return std::tanh (richTubeSecondStage * u / (1.0f + t * u)) / richTubeSecondStage;
+        }
+
+        case Params::SatType::WarmTape:
+        {
+            const float t = std::tanh (warmTapeBias);
+            const float u = std::tanh (x);
+            return u / (1.0f + t * u);
+        }
+
         case Params::SatType::Tape:
         default:
             return std::tanh (x);
@@ -58,9 +90,6 @@ void Saturator::prepare (double newSampleRate, int maxBlockSize)
         s->reset (sampleRate, 0.03);
     amount.reset (sampleRate, 0.02);
 
-    preEmphasis.c = ToneEQ::designLowShelf (sampleRate, tapeEmphasisHz, tapeEmphasisDb, ToneEQ::butterworth2Q);
-    deEmphasis.c  = ToneEQ::designLowShelf (sampleRate, tapeEmphasisHz, -tapeEmphasisDb, ToneEQ::butterworth2Q);
-    rollOff.c     = ToneEQ::designHighShelf (sampleRate, tapeRollOffHz, tapeRollOffDb, ToneEQ::butterworth2Q);
     dcCoeff = (float) std::exp (-juce::MathConstants<double>::twoPi * 10.0 / sampleRate);
 
     reset();
@@ -88,10 +117,45 @@ void Saturator::reset()
 
 void Saturator::startType (Params::SatType type) noexcept
 {
+    using T = Params::SatType;
     activeType = type;
+
+    // The filters each type uses around its curve.
+    useEmphasis = type == T::Tape || type == T::Grit || type == T::WarmTape;
+    useRollOff  = type == T::Tape || type == T::WarmTape;
+    useBump     = type == T::WarmTape;
+    useDcBlocker = type == T::Tube || type == T::Grit || type == T::RichTube || type == T::WarmTape;
+    useTopTilt  = type == T::Grit || type == T::RichTube;
+    const double tiltDb = type == T::Grit ? gritTopTiltDb : richTubeTopTiltDb;
+    tiltDown.c = ToneEQ::designHighShelf (sampleRate, topTiltHz, -tiltDb, ToneEQ::butterworth2Q);
+    tiltUp.c   = ToneEQ::designHighShelf (sampleRate, topTiltHz, tiltDb, ToneEQ::butterworth2Q);
+    tiltDown.clear();
+    tiltUp.clear();
+
+    if (type == T::Grit)
+    {
+        // RBJ bells with opposite gains are exact inverses.
+        preEmphasis.c = ToneEQ::designBell (sampleRate, gritEmphasisHz, gritEmphasisDb, gritEmphasisQ);
+        deEmphasis.c  = ToneEQ::designBell (sampleRate, gritEmphasisHz, -gritEmphasisDb, gritEmphasisQ);
+    }
+    else if (type == T::WarmTape)
+    {
+        preEmphasis.c = ToneEQ::designLowShelf (sampleRate, warmEmphasisHz, warmEmphasisDb, ToneEQ::butterworth2Q);
+        deEmphasis.c  = ToneEQ::designLowShelf (sampleRate, warmEmphasisHz, -warmEmphasisDb, ToneEQ::butterworth2Q);
+        rollOff.c     = ToneEQ::designHighShelf (sampleRate, warmRollOffHz, warmRollOffDb, ToneEQ::butterworth2Q);
+        headBump.c    = ToneEQ::designBell (sampleRate, warmBumpHz, warmBumpDb, warmBumpQ);
+    }
+    else
+    {
+        preEmphasis.c = ToneEQ::designLowShelf (sampleRate, tapeEmphasisHz, tapeEmphasisDb, ToneEQ::butterworth2Q);
+        deEmphasis.c  = ToneEQ::designLowShelf (sampleRate, tapeEmphasisHz, -tapeEmphasisDb, ToneEQ::butterworth2Q);
+        rollOff.c     = ToneEQ::designHighShelf (sampleRate, tapeRollOffHz, tapeRollOffDb, ToneEQ::butterworth2Q);
+    }
+
     preEmphasis.clear();
     deEmphasis.clear();
     rollOff.clear();
+    headBump.clear();
     dcIn = {};
     dcOut = {};
 }
@@ -178,12 +242,20 @@ void Saturator::processActive (float* const* channels, int numChannels, int numS
         effectWeight[(size_t) i] = juce::jlimit (0.0f, 1.0f, d / Params::satDriveFadeInPts);
     }
 
-    if (type == Params::SatType::Tape)
+    if (useEmphasis)
         for (int ch = 0; ch < numChannels; ++ch)
         {
             auto* w = wetBuffer.getWritePointer (ch);
             for (int i = 0; i < numSamples; ++i)
                 w[i] = preEmphasis.run (ch, w[i]);
+        }
+
+    if (useTopTilt)
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            auto* w = wetBuffer.getWritePointer (ch);
+            for (int i = 0; i < numSamples; ++i)
+                w[i] = tiltDown.run (ch, w[i]);
         }
 
     // Shape at 4x the sample rate.
@@ -232,12 +304,16 @@ void Saturator::processActive (float* const* channels, int numChannels, int numS
         {
             float w = wetBuffer.getSample (ch, i);
 
-            if (type == Params::SatType::Tape)
-            {
+            if (useTopTilt)
+                w = tiltUp.run (ch, w);
+            if (useEmphasis)
                 w = deEmphasis.run (ch, w);
+            if (useRollOff)
                 w = rollOff.run (ch, w);
-            }
-            else if (type == Params::SatType::Tube)
+            if (useBump)
+                w = headBump.run (ch, w);
+
+            if (useDcBlocker)
             {
                 // DC blocker (the asymmetric curve shifts the average level).
                 const float y = w - dcIn[(size_t) ch] + dcCoeff * dcOut[(size_t) ch];

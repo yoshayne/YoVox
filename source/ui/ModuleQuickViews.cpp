@@ -281,7 +281,7 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
 
     ControlStyle::combo (*this, typeBox, Params::satTypeChoices);
     ControlStyle::label (*this, typeLabel, typeBox, "Type");
-    typeBox.setTooltip ("Tape: smooth and warm. Tube: rich, adds even harmonics. Soft Clip: firmer and more forward.");
+    typeBox.setTooltip (Params::satTypeDescriptions.joinIntoString ("\n"));
     typeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::satType, typeBox);
 }
 
@@ -371,6 +371,11 @@ SpaceQuickView::SpaceQuickView (YoVoxAudioProcessor& p) : processor (p)
     duckMeter.setTooltip ("How far the effect is turned down right now by ducking (live from the engine).");
 
     processor.apvts.state.addListener (this);
+    ControlStyle::combo (*this, reverbTypeBox, Params::revTypeChoices);
+    reverbTypeBox.setComponentID ("reverbTypeBox");
+    reverbTypeBox.setTooltip (Params::revTypeDescriptions.joinIntoString ("\n"));
+    reverbTypeAttachment = std::make_unique<ControlStyle::ComboAttachment> (processor.apvts, Params::revType, reverbTypeBox);
+
     refreshSide();
     startTimerHz (30);
 }
@@ -409,6 +414,7 @@ void SpaceQuickView::timerCallback()
     }
 
     noteBox.setVisible (showingDelay && synced);
+    reverbTypeBox.setVisible (! showingDelay);
     duckMeter.setValueDb (-(showingDelay ? processor.getDelayDuckDb() : processor.getReverbDuckDb()));
 }
 
@@ -422,7 +428,9 @@ void SpaceQuickView::resized()
     auto pair = buttons.withSizeKeepingCentre (juce::jmin (240, buttons.getWidth()), 28);
     reverbButton.setBounds (pair.removeFromLeft (pair.getWidth() / 2).reduced (2, 0));
     delayButton.setBounds (pair.reduced (2, 0));
-    area.removeFromTop (12);
+    area.removeFromTop (8);
+    reverbTypeBox.setBounds (area.removeFromTop (28).withSizeKeepingCentre (juce::jmin (200, area.getWidth()), 28));
+    area.removeFromTop (8);
 
     auto knobArea = area.withSizeKeepingCentre (area.getWidth(), juce::jmin (area.getHeight(), 170));
     ControlStyle::layoutRow (knobArea, { &reverbKnobs[mix], &reverbKnobs[decay], &reverbKnobs[time], &reverbKnobs[duck] }, 130);

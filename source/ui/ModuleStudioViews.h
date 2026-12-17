@@ -288,6 +288,8 @@ private:
 
     juce::ComboBox noteBox;
     std::unique_ptr<ControlStyle::ComboAttachment> noteAttachment;
+    juce::ComboBox reverbTypeBox;   // M11
+    std::unique_ptr<ControlStyle::ComboAttachment> reverbTypeAttachment;
     juce::TextButton syncButton, pingPongButton;
     std::unique_ptr<ControlStyle::ButtonAttachment> syncAttachment, pingPongAttachment;
 

@@ -248,7 +248,7 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
                 break;
 
             case Slot::Saturate:
-                parts.add (Params::satTypeChoices[juce::jlimit (0, 2, (int) std::round (value (Params::satType)))]
+                parts.add (Params::satTypeChoices[juce::jlimit (0, Params::numSatTypes - 1, (int) std::round (value (Params::satType)))]
                            + " " + juce::String (juce::roundToInt (value (Params::satDrive))));
                 if (value (Params::satExcite) > 0.05f)
                     parts.add ("Ex " + juce::String (juce::roundToInt (value (Params::satExcite))));
@@ -267,9 +267,13 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
                 break;
 
             case Slot::Space:
-                parts.add ("Rev " + juce::String (juce::roundToInt (value (Params::revMix))));
+            {
+                const int type = juce::jlimit (0, Params::numReverbTypes - 1, (int) std::round (value (Params::revType)));
+                parts.add (type == (int) Params::ReverbType::Room ? "Rev " + juce::String (juce::roundToInt (value (Params::revMix)))
+                                                                  : Params::revTypeChoices[type] + " " + juce::String (juce::roundToInt (value (Params::revMix))));
                 parts.add ("Dly " + juce::String (juce::roundToInt (value (Params::dlyMix))));
                 break;
+            }
 
             case Slot::count:
                 break;

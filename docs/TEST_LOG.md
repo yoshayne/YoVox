@@ -357,3 +357,15 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Switching style every 53 ms on a sustained tone: −68 dBFS above 3 kHz, no clicks. Latency unchanged across all styles.
 - CPU (one core, 48 kHz stereo): Clean 0.17%, Opto + FET 0.28%, Dense 0.25%, Smooth 0.30%, FET 0.24%, VCA + FET 0.27%, Vocal Bus 0.27%, Tube + FET 0.29%.
 - Full suite exit 0. pluginval strictness 5: SUCCESS.
+
+## M11b — Saturate flavours and reverb types, local Linux (Release, 48 kHz)
+
+- Old sounds bit-identical (hash before = after): Tape 25d12500b8e9dc16, Tube 65c3d7bb1818aedd, Soft Clip b64d2ebfa996e873, reverb c21550c96ae57920 / aeda16f3a63dcdc0.
+- Harmonics of a 300 Hz tone at Drive 60 (2nd / 3rd / 4th–9th, dB below the fundamental): Tape −240 / −15.4 / −30.2, Tube −20.6 / −20.8 / −33.0, Soft Clip −240 / −21.4 / −48.4, Grit −26.5 / −18.2 / −32.9, Rich Tube −12.9 / −21.0 / −22.0, Warm Tape −28.1 / −19.1 / −34.9.
+- Grit at 1 kHz: 4th–9th −14.3 dB (Tape −37.7, Tube −33.1). Grit distorts a 1.6 kHz tone far more than a 150 Hz one (−2.3 vs −15.8 dB).
+- Warm Tape: 80 Hz distortion −5.2 dB (Tape −10.0); 10 kHz −0.1 dB (Tape +2.7); +5.0 dB at 100 Hz (low emphasis plus bump, small signal).
+- Aliasing at full drive, all six types, 1–7 kHz: worst −68.2 dB (limit −60).
+- Reverb at default settings (Decay 1.8 s), measured T60 / top-band share / low-band share: Room 1.50 s / −6.0 / −25.1, Large Room 1.82 / −5.1 / −25.4, Hall 2.19 / −4.3 / −28.3, Dark Hall 2.40 / −12.8 / −23.4, Plate 1.90 / −3.8 / −34.4, Digital 1.79 / −3.2 / −30.6, Ambience 0.56 / −7.0 / −22.3, Massive 2.78 / −4.1 / −28.2.
+- Every type stable at maximum Size and Decay (tail falls, bounded, finite). Switching type every 160 ms: largest sample step 0.037 (types on their own 0.071), no clicks. Same output at any buffer size. Latency unchanged; types saved with the project.
+- CPU (one core): Saturate 4x stereo, Tape 2.05%, Tube 2.04%, Soft Clip 1.45%, Grit 2.33%, Rich Tube 3.13%, Warm Tape 2.18%. Reverb 0.26–0.35% for every type.
+- Full suite exit 0. pluginval strictness 5: SUCCESS.

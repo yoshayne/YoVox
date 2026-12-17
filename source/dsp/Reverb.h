@@ -6,6 +6,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include "../Parameters.h"
+#include "ToneEQ.h"
 
 // Vocal reverb (SPEC_DSP.md 6.8): an 8-line feedback delay network.
 //
@@ -26,6 +27,12 @@
 // gain is below 1 at every frequency and the tail always dies away, even at
 // maximum Decay.
 //
+// Types (M11, SPEC_DSP.md 6.8.1): each type reshapes the same network: line
+// lengths, decay, damping, diffusion and drift, plus an optional low and
+// high cut on the output. Room is the original M7 reverb, bit-identical.
+// Changing type fades the reverb out (30 ms), clears it, switches and fades
+// back in, so it never clicks.
+//
 // Output is the reverb signal only (100% wet); the Space module mixes it.
 class FdnReverb
 {
@@ -36,7 +43,20 @@ public:
         float decaySeconds = Params::revDecayDefaultS; // after the Dry/Wet macro, clamped to the range
         float preDelayMs = Params::revPreDelayDefaultMs;
         float damp = Params::revDampDefault;           // 0..100
+        Params::ReverbType type = Params::ReverbType::Room;
     };
+
+    struct TypeProfile
+    {
+        float sizeMul = 1.0f;     // on top of the Size knob's scale
+        float decayMul = 1.0f;    // on top of the Decay time
+        float dampAdd = 0.0f;     // added to Damping (0..100)
+        float diffusion = 0.6f;   // input allpass gain
+        float modulationMs = 0.3f;
+        float lowCutHz = 0.0f, highCutHz = 0.0f;   // 0 = none
+        float brightDb = 0.0f;                      // output high shelf at 4 kHz (0 = none)
+    };
+    static TypeProfile profileFor (Params::ReverbType type) noexcept;
 
     static constexpr int numLines = 8;
 
@@ -50,6 +70,7 @@ public:
 private:
     static float sizeScale (float size) noexcept { return 0.4f + 1.2f * juce::jlimit (0.0f, 100.0f, size) * 0.01f; }
     void updateLoopFilters() noexcept;
+    void startType (Params::ReverbType type) noexcept;
 
     double sampleRate = 48000.0;
     Settings target;
@@ -115,4 +136,25 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> decay;
     float dampInUse = -1.0f;
     int filterCounter = 0;
+
+    // Types (M11).
+    struct Biquad
+    {
+        ToneEQ::Coefficients c;
+        std::array<double, 2> z {};
+        float run (float input) noexcept
+        {
+            const double x = input;
+            const double y = c.b0 * x + z[0];
+            z[0] = c.b1 * x - c.a1 * y + z[1];
+            z[1] = c.b2 * x - c.a2 * y;
+            return (float) y;
+        }
+    };
+    Params::ReverbType activeType = Params::ReverbType::Room;
+    TypeProfile profile;
+    bool switchingType = false;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> typeFade;
+    std::array<Biquad, 2> lowCut, highCut, bright;   // left, right
+    float maxModulationSamples = 0.0f;
 };

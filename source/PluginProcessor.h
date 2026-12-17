@@ -265,6 +265,7 @@ private:
     std::atomic<float>* revDecayParam = nullptr;
     std::atomic<float>* revPreDelayParam = nullptr;
     std::atomic<float>* revDampParam = nullptr;
+    std::atomic<float>* revTypeParam = nullptr;
     std::atomic<float>* revMixParam = nullptr;
     std::atomic<float>* dlyTimeParam = nullptr;
     std::atomic<float>* dlySyncParam = nullptr;

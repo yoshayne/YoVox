@@ -184,6 +184,8 @@ private:
     std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numKnobs> reverbAttachments, delayAttachments;
     juce::ComboBox noteBox;   // replaces the delay Time knob while Sync is on
     std::unique_ptr<ControlStyle::ComboAttachment> noteAttachment;
+    juce::ComboBox reverbTypeBox;   // M11, shown on the Reverb side
+    std::unique_ptr<ControlStyle::ComboAttachment> reverbTypeAttachment;
 
     ReductionMeter duckMeter { "Duck", 24.0f };
 };
