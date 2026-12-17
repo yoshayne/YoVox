@@ -56,6 +56,12 @@ public:
     int getSelectedBand() const noexcept { return selectedBand; }
     EqGraph& getGraph() noexcept { return graph; }
 
+    // M10 dynamic controls of the selected band (for tests).
+    enum DynKnob { dynThresh, dynRange, dynAttack, dynRelease, numDynKnobs };
+    juce::TextButton& getDynamicButton() noexcept { return bandDynButton; }
+    juce::Slider& getDynKnob (DynKnob k) noexcept { return dynKnobs[(size_t) k]; }
+    juce::String getDynamicNowText() const { return dynNowLabel.getText(); }
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -85,6 +91,15 @@ private:
     std::unique_ptr<ControlStyle::ComboAttachment> bandTypeAttachment;
     std::unique_ptr<ControlStyle::SliderAttachment> bandFreqAttachment, bandGainAttachment, bandQAttachment;
     juce::Rectangle<int> bandPanelArea;
+
+    // Dynamic (M10).
+    juce::TextButton bandDynButton;
+    std::array<juce::Slider, numDynKnobs> dynKnobs;
+    std::array<juce::Label, numDynKnobs> dynLabels;
+    juce::Label dynNowLabel;
+    std::unique_ptr<ControlStyle::ButtonAttachment> bandDynAttachment;
+    std::array<std::unique_ptr<ControlStyle::SliderAttachment>, numDynKnobs> dynAttachments;
+    juce::Rectangle<int> dynColumnArea;
 };
 
 //==============================================================================

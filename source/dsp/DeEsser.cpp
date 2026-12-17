@@ -2,31 +2,17 @@
 
 #include <cmath>
 
-#include "Compressor.h"
 
 namespace
 {
-    float timeCoefficient (double sampleRate, double seconds) noexcept
-    {
-        return (float) std::exp (-1.0 / (seconds * sampleRate));
-    }
-
-    constexpr float silenceDb = -100.0f;
+    constexpr float silenceDb = DynamicBand::silenceDb;
 }
 
 ToneEQ::Coefficients DeEsser::designBandPass (double sampleRate, double frequencyHz, double q)
 {
-    const double f = juce::jlimit (10.0, sampleRate * 0.45, frequencyHz);
-    const double w0 = juce::MathConstants<double>::twoPi * f / sampleRate;
-    const double alpha = std::sin (w0) / (2.0 * q);
-    const double a0 = 1.0 + alpha;
-
+    const auto d = DynamicBand::designBandPass (sampleRate, frequencyHz, q);
     ToneEQ::Coefficients c;
-    c.b0 = alpha / a0;
-    c.b1 = 0.0;
-    c.b2 = -alpha / a0;
-    c.a1 = -2.0 * std::cos (w0) / a0;
-    c.a2 = (1.0 - alpha) / a0;
+    c.b0 = d.b0; c.b1 = d.b1; c.b2 = d.b2; c.a1 = d.a1; c.a2 = d.a2;
     return c;
 }
 
@@ -39,9 +25,9 @@ void DeEsser::prepare (double newSampleRate)
     splitAmount.reset (sampleRate, 0.02);
     amount.reset (sampleRate, 0.02);
 
-    envelopeReleaseCoeff = timeCoefficient (sampleRate, 0.010);
-    attackCoeff = timeCoefficient (sampleRate, 0.001);
-    releaseCoeff = timeCoefficient (sampleRate, 0.050);
+    detector.prepare (sampleRate);
+    attackCoeff = DynamicBand::timeCoefficient (sampleRate, 0.001);
+    releaseCoeff = DynamicBand::timeCoefficient (sampleRate, 0.050);
     reset();
 }
 
@@ -54,10 +40,8 @@ void DeEsser::reset()
     amount.setCurrentAndTargetValue (target.on ? 1.0f : 0.0f);
     active = target.on;
 
-    detectorState = {};
+    detector.reset();
     splitState = {};
-    envelope = 0.0f;
-    smoothedReductionDb = 0.0f;
     updateCoefficients();
 
     publishedReductionDb.store (0.0f, std::memory_order_relaxed);
@@ -68,7 +52,7 @@ void DeEsser::updateCoefficients() noexcept
 {
     coefficientFrequencyHz = frequency.getCurrentValue();
     const double f = coefficientFrequencyHz;
-    detectorCoefficients = designBandPass (sampleRate, f, detectorQ);
+    detector.setDetectorBand (f, detectorQ);
     splitCoefficients = designBandPass (sampleRate, f, splitBandQ);
 }
 
@@ -79,9 +63,8 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
     if (! active && target.on)
     {
         active = true;
-        detectorState = {};
+        detector.reset();
         splitState = {};
-        envelope = smoothedReductionDb = 0.0f;
         amount.setCurrentAndTargetValue (0.0f);
         frequency.setCurrentAndTargetValue (target.frequencyHz);
         thresholdDb.setCurrentAndTargetValue (target.thresholdDb);
@@ -114,40 +97,22 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
         frequency.getNextValue();
 
         // Detector: 4th-order band-pass, stereo-linked peak envelope.
-        float linked = 0.0f;
-        double splitBand[maxChannels] { 0.0, 0.0 };
-
-        for (int ch = 0; ch < numChannels; ++ch)
-        {
-            const double x = channels[ch][i];
-            auto& st = detectorState[(size_t) ch];
-            const double band = run (detectorCoefficients, st[1], run (detectorCoefficients, st[0], x));
-            linked = juce::jmax (linked, (float) std::abs (band));
-            splitBand[ch] = run (splitCoefficients, splitState[(size_t) ch], x);
-        }
-
-        envelope = juce::jmax (linked, envelope * envelopeReleaseCoeff);
-        const float levelDb = envelope > 1.0e-5f ? 20.0f * std::log10 (envelope) : silenceDb;
+        const float levelDb = detector.detect (channels, numChannels, i);
         blockMaxDetectorDb = juce::jmax (blockMaxDetectorDb, levelDb);
+
+        double splitBand[maxChannels] { 0.0, 0.0 };
+        for (int ch = 0; ch < numChannels; ++ch)
+            splitBand[ch] = run (splitCoefficients, splitState[(size_t) ch], channels[ch][i]);
 
         const float currentThreshold = thresholdDb.getNextValue();
         const float currentRange = rangeDb.getNextValue();
         const float currentSplit = splitAmount.getNextValue();
         const float currentAmount = amount.getNextValue();
 
-        float wanted = 0.0f;
-
-        if (currentRange > 0.0f)
-        {
-            const float over = levelDb - Compressor::gainComputerDb (levelDb, currentThreshold, ratio, kneeDb);
-            wanted = juce::jlimit (0.0f, currentRange, over);
-        }
-
-        const float coeff = wanted > smoothedReductionDb ? attackCoeff : releaseCoeff;
-        smoothedReductionDb = coeff * smoothedReductionDb + (1.0f - coeff) * wanted;
-
-        if (juce::exactlyEqual (wanted, 0.0f) && smoothedReductionDb < 1.0e-6f)
-            smoothedReductionDb = 0.0f;
+        const float wanted = currentRange > 0.0f
+                               ? DynamicBand::changeDb (levelDb, currentThreshold, currentRange, ratio, kneeDb)
+                               : 0.0f;
+        const float smoothedReductionDb = detector.smooth (wanted, attackCoeff, releaseCoeff);
 
         const float reduction = smoothedReductionDb * currentAmount;
         blockMaxReduction = juce::jmax (blockMaxReduction, reduction);

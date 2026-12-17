@@ -156,6 +156,10 @@ void ToneEQ::prepare (double newSampleRate, int)
         band.freq.reset (sampleRate, glideSeconds);
         band.gain.reset (sampleRate, glideSeconds);
         band.q.reset (sampleRate, glideSeconds);
+        band.detector.prepare (sampleRate);
+        band.dynAmount.reset (sampleRate, glideSeconds);
+        band.dynThreshold.reset (sampleRate, glideSeconds);
+        band.dynRange.reset (sampleRate, glideSeconds);
     }
 
     for (auto* pass : { &highPass, &lowPass })
@@ -179,7 +183,20 @@ void ToneEQ::reset()
         band.q.setCurrentAndTargetValue (t.q);
         band.gain.setCurrentAndTargetValue ((target.toneOn && t.on) ? t.gainDb : 0.0f);
         band.state = {};
-        band.active = ! juce::exactlyEqual (band.gain.getCurrentValue(), 0.0f);
+
+        const bool dynWanted = target.toneOn && t.on && t.dynamic;
+        band.dynAmount.setCurrentAndTargetValue (dynWanted ? 1.0f : 0.0f);
+        band.dynThreshold.setCurrentAndTargetValue (t.dynThresholdDb);
+        band.dynRange.setCurrentAndTargetValue (t.dynRangeDb);
+        band.dynAttackCoeff = DynamicBand::timeCoefficient (sampleRate, t.dynAttackMs * 0.001);
+        band.dynReleaseCoeff = DynamicBand::timeCoefficient (sampleRate, t.dynReleaseMs * 0.001);
+        band.detector.reset();
+        band.detector.setDetectorBand (t.freqHz, detectorQFor (t.type, t.q));
+        band.appliedDynamicDb = 0.0f;
+        band.dynRunning = dynWanted;
+        publishedDynamicDb[i].store (0.0f, std::memory_order_relaxed);
+
+        band.active = band.dynRunning || ! juce::exactlyEqual (band.gain.getCurrentValue(), 0.0f);
     }
 
     auto resetPass = [this] (PassRuntime& pass, bool on, float freqHz, Params::EqSlope slope)
@@ -194,6 +211,8 @@ void ToneEQ::reset()
     resetPass (highPass, target.hpOn, target.hpFreqHz, target.hpSlope);
     resetPass (lowPass, target.lpOn, target.lpFreqHz, target.lpSlope);
     updateCoefficients();
+    gridPhase = 0;
+    coefficientsNeedUpdate = true;
 }
 
 void ToneEQ::updateTargets() noexcept
@@ -219,6 +238,7 @@ void ToneEQ::updateTargets() noexcept
             {
                 band.active = true;
                 band.gain.setCurrentAndTargetValue (0.0f);
+                coefficientsNeedUpdate = true;
             }
         }
         else
@@ -228,6 +248,21 @@ void ToneEQ::updateTargets() noexcept
         }
 
         band.gain.setTargetValue (wantedGain);
+
+        // Dynamic (M10).
+        const bool dynWanted = target.toneOn && t.on && sameType && t.dynamic;
+
+        if (dynWanted && ! band.dynRunning)
+            startDynamic (band, t);
+
+        if (band.dynRunning)
+        {
+            band.dynAmount.setTargetValue (dynWanted ? 1.0f : 0.0f);
+            band.dynThreshold.setTargetValue (t.dynThresholdDb);
+            band.dynRange.setTargetValue (juce::jlimit (-Params::eqDynRangeMaxDb, Params::eqDynRangeMaxDb, t.dynRangeDb));
+            band.dynAttackCoeff = DynamicBand::timeCoefficient (sampleRate, juce::jmax (0.05f, t.dynAttackMs) * 0.001);
+            band.dynReleaseCoeff = DynamicBand::timeCoefficient (sampleRate, juce::jmax (1.0f, t.dynReleaseMs) * 0.001);
+        }
     }
 
     auto updatePass = [this] (PassRuntime& pass, bool on, float freqHz, Params::EqSlope slope)
@@ -249,6 +284,7 @@ void ToneEQ::updateTargets() noexcept
                 pass.active = true;
                 pass.state = {};
                 pass.amount.setCurrentAndTargetValue (0.0f);
+                coefficientsNeedUpdate = true;
             }
         }
         else
@@ -263,12 +299,89 @@ void ToneEQ::updateTargets() noexcept
     updatePass (lowPass, target.lpOn, target.lpFreqHz, target.lpSlope);
 }
 
-void ToneEQ::updateCoefficients() noexcept
+double ToneEQ::detectorQFor (Params::EqBandType type, double bandQ) noexcept
+{
+    if (type == Params::EqBandType::Bell)
+        return juce::jlimit ((double) Params::eqDynDetectorQMin, (double) Params::eqDynDetectorQMax, bandQ);
+
+    return Params::eqDynShelfDetectorQ;
+}
+
+void ToneEQ::startDynamic (BandRuntime& band, const Settings::Band& t) noexcept
+{
+    if (! band.active)
+    {
+        band.active = true;
+        band.state = {};
+        band.gain.setCurrentAndTargetValue (0.0f);
+    }
+
+    band.dynRunning = true;
+    coefficientsNeedUpdate = true;
+    band.detector.reset();
+    band.detector.setDetectorBand (band.freq.getCurrentValue(), detectorQFor (band.type, band.q.getCurrentValue()));
+    band.dynAmount.setCurrentAndTargetValue (0.0f); // glides in
+    band.dynThreshold.setCurrentAndTargetValue (t.dynThresholdDb);
+    band.dynRange.setCurrentAndTargetValue (juce::jlimit (-Params::eqDynRangeMaxDb, Params::eqDynRangeMaxDb, t.dynRangeDb));
+    band.appliedDynamicDb = 0.0f;
+}
+
+void ToneEQ::runDynamic (BandRuntime& band, float* const* channels, int numChannels, int start, int count) noexcept
+{
+    // The detector follows the band's own (gliding) frequency and Q.
+    const double wantedF = band.freq.getCurrentValue();
+    const double wantedQ = detectorQFor (band.type, band.q.getCurrentValue());
+    if (! juce::exactlyEqual (wantedF, band.detector.getDetectorFrequency())
+        || ! juce::exactlyEqual (wantedQ, band.detector.getDetectorQ()))
+        band.detector.setDetectorBand (wantedF, wantedQ);
+
+    // How far into its range the band is (0..1), smoothed with the band's
+    // attack and release. Working in a fraction of the range keeps the gain
+    // continuous while Range itself is moved, even through 0 dB.
+    constexpr float unlimited = 200.0f;
+    float fraction = band.detector.getSmoothedDb();
+    float range = band.dynRange.getCurrentValue();
+
+    for (int i = 0; i < count; ++i)
+    {
+        const float levelDb = band.detector.detect (channels, numChannels, start + i);
+        const float thresholdDb = band.dynThreshold.getNextValue();
+        range = band.dynRange.getNextValue();
+
+        const float over = DynamicBand::changeDb (levelDb, thresholdDb, unlimited, Params::eqDynRatio, Params::eqDynKneeDb);
+        const float absRange = std::abs (range);
+        const float wanted = absRange > 1.0e-4f ? juce::jmin (1.0f, over / absRange) : (over > 0.0f ? 1.0f : 0.0f);
+        fraction = band.detector.smooth (wanted, band.dynAttackCoeff, band.dynReleaseCoeff);
+    }
+
+    const float amount = band.dynAmount.skip (count);
+    band.appliedDynamicDb = amount * range * fraction;
+
+    if (! band.dynAmount.isSmoothing() && amount <= 0.0f)
+    {
+        band.dynRunning = false;
+        band.appliedDynamicDb = 0.0f;
+        band.detector.reset();
+    }
+}
+
+void ToneEQ::updateCoefficients (bool dynamicBandsOnly) noexcept
 {
     for (auto& band : bands)
-        if (band.active)
-            band.coefficients = designBand (band.type, sampleRate, band.freq.getCurrentValue(),
-                                            band.gain.getCurrentValue(), band.q.getCurrentValue());
+    {
+        if (! band.active || (dynamicBandsOnly && ! band.dynRunning))
+            continue;
+
+        // A static band uses exactly its set gain (bit-identical to M6).
+        const float gainDb = band.dynRunning
+                               ? juce::jlimit (-Params::eqDynTotalGainLimitDb, Params::eqDynTotalGainLimitDb,
+                                               band.gain.getCurrentValue() + band.appliedDynamicDb)
+                               : band.gain.getCurrentValue();
+        band.coefficients = designBand (band.type, sampleRate, band.freq.getCurrentValue(), gainDb, band.q.getCurrentValue());
+    }
+
+    if (dynamicBandsOnly)
+        return;
 
     for (int p = 0; p < 2; ++p)
     {
@@ -334,10 +447,35 @@ void ToneEQ::process (float* const* channels, int numChannels, int numSamples) n
     numChannels = juce::jmin (numChannels, maxChannels);
     updateTargets();
 
-    for (int start = 0; start < numSamples; start += coefficientInterval)
+    for (int start = 0, count = 0; start < numSamples; start += count)
     {
-        const int count = juce::jmin (coefficientInterval, numSamples - start);
-        updateCoefficients();
+        // While any band is dynamic the grid is every 4 samples (dynamic
+        // bands only; the other bands keep their 16-sample updates).
+        bool anyDynamic = false;
+        for (const auto& band : bands)
+            anyDynamic = anyDynamic || band.dynRunning;
+        const int step = anyDynamic ? dynamicCoefficientInterval : coefficientInterval;
+        count = juce::jmin (step - gridPhase % step, numSamples - start);
+
+        // Coefficients follow the dynamic gain measured up to this grid
+        // point (at most 16 samples behind), so the result is the same for
+        // any buffer size.
+        if (gridPhase == 0 || coefficientsNeedUpdate)
+        {
+            updateCoefficients();
+            coefficientsNeedUpdate = false;
+        }
+        else if (anyDynamic && gridPhase % dynamicCoefficientInterval == 0)
+        {
+            updateCoefficients (true);
+        }
+        gridPhase = (gridPhase + count) % coefficientInterval;
+
+        // Dynamic bands listen to the EQ's input: this chunk has not been
+        // filtered yet, so every detector hears the same unprocessed signal.
+        for (auto& band : bands)
+            if (band.dynRunning)
+                runDynamic (band, channels, numChannels, start, count);
 
         for (auto& band : bands)
         {
@@ -359,7 +497,7 @@ void ToneEQ::process (float* const* channels, int numChannels, int numSamples) n
 
             // At 0 dB the band is a pure pass-through; once its filter memory
             // has died away it is switched off and skipped (bit-exact).
-            if (! band.gain.isSmoothing() && juce::exactlyEqual (band.gain.getCurrentValue(), 0.0f)
+            if (! band.dynRunning && ! band.gain.isSmoothing() && juce::exactlyEqual (band.gain.getCurrentValue(), 0.0f)
                 && juce::exactlyEqual (band.gain.getTargetValue(), 0.0f))
             {
                 bool settled = true;
@@ -387,4 +525,7 @@ void ToneEQ::process (float* const* channels, int numChannels, int numSamples) n
         if (start + count < numSamples)
             updateTargets(); // pick up type/slope switches inside long blocks
     }
+
+    for (size_t b = 0; b < bands.size(); ++b)
+        publishedDynamicDb[b].store (bands[b].appliedDynamicDb, std::memory_order_relaxed);
 }

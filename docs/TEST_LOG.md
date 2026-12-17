@@ -301,3 +301,27 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - "Key and scale picker" tests: all pass. Old scale numbers unchanged; Harmonic Minor (A) = A B C D E F G#, Harmonic Major (C) = C D E F G Ab B; key and scale clicks set the parameters; automation moves the picker; Custom grid toggles notes and never changes the key; Flats changes names (G# to Ab) and the strip summary ("Ab Min") with 0 parameters and 0 audio samples changed; Flats is saved and restored on reload.
 - Quantiser "nearest note" test now covers all 10 scales: 0 wrong.
 - Screenshots of Pitch Quick, Studio and Custom reviewed.
+
+## M10 — Dynamic EQ, local Linux (Release, 48 kHz)
+
+- "Dynamic EQ - M10": all pass. Full suite 140 test groups, exit 0. pluginval strictness 5 on the VST3: SUCCESS.
+- **Dynamic off = static band:** five bands with odd dynamic settings but Dynamic off are bit-identical to plain static bands. The same holds in the whole plugin. The default EQ is still a bit-exact pass-through.
+- **Below the threshold:** a dynamic band is bit-identical to the static band.
+- **Static curve (threshold −30, range −6, 2 kHz):**
+
+  | Input (dBFS) | −60 | −36 | −33.5 | −32 | −30 | −28 | −26 | −24 | −18 | −6 | −1 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | Change (dB) | 0.00 | 0.00 | 0.00 | −0.06 | −0.55 | −1.54 | −2.98 | −4.48 | −6.00 | −6.00 | −6.00 |
+
+  The deepest cut is −6.00 dB, and the published value matches the measured one.
+- **Boost:** Range +6 gives +6 dB above the threshold and 0 below.
+- **Only its own region triggers it:** a loud 200 Hz tone changes a 4 kHz band by 0.000 dB. A loud 4 kHz tone is cut −6.00 dB, while 200 Hz moves −0.016 dB.
+- **Timing at 10 ms / 150 ms:**
+  - −3.77 dB at 10 ms and −5.70 dB at 30 ms after a loud note starts.
+  - −3.59 dB at 100 ms and −0.009 dB at 1 s after it ends.
+- **Never past the range:** fastest attack on noise bursts reaches −12.000 dB at range −12 and +9.000 dB at range +9.
+- **No clicks:** toggling Dynamic on a loud tone gives a second difference of 0.0481, against 0.0484 for a clean sine. A sudden loud entry gives 0.0383, against 0.0341 for the input.
+- **Buffer size:** 512- and 37-sample buffers give identical output.
+- **Latency:** 1109 and 2109 samples with all five bands dynamic. An impulse arrives at the reported latency.
+- **UI:** the band panel's Dynamic switch and its 4 knobs are the selected band's parameters. The graph shows the engine's live gain: engine −6.00 dB, graph −6.00 dB, panel "Now −6.0 dB". The Tone tab reads "Dyn 1". Screenshot reviewed.
+- **CPU:** Tone with five dynamic bands uses 1.03% of one core. The M6 static figures are unchanged (Tone 0.46%, Comp 0.27%, De-Ess 0.25%).

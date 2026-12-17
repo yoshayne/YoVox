@@ -118,6 +118,8 @@ public:
 
     // Width (M9): left/right correlation of the Width output (+1 = mono).
     float getWidthCorrelation() const noexcept { return width.getCorrelation(); }
+    // M10: a Tone band's live dynamic gain change in dB (0 when static).
+    float getEqDynamicGainDb (int band) const noexcept { return toneEq.getDynamicGainDb (band); }
 
     // M8: the compressor settings the engine is really using after the
     // Easy macro and Quick Compression intensity (for the Quick note and
@@ -227,6 +229,11 @@ private:
         std::atomic<float>* freq = nullptr;
         std::atomic<float>* gain = nullptr;
         std::atomic<float>* q = nullptr;
+        std::atomic<float>* dyn = nullptr;        // M10
+        std::atomic<float>* dynThresh = nullptr;
+        std::atomic<float>* dynRange = nullptr;
+        std::atomic<float>* dynAttack = nullptr;
+        std::atomic<float>* dynRelease = nullptr;
     };
     std::array<EqBandParams, Params::numEqBands> eqBandParams {};
 

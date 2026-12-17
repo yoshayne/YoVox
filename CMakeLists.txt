@@ -57,6 +57,7 @@ target_sources(YoVox
         source/dsp/ToneEQ.cpp
         source/dsp/Compressor.cpp
         source/dsp/DeEsser.cpp
+        source/dsp/DynamicBand.cpp
         source/dsp/Saturator.cpp
         source/dsp/Exciter.cpp
         source/dsp/Width.cpp

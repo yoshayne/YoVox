@@ -493,6 +493,24 @@ namespace Params
     constexpr float dblWanderMs = 0.6f;
     constexpr float dblWanderHzLeft = 0.13f, dblWanderHzRight = 0.21f;
 
+    // --- Dynamic EQ bands (M10; SPEC_DSP.md 1.10, 6.12) -----------------------
+    // Each Tone band can become dynamic: its gain then moves with the level in
+    // its own frequency region. Below the threshold the band is exactly its
+    // set gain; above it the gain moves by up to Range (negative = cut,
+    // positive = boost) at a fixed 4:1 slope with a 6 dB soft knee, the same
+    // curve as the de-esser. IDs are eqB{n}Dyn / DynThresh / DynRange /
+    // DynAttack / DynRelease. Dynamic off (the default) is the static M6 band.
+    constexpr float eqDynThreshMinDb = -60.0f, eqDynThreshMaxDb = 0.0f, eqDynThreshDefaultDb = -24.0f;
+    constexpr float eqDynRangeMaxDb = 18.0f, eqDynRangeDefaultDb = -6.0f;
+    constexpr float eqDynAttackMinMs = 0.5f, eqDynAttackMaxMs = 200.0f, eqDynAttackDefaultMs = 10.0f;
+    constexpr float eqDynReleaseMinMs = 10.0f, eqDynReleaseMaxMs = 2000.0f, eqDynReleaseDefaultMs = 150.0f;
+    constexpr float eqDynRatio = 4.0f, eqDynKneeDb = 6.0f;
+    // Bell detectors use the band's own Q (kept within these limits); shelf
+    // detectors listen to a fixed one-octave-wide region at the shelf frequency.
+    constexpr float eqDynDetectorQMin = 0.5f, eqDynDetectorQMax = 6.0f, eqDynShelfDetectorQ = 1.4f;
+    // The band's total gain (set gain + dynamic change) is kept within this.
+    constexpr float eqDynTotalGainLimitDb = 30.0f;
+
     // --- Output safety limiter (SPEC_DSP.md 1.1, 6.9) -------------------------
     static const juce::String limiterOn { "limiterOn" };
     constexpr float limiterCeilingDb = -0.3f;
@@ -726,6 +744,17 @@ namespace Params
         addSkewedFloat (dblDetune, "Double Detune", 0.0f, dblDetuneMaxCents, 8.0f, dblDetuneDefaultCents, "cents", 1);
         addSkewedFloat (dblDelay, "Double Delay", dblDelayMinMs, dblDelayMaxMs, 20.0f, dblDelayDefaultMs, "ms", 1);
         addPercentFloat (stereoSpread, "Stereo Spread", stereoSpreadDefault);
+
+        // Dynamic EQ (M10), added at the end so saved projects keep loading.
+        for (int band = 0; band < numEqBands; ++band)
+        {
+            const auto bandName = "Band " + juce::String (band + 1) + " ";
+            addBool (eqBandParamId (band, "Dyn"), bandName + "Dynamic", false);
+            addDbFloat (eqBandParamId (band, "DynThresh"), bandName + "Dyn Threshold", eqDynThreshMinDb, eqDynThreshMaxDb, eqDynThreshDefaultDb);
+            addDbFloat (eqBandParamId (band, "DynRange"), bandName + "Dyn Range", -eqDynRangeMaxDb, eqDynRangeMaxDb, eqDynRangeDefaultDb);
+            addSkewedFloat (eqBandParamId (band, "DynAttack"), bandName + "Dyn Attack", eqDynAttackMinMs, eqDynAttackMaxMs, 10.0f, eqDynAttackDefaultMs, "ms", 1);
+            addSkewedFloat (eqBandParamId (band, "DynRelease"), bandName + "Dyn Release", eqDynReleaseMinMs, eqDynReleaseMaxMs, 150.0f, eqDynReleaseDefaultMs, "ms", 0);
+        }
 
         return { params.begin(), params.end() };
     }

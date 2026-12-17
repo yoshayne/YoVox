@@ -46,11 +46,18 @@ public:
     float yToGain (float y) const noexcept;
     juce::Point<float> getBandNodePosition (int band) const;
 
+    // M10: the live dynamic gain change (dB) the graph is showing for a
+    // band, as published by the audio engine. 0 for a static band.
+    float getShownDynamicGainDb (int band) const noexcept { return shownDynamicDb[(size_t) juce::jlimit (0, Params::numEqBands - 1, band)]; }
+    bool isShowingLiveCurve() const noexcept { return ! liveCurvePath.isEmpty(); }
+
 private:
     enum class DragTarget { none, band, highPass, lowPass };
 
     void timerCallback() override;
     void rebuildCurve();
+    juce::Path buildCurve (const ToneEQ::Settings&) const;
+    bool updateDynamicGains();
     void updateAnalyzerFeed();
     float displayRangeDb() const;
     bool analyzerWanted() const;
@@ -65,6 +72,8 @@ private:
 
     ToneEQ::Settings settings;
     juce::Path curvePath;
+    juce::Path liveCurvePath;   // M10: the curve with every dynamic band's live gain
+    std::array<float, Params::numEqBands> shownDynamicDb {};
     juce::Path analyzerPath;
     SpectrumAnalyzer analyzer;
     float rangeInUse = 18.0f;

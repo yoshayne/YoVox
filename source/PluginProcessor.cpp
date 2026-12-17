@@ -81,6 +81,11 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
         bp.freq = param (Params::eqBandParamId (b, "Freq"));
         bp.gain = param (Params::eqBandParamId (b, "Gain"));
         bp.q    = param (Params::eqBandParamId (b, "Q"));
+        bp.dyn        = param (Params::eqBandParamId (b, "Dyn"));
+        bp.dynThresh  = param (Params::eqBandParamId (b, "DynThresh"));
+        bp.dynRange   = param (Params::eqBandParamId (b, "DynRange"));
+        bp.dynAttack  = param (Params::eqBandParamId (b, "DynAttack"));
+        bp.dynRelease = param (Params::eqBandParamId (b, "DynRelease"));
     }
 
     compThreshParam      = param (Params::compThresh);
@@ -470,6 +475,11 @@ ToneEQ::Settings YoVoxAudioProcessor::readToneSettings() const noexcept
         band.freqHz = bp.freq->load();
         band.gainDb = bp.gain->load();
         band.q      = bp.q->load();
+        band.dynamic        = bp.dyn->load() > 0.5f;
+        band.dynThresholdDb = bp.dynThresh->load();
+        band.dynRangeDb     = bp.dynRange->load();
+        band.dynAttackMs    = bp.dynAttack->load();
+        band.dynReleaseMs   = bp.dynRelease->load();
     }
 
     return t;

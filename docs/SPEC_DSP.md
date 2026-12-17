@@ -54,7 +54,7 @@ After Saturate, before Space. Final IDs (built in M9):
 - The planned `widthMix` was dropped: `dblAmount` already sets how much of the copies is heard, and the lead is never changed, so a separate mix would duplicate it (ground rule 1).
 
 ### 1.10 Dynamic EQ bands (M10; added 2026-12-16)
-Per Tone band n = 1..5: `eqB{n}Dyn` (on/off, default off), `eqB{n}DynThresh`, `eqB{n}DynRange` (max cut or boost, dB), `eqB{n}DynAttack`, `eqB{n}DynRelease`. With `eqB{n}Dyn` off the band is exactly the static M6 band. Planned IDs; finalise at the milestone.
+Per Tone band n = 1..5 (final IDs, M10): `eqB{n}Dyn` (on/off, default off), `eqB{n}DynThresh` (−60..0 dBFS, default −24), `eqB{n}DynRange` (−18..+18 dB, default −6; negative cuts, positive boosts), `eqB{n}DynAttack` (0.5..200 ms, default 10), `eqB{n}DynRelease` (10..2000 ms, default 150). Appended at the end of the parameter list. With `eqB{n}Dyn` off the band is exactly the static M6 band.
 
 Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `saturateOn`, `spaceOn`, plus `cleanupOn` and `widthOn` from M8/M9). New parameters are only ever added, never renamed, so saved projects keep loading. All audio parameters are automatable.
 
@@ -186,7 +186,12 @@ Zero latency. Built from the centre of the input, (L+R)/2.
 - **Correlation meter.** The left/right correlation of the output (0.3 s average) is published for the mono-safety meter.
 
 ### 6.12 Dynamic EQ (M10)
-A band switched to dynamic changes its gain with the level in its own frequency region: the detector is a band-pass at the band's frequency (as in the de-esser), and the gain moves toward the band's set gain or by up to its range when the detector passes the threshold, with attack/release smoothing. Reuse the de-esser's band detector and the EQ's smoothed coefficient updates (no zipper noise). The Studio graph shows the live dynamic gain published by the audio thread. Automatic resonance suppression is v1.1.
+A band switched to dynamic changes its gain with the level in its own frequency region. Built in M10:
+- **Detector:** the shared `DynamicBand` engine (`dsp/DynamicBand.*`), which the de-esser also uses: a 4th-order band-pass at the band's (gliding) frequency, stereo-linked peak envelope with a 10 ms release. Bells listen with their own Q (kept within 0.5..6); shelves listen to a fixed region (Q 1.4) at the shelf frequency. The detector hears the EQ's input, so bands never react to each other.
+- **Gain law:** below the threshold the band is exactly its set gain. Above it the change rises at 4:1 with a 6 dB soft knee (the de-esser's curve) and stops at Range. It is smoothed as a fraction of the range, with the band's attack and release, so moving Range (even through 0 dB) never jumps. Total gain is kept within ±30 dB.
+- **Applying it:** through the EQ's own coefficient updates. These sit on a fixed grid that continues across blocks: every 16 samples, and every 4 samples for dynamic bands while any band is dynamic. So any buffer size gives the same output, and fast attacks don't step audibly. Coefficients use the level measured up to each grid point (at most 4 samples behind). Switching Dynamic on or off glides over 30 ms.
+- **Display:** the engine publishes each band's live change once per block; the Studio graph draws the live curve and a marker from the set gain to the live gain, and the band panel reads "Now −3.2 dB".
+Automatic resonance suppression is v1.1.
 
 ### 6.9 Output
 Output gain and optional brickwall safety limiter with short lookahead (counted in constant latency). Publish input, output, and gain-reduction meters via lock-free paths.

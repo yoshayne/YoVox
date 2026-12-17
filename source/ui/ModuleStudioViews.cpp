@@ -198,6 +198,24 @@ ToneStudioView::ToneStudioView (YoVoxAudioProcessor& p) : processor (p), graph (
     ControlStyle::knob (*this, bandQ, bandQLabel, "Q");
     bandGain.setDoubleClickReturnValue (true, 0.0);
 
+    // Dynamic (M10): the band's gain moves with the level around its own
+    // frequency. Below Threshold it is the set gain; above it the gain moves
+    // by up to Range (negative cuts, positive boosts).
+    ControlStyle::toggle (*this, bandDynButton, "Dynamic");
+    bandDynButton.setTooltip ("Make this band react to the voice: it only cuts (or boosts) when the level near its frequency goes above the threshold.");
+    const char* dynNames[] = { "Threshold", "Range", "Attack", "Release" };
+    for (int k = 0; k < numDynKnobs; ++k)
+        ControlStyle::knob (*this, dynKnobs[(size_t) k], dynLabels[(size_t) k], dynNames[k]);
+    dynKnobs[dynThresh].setTooltip ("The band only moves when the level near its frequency is above this.");
+    dynKnobs[dynRange].setTooltip ("The most the band moves: negative = cut, positive = boost.");
+    dynKnobs[dynAttack].setTooltip ("How fast the band reacts.");
+    dynKnobs[dynRelease].setTooltip ("How fast the band returns to its set gain.");
+    dynKnobs[dynRange].setDoubleClickReturnValue (true, Params::eqDynRangeDefaultDb);
+    dynNowLabel.setJustificationType (juce::Justification::centred);
+    dynNowLabel.setFont (juce::Font (juce::FontOptions (13.0f)));
+    dynNowLabel.setColour (juce::Label::textColourId, YoVoxColours::gold);
+    addAndMakeVisible (dynNowLabel);
+
     selectBand (0);
     startTimerHz (10);
 }
@@ -218,6 +236,9 @@ void ToneStudioView::selectBand (int band)
     bandFreqAttachment.reset();
     bandGainAttachment.reset();
     bandQAttachment.reset();
+    bandDynAttachment.reset();
+    for (auto& a : dynAttachments)
+        a.reset();
 
     auto& apvts = processor.apvts;
     bandOnAttachment   = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqBandParamId (band, "On"), bandOnButton);
@@ -225,6 +246,10 @@ void ToneStudioView::selectBand (int band)
     bandFreqAttachment = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Freq"), bandFreq);
     bandGainAttachment = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Gain"), bandGain);
     bandQAttachment    = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, "Q"), bandQ);
+    bandDynAttachment  = std::make_unique<ControlStyle::ButtonAttachment> (apvts, Params::eqBandParamId (band, "Dyn"), bandDynButton);
+    const char* dynSuffixes[] = { "DynThresh", "DynRange", "DynAttack", "DynRelease" };
+    for (int k = 0; k < numDynKnobs; ++k)
+        dynAttachments[(size_t) k] = std::make_unique<ControlStyle::SliderAttachment> (apvts, Params::eqBandParamId (band, dynSuffixes[k]), dynKnobs[(size_t) k]);
 
     bandTitle.setText ("Band " + juce::String (band + 1), juce::dontSendNotification);
     timerCallback();
@@ -256,6 +281,22 @@ void ToneStudioView::timerCallback()
     const auto type = static_cast<Params::EqBandType> ((int) std::round (paramValue (processor, Params::eqBandParamId (selectedBand, "Type"))));
     bandQLabel.setText (type == Params::EqBandType::Bell ? "Q" : "Slope", juce::dontSendNotification);
 
+    // Dynamic: the knobs only matter while Dynamic is on; the "Now" line is
+    // the engine's live change for this band.
+    const bool dynOn = bandDynButton.getToggleState();
+    for (auto& k : dynKnobs)
+        k.setEnabled (dynOn);
+    if (dynOn)
+    {
+        const float now = processor.getEqDynamicGainDb (selectedBand);
+        const float shown = std::abs (now) < 0.05f ? 0.0f : now;
+        dynNowLabel.setText ("Now " + juce::String (shown > 0.0f ? "+" : "") + juce::String (shown, 1) + " dB", juce::dontSendNotification);
+    }
+    else
+    {
+        dynNowLabel.setText ("Static band", juce::dontSendNotification);
+    }
+
     hpFreq.setEnabled (hpButton.getToggleState());
     hpSlope.setEnabled (hpButton.getToggleState());
     lpFreq.setEnabled (lpButton.getToggleState());
@@ -269,6 +310,10 @@ void ToneStudioView::paint (juce::Graphics& g)
     g.fillRoundedRectangle (bandPanelArea.toFloat(), 6.0f);
     g.setColour (YoVoxColours::panelEdge);
     g.drawRoundedRectangle (bandPanelArea.toFloat(), 6.0f, 1.0f);
+
+    // A thin divider between the band controls and the dynamic controls.
+    g.setColour (YoVoxColours::panelEdge);
+    g.drawVerticalLine (dynColumnArea.getX() - 6, (float) dynColumnArea.getY(), (float) dynColumnArea.getBottom());
 }
 
 void ToneStudioView::resized()
@@ -289,11 +334,31 @@ void ToneStudioView::resized()
     addBandButton.setBounds (toolbar.removeFromRight (86).reduced (2, 0));
 
     area.removeFromTop (8);
-    bandPanelArea = area.removeFromRight (180);
+    bandPanelArea = area.removeFromRight (340);
     area.removeFromRight (8);
     graph.setBounds (area);
 
     auto panel = bandPanelArea.reduced (10);
+
+    // Right column: Dynamic switch, then Threshold/Range and Attack/Release.
+    dynColumnArea = panel.removeFromRight (172);
+    panel.removeFromRight (12);
+    {
+        auto col = dynColumnArea;
+        bandDynButton.setBounds (col.removeFromTop (26));
+        col.removeFromTop (6);
+        dynNowLabel.setBounds (col.removeFromBottom (22));
+        const int rowHeight = col.getHeight() / 2;
+        for (int row = 0; row < 2; ++row)
+        {
+            auto r = col.removeFromTop (rowHeight);
+            r.removeFromTop (22);  // knob labels sit above the knobs
+            const int w = r.getWidth() / 2;
+            dynKnobs[(size_t) (row * 2)].setBounds (r.removeFromLeft (w));
+            dynKnobs[(size_t) (row * 2 + 1)].setBounds (r);
+        }
+    }
+
     auto header = panel.removeFromTop (26);
     bandOnButton.setBounds (header.removeFromRight (44));
     bandTitle.setBounds (header);

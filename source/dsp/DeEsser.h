@@ -5,12 +5,13 @@
 
 #include <juce_audio_basics/juce_audio_basics.h>
 
+#include "DynamicBand.h"
 #include "ToneEQ.h"
 
 // De-esser (SPEC_DSP.md 6.6).
 //
-// Detector: a 4th-order band-pass (two cascaded RBJ band-pass sections)
-// centred on dsFreq, stereo-linked. Above dsThresh the reduction rises at a
+// Detector: the shared DynamicBand engine (also used by the M10 dynamic EQ
+// bands): a 4th-order band-pass centred on dsFreq, stereo-linked. Above dsThresh the reduction rises at a
 // fixed 4:1 with a 6 dB soft knee, and is capped at the effective range
 // (dsRange x Quick Intensity, never more than 12 dB) so it can't lisp.
 //
@@ -73,14 +74,12 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> frequency;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> thresholdDb, rangeDb, splitAmount, amount;
 
-    ToneEQ::Coefficients detectorCoefficients, splitCoefficients;
+    DynamicBand detector;
+    ToneEQ::Coefficients splitCoefficients;
     float coefficientFrequencyHz = 0.0f;
-    std::array<std::array<State, 2>, maxChannels> detectorState {};
     std::array<State, maxChannels> splitState {};
 
-    float envelope = 0.0f;
-    float smoothedReductionDb = 0.0f;
-    float envelopeReleaseCoeff = 0.0f, attackCoeff = 0.0f, releaseCoeff = 0.0f;
+    float attackCoeff = 0.0f, releaseCoeff = 0.0f;
     bool active = false;
 
     std::atomic<float> publishedReductionDb { 0.0f };

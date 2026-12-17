@@ -221,6 +221,11 @@ void YoVoxAudioProcessorEditor::updateStripSummaries()
                     if (value (Params::eqBandParamId (b, "On")) > 0.5f && std::abs (value (Params::eqBandParamId (b, "Gain"))) > 0.05f)
                         ++moved;
                 if (moved > 0) parts.add (juce::String (moved) + (moved == 1 ? " band" : " bands"));
+                int dynamicBands = 0;
+                for (int b = 0; b < Params::numEqBands; ++b)
+                    if (value (Params::eqBandParamId (b, "On")) > 0.5f && value (Params::eqBandParamId (b, "Dyn")) > 0.5f)
+                        ++dynamicBands;
+                if (dynamicBands > 0) parts.add ("Dyn " + juce::String (dynamicBands));
                 if (parts.isEmpty()) parts.add ("Flat");
                 break;
             }

@@ -24,7 +24,7 @@ namespace
             const auto& x = a.bands[i];
             const auto& y = b.bands[i];
             if (x.on != y.on || x.type != y.type || ! eq (x.freqHz, y.freqHz)
-                || ! eq (x.gainDb, y.gainDb) || ! eq (x.q, y.q))
+                || ! eq (x.gainDb, y.gainDb) || ! eq (x.q, y.q) || x.dynamic != y.dynamic)
                 return false;
         }
 
@@ -164,6 +164,9 @@ void EqGraph::timerCallback()
         changed = true;
     }
 
+    if (updateDynamicGains())
+        changed = true;
+
     if (changed)
         rebuildCurve();
 
@@ -193,24 +196,72 @@ void EqGraph::timerCallback()
         repaint();
 }
 
-void EqGraph::rebuildCurve()
+bool EqGraph::updateDynamicGains()
+{
+    // The engine's live change for each dynamic band (CLAUDE.md ground
+    // rule 6: display values come from the engine).
+    bool changed = false;
+
+    for (int b = 0; b < Params::numEqBands; ++b)
+    {
+        const auto& band = settings.bands[(size_t) b];
+        float live = (settings.toneOn && band.on && band.dynamic) ? processor.getEqDynamicGainDb (b) : 0.0f;
+        if (std::abs (live) < 0.01f)
+            live = 0.0f; // back at the set gain
+
+        if (std::abs (live - shownDynamicDb[(size_t) b]) > 0.02f || (juce::exactlyEqual (live, 0.0f) != juce::exactlyEqual (shownDynamicDb[(size_t) b], 0.0f)))
+        {
+            shownDynamicDb[(size_t) b] = live;
+            changed = true;
+        }
+    }
+
+    return changed;
+}
+
+juce::Path EqGraph::buildCurve (const ToneEQ::Settings& s) const
 {
     const auto r = plotArea();
     const double sr = processor.getCurrentSampleRate();
-    curvePath.clear();
+    juce::Path path;
 
     bool first = true;
     for (float x = r.getX(); x <= r.getRight() + 0.5f; x += 1.5f)
     {
-        const double db = ToneEQ::responseDb (settings, xToFrequency (x), sr);
+        const double db = ToneEQ::responseDb (s, xToFrequency (x), sr);
         const float y = juce::jlimit (r.getY(), r.getBottom(), gainToY ((float) db));
 
         if (first)
-            curvePath.startNewSubPath (x, y);
+            path.startNewSubPath (x, y);
         else
-            curvePath.lineTo (x, y);
+            path.lineTo (x, y);
         first = false;
     }
+
+    return path;
+}
+
+void EqGraph::rebuildCurve()
+{
+    curvePath = buildCurve (settings);
+
+    // The live curve: the same response with each dynamic band's current
+    // change added, drawn only while a dynamic band is actually moving.
+    bool anyMoving = false;
+    auto live = settings;
+    for (int b = 0; b < Params::numEqBands; ++b)
+    {
+        if (juce::exactlyEqual (shownDynamicDb[(size_t) b], 0.0f))
+            continue;
+        anyMoving = true;
+        auto& band = live.bands[(size_t) b];
+        band.gainDb = juce::jlimit (-Params::eqDynTotalGainLimitDb, Params::eqDynTotalGainLimitDb, band.gainDb + shownDynamicDb[(size_t) b]);
+    }
+
+    if (anyMoving)
+        liveCurvePath = buildCurve (live);
+    else
+        liveCurvePath.clear();
 }
 
 void EqGraph::paint (juce::Graphics& g)
@@ -283,8 +334,15 @@ void EqGraph::paint (juce::Graphics& g)
     fill.lineTo (r.getX(), gainToY (0.0f));
     fill.closeSubPath();
     g.fillPath (fill);
-    g.setColour (curveColour);
+    g.setColour (liveCurvePath.isEmpty() ? curveColour : curveColour.withAlpha (0.55f));
     g.strokePath (curvePath, juce::PathStrokeType (interactive ? 2.0f : 1.5f));
+
+    // M10: the live curve of the dynamic bands, brighter, over the set curve.
+    if (! liveCurvePath.isEmpty())
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.9f));
+        g.strokePath (liveCurvePath, juce::PathStrokeType (interactive ? 1.6f : 1.2f));
+    }
 
     if (! interactive)
         return;
@@ -311,6 +369,22 @@ void EqGraph::paint (juce::Graphics& g)
 
         const auto c = getBandNodePosition (b);
         const bool selected = b == selectedBand;
+
+        // A dynamic band: a ring marks it, and a line runs from the set gain
+        // to where the engine has the gain right now.
+        if (settings.bands[(size_t) b].dynamic)
+        {
+            const float liveDb = juce::jlimit (-rangeInUse, rangeInUse, settings.bands[(size_t) b].gainDb + shownDynamicDb[(size_t) b]);
+            const juce::Point<float> liveNode { c.x, gainToY (liveDb) };
+            g.setColour (juce::Colours::white.withAlpha (0.85f));
+            if (! juce::exactlyEqual (shownDynamicDb[(size_t) b], 0.0f))
+            {
+                g.drawLine ({ c, liveNode }, 2.0f);
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (liveNode));
+            }
+            g.drawEllipse (juce::Rectangle<float> (nodeRadius * 2.0f + 6.0f, nodeRadius * 2.0f + 6.0f).withCentre (c), 1.0f);
+        }
+
         const auto circle = juce::Rectangle<float> (nodeRadius * 2.0f, nodeRadius * 2.0f).withCentre (c);
 
         g.setColour (selected ? YoVoxColours::gold : YoVoxColours::panel.brighter (0.3f));

@@ -24,6 +24,7 @@ target_sources(YoVoxTests
         ExciterTests.cpp
         WidthTestsM9.cpp
         KeyScalePickerTests.cpp
+        DynamicEqTestsM10.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -33,6 +34,7 @@ target_sources(YoVoxTests
         ../source/dsp/ToneEQ.cpp
         ../source/dsp/Compressor.cpp
         ../source/dsp/DeEsser.cpp
+        ../source/dsp/DynamicBand.cpp
         ../source/dsp/Saturator.cpp
         ../source/dsp/Exciter.cpp
         ../source/dsp/Width.cpp

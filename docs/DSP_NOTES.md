@@ -253,3 +253,14 @@ Shayne asked for a key picker with a sharps/flats choice and showed a reference 
 - **Harmonic Major and Harmonic Minor** were added at the END of the scale list (index 8 and 9, after Custom). The scale parameter stores the index, so old projects keep the scale they had. The quantiser test that checks "nearest allowed note" for every key and scale now also covers these two.
 - **The custom note mask is edited in the key grid** when Scale = Custom, which removes the separate row of 12 small buttons and frees room in the Studio side panel. The 12 `noteMask` parameters are unchanged.
 - In Chromatic the grid is dimmed (the key does nothing there).
+
+## M10 — Dynamic EQ
+
+- **One engine for the de-esser and the dynamic bands.** The de-esser's detector, gain curve and attack/release moved into `dsp/DynamicBand.*`, and the de-esser now uses it. A fingerprint of the de-esser's exact output (two modes, a frequency change mid-stream) was identical before and after the move.
+- **Range is signed:** negative cuts, positive boosts, ±18 dB. Below the threshold the band is exactly its set gain. A test checks this bit for bit, not just "close".
+- **Smoothed as a fraction of the range,** not in dB. Moving Range through 0 dB then can't flip the gain from a cut to a boost in one step.
+- **The detector listens to the EQ's input,** not to the output of the bands before it. Five dynamic bands can't chase each other.
+- **Shelf detectors** use a fixed Q of 1.4 around the shelf frequency. A shelf's own "Q" is its steepness, not a listening width.
+- **Coefficient grid that runs across blocks.** At first the 16-sample update counted from each block's start, so a 37-sample buffer and a 512-sample buffer differed by up to −40 dB with a fast band. Now updates are on one continuous grid and use the level measured up to that point: identical output for any buffer size. While any band is dynamic, the dynamic bands update every 4 samples; at 16 the fastest attack (0.5 ms) stepped by a few dB and the click check failed. Static bands keep their 16-sample updates. With block sizes that are multiples of 16 (every usual host size, 32..2048) the static EQ's update times are exactly the same as in M6. Only odd block sizes see the glide steps land at slightly different samples, and the result then no longer depends on the block size.
+- **Total gain limit ±30 dB** (set gain ±24 plus range ±18 could otherwise reach 42 dB).
+- The graph treats a live change under 0.01 dB as "back at the set gain", so the live curve disappears after release instead of lingering for two seconds at 0.0001 dB.

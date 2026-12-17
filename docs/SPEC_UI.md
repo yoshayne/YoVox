@@ -67,7 +67,7 @@ The detailed workspace. The chain strip stays at the top; the selected module fi
 - **Space Studio:** separate Reverb and Delay panels: tempo sync, decay, size, pre-delay, damping, feedback, filter, mix, optional ping-pong, and ducking amount per effect with a shared release (M7).
 - **Cleanup Studio (M8):** gate threshold/range/release with a level meter and threshold marker; plosive amount and frequency; breath amount and sensitivity; activity readouts from the engine.
 - **Width Studio (M9):** Double, Detune, Delay and Width knobs; a live left/right correlation (mono-safety) meter from the engine. (Built without a separate mix knob: Double is the amount; see SPEC_DSP 1.9.)
-- **Tone Studio dynamic bands (M10):** a Dynamic switch in the band panel with threshold, range, attack and release; the graph shows each dynamic band's live gain from the engine.
+- **Tone Studio dynamic bands (M10):** the band panel has a second column: a Dynamic switch with Threshold, Range, Attack and Release knobs (enabled only while Dynamic is on) and a live "Now −3.2 dB" line from the engine ("Static band" when off). On the graph a dynamic band's node gets an outer ring; while it moves, a white live curve is drawn over the set curve (which dims) with a line and dot from the set gain to the live gain. The Tone tab summary adds "Dyn N". Quick mode is unchanged (its sliders still view the band gains).
 
 Studio provides precise numeric readouts and double-click value entry where practical. All meaningful controls are host-automatable.
 
