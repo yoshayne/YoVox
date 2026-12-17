@@ -314,3 +314,12 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 - **Amp uses first-order anti-derivative anti-aliasing** instead of oversampling, to keep the module at zero latency. The worst alias measured was −64.6 dB.
 - **Telephone's make-up gain was raised from 1.4 to 2.2** after the first test. The narrow band removes most of a voice's low energy, and the effect came out 7.7 dB quieter than dry; it is now −3.8 dB.
 - All values are first-pass starting points, to be tuned by ear.
+
+## M11d — Module preset menus (2026-12-17)
+
+- **Five menus** (Dynamics = Comp + De-Ess, Tone, Saturate, Space, FX), 55 presets, in `source/ModulePresets.*`; the menu is `ui/ModulePresetBar.*`, placed by the editor at the top of the six module panels in both modes.
+- **A preset sets its whole module.** Values it doesn't name go to their defaults. Without that, the same preset would sound different depending on what was set before, and "recall exactly" would fail.
+- **No new parameters and no extra saved state.** The menu works out which preset is loaded by comparing the module's parameters with each preset (within 0.2% of each control's range), a few times a second on the message thread. After any change it shows "Custom".
+- **Picking a preset turns its module on**, so you hear it straight away. It never touches another module, the Easy macros, the intensity macros, Mix, the gains or pitch.
+- **Each change is one host gesture**, so automation write records presets cleanly. Switching needs nothing new in the engine: the existing smoothing and the type fades (compressor style, saturation, reverb and FX types) keep it click-free.
+- Values are first-pass starting points, to be tuned by ear.

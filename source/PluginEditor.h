@@ -12,6 +12,7 @@
 #include "ui/ModuleQuickViews.h"
 #include "ui/ModuleStudioViews.h"
 #include "ui/MeterComponents.h"
+#include "ui/ModulePresetBar.h"
 
 // The Quick/Studio shell (SPEC_UI.md Sections 2 and 4). Every module has a
 // real view in both modes since M7. Quick mode adds the Easy Controls row.
@@ -55,8 +56,9 @@ private:
     juce::Label latencyLabel;
     juce::TextButton modeButton;
 
-    // Inert preset-selector skeleton (SPEC_UI.md Section 4's top bar). Not
-    // wired to anything yet - presets arrive in M11.
+    // Inert full-preset selector skeleton (SPEC_UI.md Section 4's top bar).
+    // Not wired yet: the factory preset library arrives in M12. The
+    // per-module menus (M11d) are modulePresetBar below.
     juce::ComboBox presetBox;
     juce::TextButton presetPrevButton { "<" };
     juce::TextButton presetNextButton { ">" };
@@ -87,6 +89,10 @@ private:
     FxStudioView fxStudioView;
     SpaceStudioView spaceStudioView;
     juce::Rectangle<int> moduleMainArea;
+
+    // Per-module preset menu (M11d) at the top of the Tone, Comp, De-Ess,
+    // Saturate, FX and Space panels; hidden for the other modules.
+    ModulePresetBar modulePresetBar;
 
     EasyControls easyControls;       // Quick mode only
 

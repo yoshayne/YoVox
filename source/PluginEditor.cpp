@@ -12,7 +12,7 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
       pitchControls (p.apvts), pitchNoteView (p), keyboardWidget (p),
       cleanupQuickView (p), toneQuickView (p), compQuickView (p), deEssQuickView (p), saturateQuickView (p), widthQuickView (p), fxQuickView (p), spaceQuickView (p),
       cleanupStudioView (p), toneStudioView (p), compStudioView (p), deEssStudioView (p), saturateStudioView (p), widthStudioView (p), fxStudioView (p), spaceStudioView (p),
-      easyControls (p)
+      modulePresetBar (p.apvts), easyControls (p)
 {
     titleLabel.setText ("YoVox", juce::dontSendNotification);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -71,6 +71,8 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
         addChildComponent (view);
         view->setComponentID (id);
     }
+
+    addChildComponent (modulePresetBar);
 
     easyControls.setComponentID ("easyControls");
     addChildComponent (easyControls);
@@ -346,6 +348,10 @@ void YoVoxAudioProcessorEditor::updateModuleMainArea (Params::ModuleSlot slot)
 
     moduleMainAreaLabel.setVisible (false); // every module has a view since M7
 
+    const auto presetGroup = ModulePresets::groupForSlot (slot);
+    modulePresetBar.setGroup (presetGroup);
+    modulePresetBar.setVisible (presetGroup.has_value());
+
     resized();
 }
 
@@ -410,11 +416,19 @@ void YoVoxAudioProcessorEditor::resized()
     moduleMainArea = area;
     moduleMainAreaLabel.setBounds (moduleMainArea);
 
+    // Modules with a preset menu give its row the top of their panel.
+    auto viewArea = moduleMainArea.reduced (10);
+    if (ModulePresets::groupForSlot (chainStrip.getSelectedModule()).has_value())
+    {
+        modulePresetBar.setBounds (viewArea.removeFromTop (26));
+        viewArea.removeFromTop (6);
+    }
+
     for (auto* view : std::initializer_list<juce::Component*> { &cleanupQuickView, &toneQuickView, &compQuickView, &deEssQuickView,
                                                                  &saturateQuickView, &widthQuickView, &fxQuickView, &spaceQuickView, &cleanupStudioView,
                                                                  &toneStudioView, &compStudioView, &deEssStudioView,
                                                                  &saturateStudioView, &widthStudioView, &fxStudioView, &spaceStudioView })
-        view->setBounds (moduleMainArea.reduced (10));
+        view->setBounds (viewArea);
 
     auto pitchArea = moduleMainArea.reduced (8);
 

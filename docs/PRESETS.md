@@ -44,3 +44,13 @@ Decision (Shayne, 2026-12-16): keep the three "Check" names as they are for now,
 
 - Saturation, reverb, delay, ducking and the limiter arrive in M7; Cleanup in M8; Width in M9. Every preset gets its final settings by ear in M11, once all modules exist.
 - Each preset stores every parameter, the macro positions and the Quick/Studio mode (`SPEC_UI.md` §6).
+
+## Module presets (M11d, built 2026-12-17)
+
+Each module menu's own presets. YoVox's own descriptive words, made up for YoVox; no artist, song, brand or other seller's preset names. They go to the lawyer review with the factory list.
+
+- **Dynamics (Comp + De-Ess):** Start Fresh, Light Touch, Silk Leveler, Velvet Wall, Full Body, Up Front, Punch Lane, Stack Glue, Warm Pressure, Rap Upfront, Soft Ballad, Parallel Squash, S Tamer.
+- **Tone:** Start Fresh, Clean Low End, Mud Cut, Air Lift, Warm Chest, Pop Polish, Rap Presence, Smooth Top (dynamic presence band), Boom Control (dynamic low-mid band), Thin Backing, Dark Vintage.
+- **Saturate:** Start Fresh, Gentle Warmth, Tube Glow, Edge, Thick Harmonics, Vintage Reel, Sparkle, Shine and Grit, Hard Crunch, Lo-Fi Heat.
+- **Space:** Start Fresh, Small Room, Big Room, Ballad Hall, Night Hall, Vocal Plate, Clean Digital, Tight Ambience, Slap Back, Wide Echo, Dream Wash.
+- **FX:** Start Fresh, Soft Chorus, Slow Phase, Phone Call, Walkie Talkie, Old Cassette, Wobble Tape, Dirty Amp, Drift, Section Stack.

@@ -114,6 +114,13 @@ When a macro offsets a control, draw a subtle gold tick on that control's arc at
 
 Factory and user presets store all parameters, macro positions, and `uiMode`. A large original factory library by M12 (Shayne wants well beyond 30), across the categories in §4 and also sorted by genre and vocal part (Lead, Hook, Doubles, Ad-libs, Background). Names and content must be original; see the preset-naming note in `CLAUDE.md`'s open questions.
 
+### 6.1 Module presets (M11d, built 2026-12-17)
+
+A "… presets" menu with < and > buttons sits at the top right of the Tone, Comp, De-Ess, Saturate, FX and Space panels, in both Quick and Studio. Comp and De-Ess share one **Dynamics** menu. There are five menus: Dynamics, Tone, Saturate, Space, FX (55 presets in all; the list is in `docs/PRESETS.md`).
+- A module preset sets **every** parameter of its own module: the values it names, and the defaults for the rest. So it always sounds the same, whatever was set before. It never touches another module, the macros, Mix, the gains or pitch, and it turns its own module on.
+- Each menu starts with **Start Fresh** (the module's defaults). While the module's settings still match a preset, the menu shows its name; after any change it shows **Custom**.
+- Module presets are not stored separately: the project saves the parameters, and the menu recognises the preset from them.
+
 ---
 
 ## 7. Reference mockups

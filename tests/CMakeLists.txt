@@ -28,6 +28,7 @@ target_sources(YoVoxTests
         CompStyleTestsM11.cpp
         CharacterTestsM11.cpp
         FxTestsM11.cpp
+        ModulePresetTestsM11.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
@@ -46,6 +47,7 @@ target_sources(YoVoxTests
         ../source/dsp/Delay.cpp
         ../source/dsp/Space.cpp
         ../source/dsp/Limiter.cpp
+        ../source/ModulePresets.cpp
         ../source/ui/ChainStrip.cpp
         ../source/ui/LivePitchDisplay.cpp
         ../source/ui/PitchControls.cpp
@@ -57,6 +59,7 @@ target_sources(YoVoxTests
         ../source/ui/EqGraph.cpp
         ../source/ui/ModuleQuickViews.cpp
         ../source/ui/ModuleStudioViews.cpp
+        ../source/ui/ModulePresetBar.cpp
 )
 
 # Tests only: lets the view tests run the message loop for a few

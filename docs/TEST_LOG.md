@@ -381,3 +381,20 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Switching effect every 107 ms (with Amount jumping too): largest sample step 0.081 vs 0.083 steady, no clicks; loud input stays bounded. Same output at any buffer size. Latency unchanged (1109 / 2109); FX settings saved with the project.
 - CPU (one core, stereo): Chorus 0.67%, Phaser 0.50%, Telephone 0.30%, Tape 0.50%, Amp 0.56%, Motion 0.27%, Unison 1.90%.
 - Full suite exit 0.
+
+## M11d — Module preset menus, local Linux (Release, 48 kHz)
+
+- 55 presets across five menus (Dynamics 13, Tone 11, Saturate 10, Space 11, FX 10). Every value is in range and belongs to its own module; names unique; the groups don't overlap and leave the global, macro, pitch, cleanup and width controls alone.
+- From a random state, every preset changed only its own module's parameters (plus turning that module on), set every one of them, and was recognised by its menu afterwards. A new instance shows Start Fresh in every menu; moving a control shows Custom.
+- Recall: the same preset gives bit-identical audio whatever was loaded before it (first and last preset of every menu).
+- Latency 1109 / 2109 samples with every preset in both latency modes. Presets survive save and reload.
+- Switching preset every 250 ms while a vocal-like signal plays, largest sample step (single presets on their own in brackets): Dynamics 0.035 (0.039), Tone 0.040 (0.036), Saturate 0.054 (0.049), Space 0.031 (0.031), FX 0.039 (0.038). No clicks; output bounded.
+- UI: the menu shows on Tone, Comp, De-Ess, Saturate, FX and Space in Quick and Studio (Comp and De-Ess share Dynamics) and hides on Cleanup, Pitch and Width; picking from it sets the parameters and the module view follows; next and previous step and wrap.
+- Full suite exit 0. pluginval strictness 5: SUCCESS.
+
+## M11 — Character pack, complete (2026-12-17)
+
+- Compressor styles (M11a), Saturate flavours and reverb types (M11b), FX module (M11c), module presets (M11d), all tested above.
+- Old sounds bit-identical: Clean compressor, Tape/Tube/Soft Clip, Room reverb (hashes in M11a/M11b). FX at Mix 0 or off: bit-exact.
+- Latency unchanged through all of M11: 1109 samples Low (23.1 ms at 48 kHz), 2109 High Quality.
+- Not yet tested in Ableton by Shayne; no cloud (Mac/Windows) build yet for M10 or M11.

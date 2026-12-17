@@ -66,6 +66,7 @@ target_sources(YoVox
         source/dsp/Delay.cpp
         source/dsp/Space.cpp
         source/dsp/Limiter.cpp
+        source/ModulePresets.cpp
         source/ui/ChainStrip.cpp
         source/ui/LivePitchDisplay.cpp
         source/ui/PitchControls.cpp
@@ -77,6 +78,7 @@ target_sources(YoVox
         source/ui/EqGraph.cpp
         source/ui/ModuleQuickViews.cpp
         source/ui/ModuleStudioViews.cpp
+        source/ui/ModulePresetBar.cpp
 )
 
 target_compile_definitions(YoVox
