@@ -333,3 +333,10 @@ Shayne added the Character pack as M11 (polish and presets became M12, release M
 ## After M11 — Presence slider in Quick Tone (Shayne, 2026-12-17)
 
 - Shayne noticed Studio's EQ has five bands but Quick only four. Quick Tone now has five sliders: Low, Low Mid, High Mid, **Presence** (band 4, 2–12 kHz) and Air, each a view of its band's gain, so both modes stay one source of truth (ground rule 1). No parameters changed, so saved projects and presets sound the same.
+
+## Look and feel for M12 (Shayne, 2026-12-17)
+
+- **Design:** Option C from the design mockup (glowing Pitch Engine orb in the centre, module panels around it, Easy Macros bar, bottom meter bar), with textured materials: machined metal knobs, raised brushed panels with corner screws, dark recessed glass screens, metal bezel around the orb, fine grain. Only general material ideas were taken from the example images Shayne showed; no layouts, graphics or names (§1.1).
+- **Two looks, silver is the default.** Settings has a Look switch: Silver (default) or Black. It changes only colours and textures, never the layout or the sound. It is a window preference remembered on the computer for every project (like window size), not an audio parameter and not saved in presets.
+- **Bottom bar must fit the window** at every size (the first textured mockup ran the Output meter off the edge).
+- **Studio Space:** Reverb and Delay controls sit in two separate labelled boxes (Reverb: Size, Decay, Pre-Delay, Damping, Mix, Duck; Delay: Note, Ping-Pong, Mix, Feedback, Filter, Duck), with the shared Duck Release in its own strip below, so it is always clear which effect a knob changes.
