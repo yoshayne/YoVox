@@ -107,9 +107,11 @@ namespace
                                  { eq (2, "Freq"), 300.0f }, { eq (2, "Gain"), -2.0f }, { eq (2, "Q"), 1.2f } } },
             { "Mud Cut",       { { eqHpOn, on }, { eqHpFreq, 80.0f },
                                  { eq (2, "Freq"), 350.0f }, { eq (2, "Gain"), -4.0f }, { eq (2, "Q"), 1.4f } } },
+            // Air Lift: lowered from 5 kHz +1.5 / 12 kHz +4 after a test on a
+            // real (dark, phone) recording, where 12 kHz held almost nothing.
             { "Air Lift",      { { eqHpOn, on }, { eqHpFreq, 80.0f },
-                                 { eq (4, "Freq"), 5000.0f }, { eq (4, "Gain"), 1.5f }, { eq (4, "Q"), 0.8f },
-                                 { eq (5, "Freq"), 12000.0f }, { eq (5, "Gain"), 4.0f } } },
+                                 { eq (4, "Freq"), 6000.0f }, { eq (4, "Gain"), 2.0f }, { eq (4, "Q"), 0.8f },
+                                 { eq (5, "Freq"), 9000.0f }, { eq (5, "Gain"), 5.0f } } },
             { "Warm Chest",    { { eq (1, "Freq"), 150.0f }, { eq (1, "Gain"), 2.5f },
                                  { eq (3, "Freq"), 3000.0f }, { eq (3, "Gain"), -1.5f },
                                  { eq (5, "Gain"), 1.0f } } },

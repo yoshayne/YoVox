@@ -48,7 +48,7 @@ namespace
     constexpr int low = 0, normal = 1, high = 2;
     const char* const none = "";
 
-    std::vector<Preset> build()
+    std::vector<Preset> buildList()
     {
         using namespace Params;
         const juce::String ducked = dlyDuck;
@@ -215,6 +215,123 @@ namespace
             make ("Soft Harmony", "Natural", "Hook", "A soft, smooth harmony hook with a light double and a plate.",
                   { "Soft Ballad", "Smooth Top", "Gentle Warmth", "Vocal Plate", none }, { 50, 80, 70, 50 }, { 6, 40, 3 }, { 30, 8, 22, 90 }, { 48, 42, 54 }),
         };
+    }
+}
+
+namespace
+{
+    // Bright presets (after listening tests on a real recording, 2026-12-17):
+    // with the default de-ess threshold the de-esser trimmed the top all the
+    // time on a dark (phone) recording, so these came out darker than the
+    // recording. A higher threshold keeps it on the "s" sounds only
+    // (about 0.5 dB on average instead of 3).
+    const juce::StringArray& brightPresets()
+    {
+        static const juce::StringArray names { "Silk Pop", "Bright Hook", "Glossy Stack", "Dance Topline", "Ad-lib Sparkle",
+                                               "Falsetto Air", "Radio Rap", "Cold Hook", "Dance Robot", "Airy Vocals",
+                                               "Floating Hook", "Whisper Verse" };
+        return names;
+    }
+    constexpr float brightDeEssThresholdDb = -33.0f;
+
+    // The three airiest presets sit in a lot of reverb, which softens the
+    // top, so they get more Presence (band 4) and Air (band 5) than Air Lift.
+    const juce::StringArray& extraAirPresets()
+    {
+        static const juce::StringArray names { "Airy Vocals", "Floating Hook", "Whisper Verse" };
+        return names;
+    }
+
+    // Level match: Output Gain (dB) per preset so every preset plays at about
+    // the same loudness (integrated loudness, LUFS), measured on a sung
+    // recording with tests/PresetAuditionM12.cpp. Comparing presets is then
+    // fair: a louder preset always sounds "better". Presets not listed need
+    // no trim.
+    float levelMatchDb (const juce::String& name)
+    {
+        static const std::map<juce::String, float> trims {
+            // Measured 2026-12-17; target = the median preset, -18.7 LUFS on that recording.
+            { "Silk Pop", 1.2f },
+            { "Radio Ready", 1.2f },
+            { "Stadium Lead", 0.6f },
+            { "Bright Hook", 0.9f },
+            { "Glossy Stack", 0.3f },
+            { "Sweet Ballad", -0.8f },
+            { "Ad-lib Sparkle", 3.6f },
+            { "Velvet R&B", -0.6f },
+            { "Breezy Motion", -0.6f },
+            { "Smooth Runs", -0.3f },
+            { "Neo Soul", -1.5f },
+            { "Slow Jam Hook", 2.7f },
+            { "Honey Doubles", -2.2f },
+            { "Falsetto Air", 0.6f },
+            { "Quiet Storm Ad-libs", -1.3f },
+            { "Rap Upfront", 0.8f },
+            { "Punchy Verse", -1.2f },
+            { "Hype Ad-libs", 1.0f },
+            { "Radio Rap", 2.4f },
+            { "Gang Vocals", 4.7f },
+            { "Lo-Fi Bars", -1.5f },
+            { "Phone Verse", 0.5f },
+            { "Doubled Bars", -0.8f },
+            { "Trap Lead", -1.2f },
+            { "Pluto Mode", 1.6f },
+            { "Slime Architecture", 0.6f },
+            { "Melodic Trap", 0.7f },
+            { "Ad-lib Yelps", 2.1f },
+            { "Cold Hook", -1.2f },
+            { "Drill Verse", 2.1f },
+            { "Trap Doubles", -1.6f },
+            { "Dark Trap Choir", -3.0f },
+            { "Space Trap", 1.7f },
+            { "Hard Tune", -0.4f },
+            { "Robot Lead", -0.3f },
+            { "Cyber Hook", 0.9f },
+            { "Metal Choir", 3.2f },
+            { "Chrome Doubles", -0.8f },
+            { "Digital Ad-libs", 4.6f },
+            { "Dance Robot", 1.7f },
+            { "Retro Synth Voice", 0.7f },
+            { "Low Robot", -0.6f },
+            { "Airy Vocals", -1.4f },
+            { "Dark Melody", -0.6f },
+            { "Cloud Lead", -0.9f },
+            { "Shoegaze Haze", -1.0f },
+            { "Ether Pads", 1.4f },
+            { "Floating Hook", 3.5f },
+            { "Dream Doubles", -2.0f },
+            { "Whisper Verse", -1.0f },
+            { "Echo Ad-libs", 3.3f },
+            { "Night Drive", 1.9f },
+            { "Barely There", -1.1f },
+            { "Live Room", 0.9f },
+            { "Singer-Songwriter", -0.6f },
+            { "Choir Blend", 0.3f },
+            { "Natural Doubles", -1.0f },
+            { "Front Porch", -0.6f },
+            { "Rock Grit", -0.3f },
+            { "Soft Harmony", -0.5f },
+        };
+        const auto it = trims.find (name);
+        return it == trims.end() ? 0.0f : it->second;
+    }
+
+    std::vector<Preset> build()
+    {
+        auto list = buildList();
+        for (auto& preset : list)
+        {
+            if (brightPresets().contains (preset.name))
+                preset.values.push_back ({ Params::dsThresh, brightDeEssThresholdDb });
+            if (extraAirPresets().contains (preset.name))
+            {
+                preset.values.push_back ({ Params::eqBandParamId (3, "Gain"), 3.5f });
+                preset.values.push_back ({ Params::eqBandParamId (4, "Gain"), 7.0f });
+            }
+            if (const float trim = levelMatchDb (preset.name); trim != 0.0f)
+                preset.values.push_back ({ Params::outGain, trim });
+        }
+        return list;
     }
 }
 

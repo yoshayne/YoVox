@@ -18,6 +18,13 @@
 //   YOVOX_AUDITION_OUT    folder for audition.csv (and renders)
 //   YOVOX_AUDITION_RENDER optional, comma-separated preset names to also
 //                         render as 24-bit WAV files ("all" renders every one)
+//   YOVOX_AUDITION_ONLY   optional, comma-separated preset names to measure
+//   YOVOX_AUDITION_SET    optional, "paramID=value;paramID=value" (plain values)
+//                         applied after each preset loads, for trying changes
+//
+// Loudness is integrated loudness (LUFS) in the ITU-R BS.1770 way:
+// K-weighting, 400 ms blocks with 75% overlap, -70 LUFS absolute gate and
+// -10 LU relative gate.
 //
 // Measurements are taken where the voice is singing (the louder half of the
 // input blocks) and in the gaps (the quietest 15%), with the plugin's
@@ -33,6 +40,45 @@ namespace
         float activeRmsDb = 0, peakDb = 0, crestDb = 0, gapDb = 0, highDb = 0, lowDb = 0, sideDb = 0;
         float compGrAvg = 0, compGrMax = 0, deEssAvg = 0, limiterMax = 0, gateAvgGap = 0;
     };
+
+    float integratedLufs (const juce::AudioBuffer<float>& x, double fs)
+    {
+        auto shelf = juce::dsp::IIR::Coefficients<float>::makeHighShelf (fs, 1681.97, 0.7072, juce::Decibels::decibelsToGain (4.0f));
+        auto highPass = juce::dsp::IIR::Coefficients<float>::makeHighPass (fs, 38.135, 0.5003);
+        const int n = x.getNumSamples();
+        std::vector<std::vector<float>> weighted ((size_t) x.getNumChannels(), std::vector<float> ((size_t) n));
+        for (int c = 0; c < x.getNumChannels(); ++c)
+        {
+            juce::dsp::IIR::Filter<float> a (shelf), b (highPass);
+            for (int i = 0; i < n; ++i)
+                weighted[(size_t) c][(size_t) i] = b.processSample (a.processSample (x.getSample (c, i)));
+        }
+        const int block = (int) (0.4 * fs), hop = block / 4;
+        std::vector<double> blocks;
+        for (int start = 0; start + block <= n; start += hop)
+        {
+            double sum = 0;
+            for (const auto& ch : weighted)
+            {
+                double e = 0;
+                for (int i = start; i < start + block; ++i)
+                    e += (double) ch[(size_t) i] * ch[(size_t) i];
+                sum += e / block;
+            }
+            blocks.push_back (sum);
+        }
+        auto loudness = [] (double ms) { return -0.691 + 10.0 * std::log10 (juce::jmax (ms, 1.0e-20)); };
+        auto gatedMean = [&] (double gateLufs)
+        {
+            double total = 0;
+            int count = 0;
+            for (auto b : blocks)
+                if (loudness (b) > gateLufs) { total += b; ++count; }
+            return count > 0 ? total / count : 1.0e-20;
+        };
+        const double relativeGate = loudness (gatedMean (-70.0)) - 10.0;
+        return (float) loudness (gatedMean (relativeGate));
+    }
 
     // Energy above 5 kHz and below 150 Hz, relative to the whole signal (dB).
     void bandRatios (const std::vector<float>& x, double fs, const std::vector<bool>& active, int offset, float& highDb, float& lowDb)
@@ -130,21 +176,41 @@ public:
         toRender.addTokens (renderList, ",", "");
         toRender.trim();
 
-        juce::String csv = "preset,style,part,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb\n";
+        juce::StringArray only;
+        only.addTokens (juce::SystemStats::getEnvironmentVariable ("YOVOX_AUDITION_ONLY", {}), ",", "");
+        only.trim();
+        only.removeEmptyStrings();
+        juce::StringArray overrides;
+        overrides.addTokens (juce::SystemStats::getEnvironmentVariable ("YOVOX_AUDITION_SET", {}), ";", "");
+        overrides.trim();
+        overrides.removeEmptyStrings();
+
+        juce::AudioBuffer<float> inStereo (2, length);
+        inStereo.copyFrom (0, 0, in.data(), length);
+        inStereo.copyFrom (1, 0, in.data(), length);
+        const float inLufs = integratedLufs (inStereo, fs);
+        logMessage ("Input loudness " + juce::String (inLufs, 1) + " LUFS");
+
+        juce::String csv = "preset,style,part,lufs,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb\n";
 
         float inHigh = 0, inLow = 0;
         bandRatios (in, fs, active, 0, inHigh, inLow);
-        csv << "INPUT,,," << toDb (inActive / juce::jmax (1, nActive)) << ",,," << (toDb (inGap / juce::jmax (1, nGap)) - toDb (inActive / juce::jmax (1, nActive)))
+        csv << "INPUT,,," << inLufs << "," << toDb (inActive / juce::jmax (1, nActive)) << ",,," << (toDb (inGap / juce::jmax (1, nGap)) - toDb (inActive / juce::jmax (1, nActive)))
             << "," << inHigh << "," << inLow << ",,,,,,\n";
         logMessage ("Input: " + juce::String (nActive) + " singing blocks, " + juce::String (nGap) + " gap blocks, high " + juce::String (inHigh, 1) + " dB, low " + juce::String (inLow, 1) + " dB");
 
         const auto& presets = FactoryPresets::all();
         for (const auto& preset : presets)
         {
+            if (! only.isEmpty() && ! only.contains (preset.name))
+                continue;
             YoVoxAudioProcessor p;
             p.setPlayConfigDetails (2, 2, fs, blockSize);
             p.prepareToPlay (fs, blockSize);
             p.getPresetManager().loadByKey ("factory:" + preset.name);
+            for (const auto& o : overrides)
+                if (auto* param = p.apvts.getParameter (o.upToFirstOccurrenceOf ("=", false, false).trim()))
+                    param->setValueNotifyingHost (param->convertTo0to1 (o.fromFirstOccurrenceOf ("=", false, false).getFloatValue()));
             const int latency = p.getLatencySamples();
 
             std::vector<float> mid ((size_t) length), side ((size_t) length);
@@ -224,17 +290,19 @@ public:
                 finite = finite && std::isfinite (v);
             expect (finite, preset.name + " output is finite");
 
+            juce::AudioBuffer<float> aligned (2, length - latency);
+            for (int c = 0; c < 2; ++c)
+                aligned.copyFrom (c, 0, rendered, c, latency, length - latency);
+            const float lufs = integratedLufs (aligned, fs);
+
             auto f = [] (float v) { return juce::String (v, 1); };
-            csv << "\"" << preset.name << "\"," << preset.genre << "," << preset.part << "," << f (m.activeRmsDb) << "," << f (m.peakDb) << ","
+            csv << "\"" << preset.name << "\"," << preset.genre << "," << preset.part << "," << f (lufs) << "," << f (m.activeRmsDb) << "," << f (m.peakDb) << ","
                 << f (m.crestDb) << "," << f (m.gapDb) << "," << f (m.highDb) << "," << f (m.lowDb) << "," << f (m.sideDb) << ","
                 << f (m.compGrAvg) << "," << f (m.compGrMax) << "," << f (m.deEssAvg) << "," << f (m.limiterMax) << "," << f (m.gateAvgGap) << "\n";
 
             if (toRender.contains ("all") || toRender.contains (preset.name))
             {
-                // Drop the latency so the render lines up with the original.
-                juce::AudioBuffer<float> aligned (2, length - latency);
-                for (int c = 0; c < 2; ++c)
-                    aligned.copyFrom (c, 0, rendered, c, latency, length - latency);
+                // The render drops the latency so it lines up with the original.
                 auto file = outDir.getChildFile (juce::File::createLegalFileName (preset.name) + ".wav");
                 file.deleteFile();
                 juce::WavAudioFormat wav;

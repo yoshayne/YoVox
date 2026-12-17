@@ -429,3 +429,9 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Screenshots (both looks): Quick with macros moved, Studio Pitch piano roll, Studio Comp, Studio Tone, Chain page, Presets page, open drop-down. Not yet tried in Ableton by Shayne.
 
 **M12b + M12c status: built and verified locally. Next: Shayne's Ableton test, then M12d.**
+
+## M12c follow-up — Factory presets on a real recording, local Linux (Release, 48 kHz)
+
+- Recording from Shayne (37 s, mono, about -17.6 LUFS, dark phone-style mic). Measured with `tests/PresetAuditionM12.cpp` (run with `YOVOX_TEST_FILTER="Preset audition"`).
+- Before: loudness -23.4 to -15.7 LUFS (7.7 LU spread); all 12 bright presets 0.3 to 3.2 dB darker above 5 kHz than the recording; no clipping, limiter never acted, leads centred and doubles wide as designed.
+- After the level match and bright fixes: all 70 presets -18.9 to -18.5 LUFS; highest peak -1.0 dBFS; limiter reduction 0.0 dB on every preset; the 12 bright presets 1.1 to 2.5 dB brighter than the recording.
