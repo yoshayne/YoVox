@@ -416,3 +416,6 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Latency unchanged: 1109 samples Low (23.1 ms at 48 kHz), 2109 High Quality. No DSP changed, so CPU on the audio thread is as in M11.
 - Full suite exit 0 (208 test groups). pluginval strictness 5 with GUI tests: SUCCESS.
 - Screenshots (both looks): Quick, Studio Pitch, Studio Tone, Studio Space, Settings. Not yet tried in Ableton by Shayne.
+- **M12a cloud build, run 50071420182** (manual, Intel Mac + Windows, commit e4a066c): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. The first try, run 50068113336 (Apple Silicon Mac + Windows), passed on Windows, but its Mac job never got a machine (GitHub had no free Apple Silicon Mac) and was cancelled after 15 minutes; it was re-run on the Intel Mac.
+
+**M12a status: built and verified locally; Mac and Windows cloud builds passed. Next: Shayne's Ableton test.**
