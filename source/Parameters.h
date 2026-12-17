@@ -102,7 +102,9 @@ namespace Params
     constexpr float macroNaturalHardTuneDefault = 50.0f;
     constexpr float macroDryWetSpaceDefault     = 50.0f;
     constexpr float quickCompIntensityDefault   = 65.0f;
-    constexpr float quickDeEssIntensityDefault  = 40.0f; // 100% = full Studio range/settings for these two
+    // 100% = full Studio settings for these two. The de-esser starts at its
+    // strongest and the knob turns it down (Shayne, after M10; was 40%).
+    constexpr float quickDeEssIntensityDefault  = 100.0f;
 
     // --- Macro mapping constants (SPEC_DSP.md 3-4) ---------------------------
     // Named here, not buried in MacroEngine.cpp, so they can be tuned by ear
@@ -116,6 +118,11 @@ namespace Params
         constexpr float eqB5GainAt0Db     = -2.0f,  eqB5GainAt100Db     =  3.0f; // air
         constexpr float satDriveAt0Pts    = -10.0f, satDriveAt100Pts    = 20.0f;
         constexpr float dsThreshAt0Db     =  2.0f,  dsThreshAt100Db     = -3.0f;
+
+        // Sibilance (quickDeEssIntensity): below 100% the threshold also rises,
+        // by up to this much at 0%, so turning the knob down makes the
+        // de-esser both cut less and catch fewer, louder "s" sounds.
+        constexpr float dsThreshRiseAtZeroIntensityDb = 10.0f;
 
         // Natural (0%) <-> Hard-Tune (100%), linear from neutral 50% to each end.
         constexpr float retuneSpeedAt0Ms  =  60.0f, retuneSpeedAt100Ms  = -30.0f; // clamped to 0 by caller
@@ -348,11 +355,11 @@ namespace Params
     enum class DeEssMode { Wideband = 0, Split = 1 };
     static const juce::StringArray deEssModeChoices { "Wideband", "Split" };
 
-    constexpr float dsThreshMinDb = -60.0f, dsThreshMaxDb = 0.0f, dsThreshDefaultDb = -30.0f;
+    constexpr float dsThreshMinDb = -60.0f, dsThreshMaxDb = 0.0f, dsThreshDefaultDb = -40.0f; // was -30 (after M10)
     constexpr float dsFreqMinHz = 3000.0f,  dsFreqMaxHz = 10000.0f, dsFreqDefaultHz = 6500.0f;
     // Range is capped at 12 dB so even at full intensity a de-essed "s"
     // never turns into a lisp (SPEC_DSP.md 6.6).
-    constexpr float dsRangeMaxDb = 12.0f,   dsRangeDefaultDb = 8.0f;
+    constexpr float dsRangeMaxDb = 12.0f,   dsRangeDefaultDb = 12.0f; // was 8 (after M10)
 
     // --- Saturation (SPEC_DSP.md 1.6, 6.7) -----------------------------------
     static const juce::String satDrive { "satDrive" };

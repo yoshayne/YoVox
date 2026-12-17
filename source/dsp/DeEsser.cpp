@@ -41,7 +41,8 @@ void DeEsser::reset()
     active = target.on;
 
     detector.reset();
-    splitState = {};
+    shelfState = {};
+    shelfRunning = false;
     updateCoefficients();
 
     publishedReductionDb.store (0.0f, std::memory_order_relaxed);
@@ -53,7 +54,14 @@ void DeEsser::updateCoefficients() noexcept
     coefficientFrequencyHz = frequency.getCurrentValue();
     const double f = coefficientFrequencyHz;
     detector.setDetectorBand (f, detectorQ);
-    splitCoefficients = designBandPass (sampleRate, f, splitBandQ);
+    if (shelfRunning)
+        updateShelf (shelfReductionDb);
+}
+
+void DeEsser::updateShelf (float reductionDb) noexcept
+{
+    shelfReductionDb = reductionDb;
+    shelfCoefficients = ToneEQ::designHighShelf (sampleRate, coefficientFrequencyHz * splitShelfRatio, -reductionDb, splitShelfQ);
 }
 
 void DeEsser::process (float* const* channels, int numChannels, int numSamples) noexcept
@@ -64,7 +72,8 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
     {
         active = true;
         detector.reset();
-        splitState = {};
+        shelfState = {};
+    shelfRunning = false;
         amount.setCurrentAndTargetValue (0.0f);
         frequency.setCurrentAndTargetValue (target.frequencyHz);
         thresholdDb.setCurrentAndTargetValue (target.thresholdDb);
@@ -100,10 +109,6 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
         const float levelDb = detector.detect (channels, numChannels, i);
         blockMaxDetectorDb = juce::jmax (blockMaxDetectorDb, levelDb);
 
-        double splitBand[maxChannels] { 0.0, 0.0 };
-        for (int ch = 0; ch < numChannels; ++ch)
-            splitBand[ch] = run (splitCoefficients, splitState[(size_t) ch], channels[ch][i]);
-
         const float currentThreshold = thresholdDb.getNextValue();
         const float currentRange = rangeDb.getNextValue();
         const float currentSplit = splitAmount.getNextValue();
@@ -118,7 +123,29 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
         blockMaxReduction = juce::jmax (blockMaxReduction, reduction);
 
         if (juce::exactlyEqual (reduction, 0.0f))
+        {
+            if (shelfRunning)
+            {
+                shelfRunning = false;   // the shelf is back at 0 dB: leave it
+                shelfState = {};
+            }
+            shelfCounter = 0;
             continue; // nothing to do: samples untouched
+        }
+
+        // The split shelf follows the reduction every few samples.
+        if (! shelfRunning)
+        {
+            shelfRunning = true;
+            shelfState = {};
+            updateShelf (reduction);
+            shelfCounter = 0;
+        }
+        else if (shelfCounter == 0 || std::abs (reduction - shelfReductionDb) > 1.0f)
+        {
+            updateShelf (reduction);
+        }
+        shelfCounter = (shelfCounter + 1) % shelfUpdateInterval;
 
         const float g = std::pow (10.0f, -reduction * 0.05f);
 
@@ -126,7 +153,7 @@ void DeEsser::process (float* const* channels, int numChannels, int numSamples) 
         {
             const float x = channels[ch][i];
             const float wide = x * g;
-            const float split = x - (1.0f - g) * (float) splitBand[ch];
+            const float split = (float) run (shelfCoefficients, shelfState[(size_t) ch], x);
             channels[ch][i] = wide + currentSplit * (split - wide);
         }
     }

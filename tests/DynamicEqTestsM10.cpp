@@ -649,3 +649,104 @@ public:
 };
 
 static DynamicEqTestsM10 dynamicEqTestsM10;
+
+// After M10 (Shayne): the de-esser starts at full strength and the
+// Sibilance knob turns it down gradually.
+class SibilanceKnobTests final : public juce::UnitTest
+{
+public:
+    SibilanceKnobTests() : juce::UnitTest ("De-esser Sibilance knob - after M10", "YoVox") {}
+
+    void runTest() override
+    {
+        beginTest ("Strongest by default; turning the knob down cuts the \"s\" sounds less and less; the voice itself is left alone");
+        {
+            // A sung 200 Hz note with an "s" (noise above about 5 kHz) every
+            // half second, at a typical level for a close-miked vocal.
+            const int n = (int) sr * 4;
+            const auto hp = ToneEQ::designHighPass (sr, 5000.0, 0.707);
+            juce::Random r (8);
+            double z1 = 0.0, z2 = 0.0, z3 = 0.0, z4 = 0.0;
+            std::vector<float> in ((size_t) n);
+            std::vector<bool> isS ((size_t) n);
+            for (int i = 0; i < n; ++i)
+            {
+                double body = 0.0;
+                for (int k = 1; k <= 8; ++k)
+                    body += std::sin (twoPi * 200.0 * k * i / sr) / k;
+                double x = r.nextFloat() * 2.0 - 1.0;
+                for (int pass = 0; pass < 2; ++pass)   // 24 dB/oct high-pass
+                {
+                    auto& a = pass == 0 ? z1 : z3;
+                    auto& b = pass == 0 ? z2 : z4;
+                    const double y = hp.b0 * x + a;
+                    a = hp.b1 * x - hp.a1 * y + b;
+                    b = hp.b2 * x - hp.a2 * y;
+                    x = y;
+                }
+                const bool s = (i % 24000) >= 14000 && (i % 24000) < 20000;
+                isS[(size_t) i] = s;
+                in[(size_t) i] = (float) ((s ? 0.05 : 0.2) * body + (s ? 0.35 * x : 0.0));
+            }
+
+            auto render = [&] (bool deEssOn, float sibilance)
+            {
+                YoVoxAudioProcessor p;
+                for (int m = 0; m < Params::numModuleSlots; ++m)
+                    if (static_cast<Params::ModuleSlot> (m) != Params::ModuleSlot::DeEss)
+                        setB (p, Params::moduleOnParamId (static_cast<Params::ModuleSlot> (m)), false);
+                setB (p, Params::limiterOn, false);
+                setB (p, Params::moduleOnParamId (Params::ModuleSlot::DeEss), deEssOn);
+                if (sibilance >= 0.0f)
+                    setF (p, Params::quickDeEssIntensity, sibilance);
+                p.prepareToPlay (sr, 512);
+                return runPlugin (p, in, in).left;
+            };
+
+            const auto off = render (false, -1.0f);
+            YoVoxAudioProcessor fresh;
+            expectWithinAbsoluteError (fresh.apvts.getRawParameterValue (Params::quickDeEssIntensity)->load(), 100.0f, 0.001f,
+                                       "a new YoVox starts with Sibilance at 100%");
+
+            const int latency = 1109;
+            auto levelDb = [&] (const std::vector<float>& v, bool sPart)
+            {
+                double sum = 0.0; int count = 0;
+                for (int i = (int) sr; i < n - latency; ++i)   // skip the first second
+                    if (isS[(size_t) i] == sPart)
+                    {
+                        sum += (double) v[(size_t) (i + latency)] * v[(size_t) (i + latency)];
+                        ++count;
+                    }
+                return 10.0 * std::log10 (sum / count + 1.0e-20);
+            };
+
+            juce::String line;
+            double previousCut = -1.0e9;
+            for (const float knob : { -1.0f, 100.0f, 75.0f, 50.0f, 25.0f, 0.0f })
+            {
+                const auto out = render (true, knob);
+                const double sCut = levelDb (out, true) - levelDb (off, true);
+                const double bodyChange = levelDb (out, false) - levelDb (off, false);
+                line << (knob < 0.0f ? juce::String ("default") : juce::String (knob, 0) + "%") << ": s " << juce::String (sCut, 1)
+                     << " dB, voice " << juce::String (bodyChange, 2) << " dB; ";
+
+                if (knob < 0.0f)
+                {
+                    expectLessThan (sCut, -6.0, "the default must clearly reduce the s sounds");
+                }
+                else
+                {
+                    expectGreaterOrEqual (sCut, previousCut - 0.01, "turning the knob down must never cut more");
+                    previousCut = sCut;
+                }
+                expectWithinAbsoluteError (bodyChange, 0.0, 0.5, "the sung note is not de-essed");
+                if (juce::exactlyEqual (knob, 0.0f))
+                    expectWithinAbsoluteError (sCut, 0.0, 0.01, "0% does nothing");
+            }
+            logMessage ("  " + line);
+        }
+    }
+};
+
+static SibilanceKnobTests sibilanceKnobTests;

@@ -42,7 +42,7 @@ public:
             expectWithinAbsoluteError (o.dsRangeIntensityScale, 1.0f, 1.0e-6f);
         }
 
-        beginTest ("Default macro values (65%/40% intensity) do NOT produce the identity");
+        beginTest ("Default macro values: Compression 65% scales the compressor; Sibilance starts at 100% (full strength)");
         {
             // Sanity check that the neutral test above isn't vacuously true -
             // the actual shipped defaults for the two intensity macros are
@@ -52,7 +52,17 @@ public:
                 Params::quickCompIntensityDefault, Params::quickDeEssIntensityDefault);
 
             expectWithinAbsoluteError (o.compRatioIntensityScale, 0.65f, 1.0e-6f);
-            expectWithinAbsoluteError (o.dsRangeIntensityScale, 0.40f, 1.0e-6f);
+            expectWithinAbsoluteError (o.dsRangeIntensityScale, 1.0f, 1.0e-6f);
+            expectWithinAbsoluteError (o.dsThreshDb, 0.0f, 1.0e-6f, "Sibilance 100% uses the Studio threshold unchanged");
+        }
+
+        beginTest ("Sibilance below 100% cuts less and raises the threshold");
+        {
+            const auto half = MacroEngine::computeOffsets (Params::macroNeutral, Params::macroNeutral, Params::macroNeutral, 100.0f, 50.0f);
+            expectWithinAbsoluteError (half.dsRangeIntensityScale, 0.5f, 1.0e-6f);
+            expectWithinAbsoluteError (half.dsThreshDb, 5.0f, 1.0e-6f);
+            const auto zero = MacroEngine::computeOffsets (Params::macroNeutral, Params::macroNeutral, Params::macroNeutral, 100.0f, 0.0f);
+            expectWithinAbsoluteError (zero.dsThreshDb, Params::MacroMapping::dsThreshRiseAtZeroIntensityDb, 1.0e-6f);
         }
 
         beginTest ("Clean <-> Hype boundary values match SPEC_DSP.md Section 3");

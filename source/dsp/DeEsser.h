@@ -15,10 +15,12 @@
 // fixed 4:1 with a 6 dB soft knee, and is capped at the effective range
 // (dsRange x Quick Intensity, never more than 12 dB) so it can't lisp.
 //
-// Split mode only turns down the sibilant band: out = x - (1 - g) * bp(x),
-// where bp is a 2nd-order RBJ band-pass with 0 dB peak gain. Because
-// 1 - bp(x) is exactly the matching notch, this behaves like a dynamic bell
-// cut whose depth is g at dsFreq and which never boosts anything.
+// Split mode only turns down the sibilant region: a dynamic RBJ high shelf
+// (slope S = 1, so it never overshoots or boosts) with its corner at
+// splitShelfRatio x dsFreq and its gain at minus the current reduction.
+// An "s" spreads from about 5 kHz up, so the whole top is turned down while
+// the body of the voice below is left alone. (Until after M10 this was a
+// narrow bell around dsFreq, which only took about 1 dB off a real "s".)
 // Wideband mode turns the whole signal down: out = x * g.
 //
 // Zero reduction leaves the samples untouched (Quick Intensity 0% and
@@ -38,7 +40,9 @@ public:
     static constexpr float ratio = 4.0f;
     static constexpr float kneeDb = 6.0f;
     static constexpr float detectorQ = 1.0f;
-    static constexpr float splitBandQ = 1.4f;
+    static constexpr float splitShelfRatio = 0.7f;   // shelf corner = 0.7 x dsFreq
+    static constexpr double splitShelfQ = 0.70710678118654752;
+    static constexpr int shelfUpdateInterval = 8;     // samples
 
     void prepare (double sampleRate);
     void reset();
@@ -75,9 +79,14 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> thresholdDb, rangeDb, splitAmount, amount;
 
     DynamicBand detector;
-    ToneEQ::Coefficients splitCoefficients;
+    ToneEQ::Coefficients shelfCoefficients;
     float coefficientFrequencyHz = 0.0f;
-    std::array<State, maxChannels> splitState {};
+    float shelfReductionDb = 0.0f;   // the reduction shelfCoefficients were designed for
+    bool shelfRunning = false;
+    int shelfCounter = 0;            // runs on across blocks, so any buffer size gives the same result
+    std::array<State, maxChannels> shelfState {};
+
+    void updateShelf (float reductionDb) noexcept;
 
     float attackCoeff = 0.0f, releaseCoeff = 0.0f;
     bool active = false;

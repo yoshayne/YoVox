@@ -338,3 +338,9 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - Full suite 140 test groups, exit 0.
 
 - **Picker + M10 + EQ ±18 dB + stronger exciter, cloud build run 49940860668** (manual, Intel Mac + Windows, commit af77af2): **both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal: runs on Intel and Apple Silicon Macs) and `YoVox-windows-latest`. The earlier run 49938806599 (commit 35ae550) was cancelled on purpose so the build would include the EQ and exciter changes.
+
+## After M10 — de-esser at full strength, local Linux
+
+- "De-esser Sibilance knob - after M10": the "s" sounds drop −8.8 / −7.1 / −5.0 / −2.6 / 0.0 dB at Sibilance 100 (the new default) / 75 / 50 / 25 / 0%. The sung note changes 0.00 dB at every setting. Before the fix it was −0.8 dB at 100%.
+- All the M6d de-esser tests still pass: frequency selectivity, range cap, bit-exact at 0, no lisp at maximum, readout matches the drop.
+- Full suite 142 test groups, exit 0.

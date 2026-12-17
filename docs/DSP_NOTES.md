@@ -271,3 +271,13 @@ Shayne tested M7, M8 and M9 in Ableton: they work. He asked for "the eq more sen
 
 - **EQ band gain ±12 → ±18 dB.** The same slider or node movement now does 1.5 times as much, and each band can go further. The Quick mini graph is drawn at ±18 dB. Saved projects store dB values, so they sound the same. Automation already recorded in a host stores the slider position, so it now plays back 1.5 times stronger. That's fine before release.
 - **Exciter added level 0.5 → 1.2 (+7.6 dB at every Excite setting).** Raising the top drive to +36 dB as well made the 7 kHz alias −52.9 dB, against the −60 dB limit. So the drive stays at +12..+30 dB and only the level went up: alias −63.6 dB.
+
+## After M10 — the de-esser starts at full strength (Shayne, 2026-12-17)
+
+Shayne could not hear the de-esser. He asked for it to start at maximum and for the knob to turn it down slowly. A new test measured a sung note with an "s" every half second. The cause was the split band, not only the default:
+
+- **Split mode is now a dynamic high shelf** above 0.7 × `dsFreq` (4.55 kHz at the default 6.5 kHz). The old narrow bell around 6.5 kHz (Q 1.4) only turned down a slice of the "s", which spreads from about 5 to 20 kHz. Even at full strength it measured −0.8 dB. The shelf uses RBJ slope 1, so it never overshoots or boosts. Its coefficients follow the reduction every 8 samples, on a counter that runs across blocks, so any buffer size gives the same output.
+- **New defaults:** Sibilance 100% (was 40%), `dsRange` 12 dB (the maximum, was 8), `dsThresh` −40 dB (was −30).
+- **Below 100%, the knob also raises the threshold,** by up to 10 dB at 0%. Turning it down then means less cut and fewer "s" sounds caught. At 100% the Studio values are used exactly (macro rule).
+- **Measured "s" reduction:** −8.8 / −7.1 / −5.0 / −2.6 / 0 dB at 100 / 75 / 50 / 25 / 0%. The sung note changes 0.00 dB at every setting.
+- Saved projects keep the Sibilance value they were saved with. Only new instances start at 100%.

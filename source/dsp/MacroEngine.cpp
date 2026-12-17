@@ -68,6 +68,7 @@ MacroEngine::Offsets MacroEngine::computeOffsets (float macroCleanHype,
 
     const float deEssI = quickDeEssIntensity / 100.0f;
     o.dsRangeIntensityScale = deEssI;
+    o.dsThreshDb += (1.0f - deEssI) * dsThreshRiseAtZeroIntensityDb; // exactly 0 at 100%
 
     return o;
 }

@@ -587,9 +587,8 @@ void DeEssSpectrum::paint (juce::Graphics& g)
     g.setColour (YoVoxColours::panel.darker (0.3f));
     g.fillRoundedRectangle (r, 6.0f);
 
-    // Active band: the split band's -3 dB width (dsFreq / Q).
-    const float halfWidth = bandHz / DeEsser::splitBandQ * 0.5f;
-    const float x1 = frequencyToX (bandHz - halfWidth), x2 = frequencyToX (bandHz + halfWidth);
+    // Active region: everything above the split shelf's corner is turned down.
+    const float x1 = frequencyToX (bandHz * DeEsser::splitShelfRatio), x2 = r.getRight();
     const float glow = juce::jlimit (0.12f, 0.45f, 0.12f + reductionDb / 24.0f);
     g.setColour (YoVoxColours::gold.withAlpha (glow));
     g.fillRect (juce::Rectangle<float> (x1, r.getY(), x2 - x1, r.getHeight()));

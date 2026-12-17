@@ -68,7 +68,7 @@ Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `
 | `macroNaturalHardTune` | 0..100% | 50% | 50% |
 | `macroDryWetSpace` | 0..100% | 50% | 50% |
 | `quickCompIntensity` | 0..100% | 100% = full Studio settings | 65% |
-| `quickDeEssIntensity` | 0..100% | 100% = full Studio range | 40% |
+| `quickDeEssIntensity` | 0..100% | 100% = full Studio settings | 100% (was 40% until after M10) |
 
 **Application order inside the engine:** user parameter value → Easy macro offsets (§3) → module intensity scaling (§4) → clamp to the parameter's valid range → smoothing. Smooth every macro change (`juce::SmoothedValue`, about 20–50 ms). The UI always displays the user's own values.
 
@@ -107,7 +107,7 @@ Offsets are linear from the neutral 50% to each end. At exactly 50% every offset
 ## 4. Module intensity macros
 
 - **`quickCompIntensity` (I = value / 100):** effective ratio = `1 + (ratio − 1) × I`; effective makeup = `makeup × I`; threshold, attack, release, knee unchanged. At 0% the compressor applies no gain change; at 100% the full Studio settings apply. Defaults for the Studio values must be a good general vocal compressor (for example threshold -18 dB, ratio 4:1, attack 10 ms, release 80 ms) so Quick Mode sounds right with no Studio edits.
-- **`quickDeEssIntensity` (I = value / 100):** effective range = `dsRange × I`; threshold, frequency, and mode unchanged. At 0% no reduction; at 100% the full Studio range.
+- **`quickDeEssIntensity` (I = value / 100):** effective range = `dsRange × I`, and the threshold rises by (1 − I) × 10 dB. Frequency and mode are unchanged. At 0% there is no reduction; at 100% the Studio values are used exactly. After M10 the default is 100% with `dsRange` 12 dB and `dsThresh` −40 dB, so a new instance de-esses at full strength and the knob turns it down.
 
 Both are smooth, bounded, and cannot cause abrupt jumps or unsafe gain changes.
 
@@ -155,7 +155,7 @@ RBJ-cookbook biquads for high-pass, low-pass, bell, low shelf, high shelf; 24 dB
 Feed-forward, log-domain gain computer; soft knee; peak/RMS blend detector; dual-stage auto-release (fast + slow); sidechain high-pass; parallel `compMix`; optional lookahead (0–5 ms; counted in constant latency). Publish a gain-reduction value for the UI via an atomic.
 
 ### 6.6 De-esser
-Band-pass detector (4th-order) around `dsFreq`. Split mode compresses only the sibilant band and sums it back; Wideband mode ducks the full signal. Limit ratio/range so it never lisps. Publish activity and reduction data for the UI.
+Band-pass detector (4th-order) around `dsFreq`. Split mode turns down everything above 0.7 × `dsFreq` with a dynamic high shelf (RBJ, slope 1, never boosts; coefficients follow the reduction every 8 samples on a counter that runs across blocks). Until after M10 Split was a narrow bell at `dsFreq`, which took only about 0.8 dB off a real "s". Wideband mode ducks the full signal. Limit ratio/range so it never lisps. Publish activity and reduction data for the UI.
 
 ### 6.7 Saturation
 Waveshapers: `tanh` (tube-like), asymmetric (even harmonics), soft clip, plus a simple tape-style LF-emphasis/HF-roll-off pair. Wrap in `juce::dsp::Oversampling` (2×–4×); DC blocker after asymmetric shapers; oversampling latency counted in the constant latency.
