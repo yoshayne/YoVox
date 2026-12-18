@@ -441,16 +441,26 @@ static const juce::StringArray compStyleDescriptions {
     constexpr float satToneMaxDb = 6.0f;        // tone shelf range at the ends
     constexpr float satToneShelfHz = 3000.0f;
     constexpr float satMixDefault = 100.0f;
-    // Exciter (its own Excite knob in Saturate; see dsp/Exciter.h). Only the
-    // band above satExciterHz is used. Excite sets how hard that band is
-    // driven (+12 dB at 0 to +30 dB at 100) and how much of the new
-    // harmonics is added (up to satExciteLevelAt100). Default 0 = off.
-    // Made stronger after M10 at Shayne's request (the added level was 0.5).
+    // Exciter (its own Excite knob in Saturate; see dsp/Exciter.h). Rebuilt
+    // after M12c at Shayne's request (2026-12-18): the old even-curve exciter
+    // only woke up on loud peaks. The new one takes the satExciterHz to
+    // satExciterTopHz part of the voice, follows its level so the overtones
+    // stay in the same proportion on quiet and loud words, and adds exact
+    // 2nd (air) and 3rd (presence) overtones with no copy of the band itself.
+    // Excite 0..100 scales both; the 3rd joins in from satExcite3rdFromPts.
+    // A voice's top band holds many partials at once, so it reaches the
+    // overtone curves less fully than a pure tone: the weights are set by
+    // measuring on a real vocal (DSP_NOTES), not on a tone.
+    // Default 0 = off (bit-exact).
     constexpr float satExciteDefault = 0.0f;
-    constexpr float satExciterHz = 3000.0f;
-    constexpr float satExciteDriveAt0Db = 12.0f;
-    constexpr float satExciteDriveAt100Db = 30.0f;
-    constexpr float satExciteLevelAt100 = 1.2f;
+    constexpr float satExciterHz = 3000.0f;        // focus band, low edge (and the output high-pass)
+    constexpr float satExciterTopHz = 9000.0f;     // focus band, high edge
+    constexpr float satExcite2ndAt100 = 0.90f;     // 2nd overtone, relative to the band's peak level, at Excite 100
+    constexpr float satExcite3rdAt100 = 0.45f;     // 3rd overtone, relative to the band's peak level, at Excite 100
+    constexpr float satExcite2ndCurve = 0.60f;     // 2nd weight = (Excite/100)^0.6, so low settings already lift
+    constexpr float satExcite3rdFromPts = 30.0f;   // the 3rd fades in from 30 to 100
+    constexpr float satExciteFloorDb = -70.0f;     // band levels well below this are left alone (hiss)
+    constexpr float satExciteReleaseMs = 20.0f;    // level follower release
     constexpr int satOversamplingOrder = 2;     // 2^2 = 4x oversampling (fixed in v1)
 
     // --- Space: reverb, delay, ducking (SPEC_DSP.md 1.7, 6.8) ----------------

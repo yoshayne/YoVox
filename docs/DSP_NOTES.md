@@ -417,3 +417,35 @@ Shayne's feedback after listening: the de-esser takes too much brightness out of
 **Presets.** Auto Makeup makes every preset louder by its makeup, so the level trims were re-matched (same target as before, −15.5 LUFS on the reference take, about 2 LU above the dry vocal). Loading a preset therefore sounds as loud as before on a normal take; the difference is that a quiet take now comes out at the same level, and turning Compression up gets louder instead of quieter.
 
 **Measured (reference take and copies turned down 6 and 12 dB, Silk Pop):** −12.1 LUFS out for the normal take before re-trimming, −12.9 for −6 dB, −13.0 for −12 dB (Auto Level +4.5 and +10.1 dB on average). The gaps relative to the singing stayed the same or slightly lower (−16.2 dB normal, −16.8 dB for −12 dB). In the unit tests the default chain's output for a take 12 dB down is within 0.2 dB of a normal take; Compression 0% → 100% raises the output from −19.9 to −17.4 dB.
+
+## After M12c — Exciter rebuilt: steady, clean sparkle (Shayne, 2026-12-18)
+
+**Why.** Shayne asked whether YoVox's one Excite knob could do what a mastering-grade exciter does: add musically related overtones with little EQ colouring, at the same strength whatever the level. Its published description was used as the sound brief only (no name, text or design copied; §1.1). He then chose to replace the first exciter outright rather than keep it as a "Classic" option. Measured on Shayne's recording, the first design (even curve b·tanh(g·b) on the band above 3 kHz) added nothing above 5 kHz at Excite 35 and only +1.2 dB at 100. A fixed curve makes overtones that grow with the square of the level, so quiet words got almost none.
+
+**Design** (details in SPEC_DSP §6.7):
+- Focus band 3–9 kHz, taken before the saturator.
+- The band is level-normalised by a smooth peak follower at 4x, so the overtones keep their share on quiet and loud words (checked 40 dB apart: −1.7 vs −1.8 dB).
+- The overtones are exact 2nd and 3rd, from Chebyshev polynomials in a self-cancelling form that uses the running mean of u² in place of the constants. For a tone of any amplitude the band itself never leaks back in (the tone changes by 0.00 dB at Excite 100), so the effect does not read as a treble boost.
+- A −70 dBFS knee leaves hiss alone (25 dB less share at hiss level).
+- One knob: low settings add only the 2nd overtone (air); the 3rd (presence) fades in from 30.
+
+**Problems found while building it, and the fixes:**
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Aliasing −53 dB | instant-attack follower corners | follower smoothed twice (0.4 ms) |
+| Aliasing −56 dB | the normal-rate peak misses a high tone's top, so the band was clipped | follower at 4x, 1.25 headroom, self-cancelling forms (no clip needed) |
+| Final aliasing | | −81.6 dB |
+| Faint tick on switch-on (−64 dBFS above 18 kHz) | fading in over the band filters' own start-up | 5 ms extra warm-up; now −81.8 dBFS |
+
+The old per-sample "no jump above 0.3" check no longer fits: the stronger overtones legitimately move further per sample. It was replaced by a click detector (8th-order high-pass at 18 kHz, where a 3.5 kHz tone and its overtones have nothing).
+
+**Tuning on the vocal** (Silk Pop, energy above 5 kHz, compared with Excite 0):
+
+| Excite | 20 | 35 | 50 | 70 | 100 |
+|---|---|---|---|---|---|
+| Lift above 5 kHz | +0.6 dB | +1.2 dB | +2.2 dB | +4.1 dB | +6.0 dB |
+
+- The loudness stays within 0.1 LU, and the noise in the gaps relative to the singing stays within 0.2 dB.
+- The limiter acts 0.2 dB at 100 (it was 3.1 dB with the first, stronger weights 1.4/0.7, which reached +8.6 dB).
+- No factory preset uses Excite. The two Saturate module presets keep their values (Sparkle 35, Shine and Grit 25), which now actually lift the top.

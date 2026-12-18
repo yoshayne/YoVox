@@ -286,7 +286,8 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
 
     ControlStyle::knob (*this, exciteKnob, exciteLabel, "Excite", 90);
     exciteKnob.setTextValueSuffix (" %");
-    exciteKnob.setTooltip ("Adds new harmonics to the top of the voice (above 3 kHz) for sparkle and presence. "
+    exciteKnob.setTooltip ("Adds clean new overtones to the top of the voice (3 to 9 kHz) for air and presence, "
+                           "the same amount on quiet and loud words. Low settings add air; higher ones add presence too. "
                            "Works with any Type, or on its own with Drive at 0. 0 = off.");
     exciteAttachment = ControlStyle::attach (processor.apvts, Params::satExcite, exciteKnob);
 

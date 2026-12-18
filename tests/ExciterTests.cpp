@@ -8,10 +8,12 @@
 #include <cmath>
 #include <vector>
 
-// Exciter (its own Excite knob in Saturate, added after M8): adds only new
-// harmonics to the top of the voice; the voice itself, and everything below
-// the band, are untouched; Excite 0 is bit-exact; no aliasing; the latency
-// is the saturator's, so the plugin's latency does not change.
+// Exciter (its own Excite knob in Saturate, added after M8, rebuilt after
+// M12c): adds only new overtones to the top of the voice, in the same
+// proportion on quiet and loud words; the voice itself, and everything below
+// the band, are untouched; very quiet hiss is left alone; Excite 0 is
+// bit-exact; no aliasing; the latency is the saturator's, so the plugin's
+// latency does not change.
 namespace
 {
     constexpr double sr = 48000.0;
@@ -135,7 +137,7 @@ public:
             }
         }
 
-        beginTest ("It adds new harmonics to the top of the voice, more as Excite goes up, without changing the note itself");
+        beginTest ("It adds new overtones to the top of the voice, more as Excite goes up, without changing the note itself");
         {
             const int bin = 1365; // 3999 Hz
             const auto in = sine (bin * sr / fftSize, 0.1f, 3 * fftSize);
@@ -155,6 +157,39 @@ public:
             }
 
             expectGreaterThan (previous, -30.0, "Excite 100 adds clearly audible harmonics");
+        }
+
+        beginTest ("The 3rd overtone joins in only from Excite 30 up; low settings are pure air (2nd overtone)");
+        {
+            const int bin = 1365; // 3999 Hz
+            const auto in = sine (bin * sr / fftSize, 0.1f, 3 * fftSize);
+            double thirdAt20 = 0.0, thirdAt100 = 0.0;
+            for (float excite : { 20.0f, 100.0f })
+            {
+                const auto spec = spectrum (runSaturateStage (in, 0.0f, excite));
+                const double third = dbOf (spec[(size_t) (3 * bin)] / spec[(size_t) bin]);
+                logMessage ("  4 kHz tone, Excite " + juce::String (excite, 0) + ": 3rd overtone " + juce::String (third, 1) + " dB below the tone");
+                (excite < 50.0f ? thirdAt20 : thirdAt100) = third;
+            }
+            expectLessThan (thirdAt20, -50.0, "Excite 20: no 3rd overtone");
+            expectGreaterThan (thirdAt100, -20.0, "Excite 100: a clear 3rd overtone");
+        }
+
+        beginTest ("Same sparkle on quiet and loud words: the overtones keep their share 40 dB down; quiet hiss is left alone");
+        {
+            const int bin = 1365; // 3999 Hz
+            auto secondShare = [&] (float amplitude)
+            {
+                const auto in = sine (bin * sr / fftSize, amplitude, 3 * fftSize);
+                const auto spec = spectrum (runSaturateStage (in, 0.0f, 60.0f));
+                return dbOf (spec[(size_t) (2 * bin)] / spec[(size_t) bin]);
+            };
+
+            const double loud = secondShare (0.3f), quiet = secondShare (0.003f), hiss = secondShare (0.0001f);
+            logMessage ("  2nd overtone share at Excite 60: loud tone " + juce::String (loud, 1) + " dB, 40 dB quieter "
+                        + juce::String (quiet, 1) + " dB, 70 dB quieter (hiss level) " + juce::String (hiss, 1) + " dB");
+            expectWithinAbsoluteError (quiet, loud, 1.0, "a word 40 dB quieter gets the same share of overtones");
+            expectLessThan (hiss, loud - 8.0, "hiss-level signals get much less");
         }
 
         beginTest ("Below its band the voice is untouched (a 200 Hz tone at Excite 100)");
@@ -194,33 +229,54 @@ public:
 
         beginTest ("Turning Excite up and down, and on and off, never clicks; any block size gives the same result");
         {
-            Saturator sat;
-            sat.setSettings ({});
-            sat.prepare (sr, 256);
-            Exciter ex;
-            ex.prepare (sr, 256);
-
-            std::vector<float> x = sine (3500.0, 0.3f, 96000), right = x, preL = x, preR = x;
-            double worstJump = 0.0;
-            float previous = 0.0f;
-            for (int start = 0, block = 0; start < (int) x.size(); start += 256, ++block)
+            // A 3.5 kHz tone and its 2nd and 3rd overtones (7 and 10.5 kHz)
+            // have nothing near 18 kHz; a click is broadband and would
+            // show there. Drive 0, so the saturator adds no overtones of its
+            // own. Compare with Excite held at 100 the whole time.
+            auto run = [] (bool moving)
             {
-                Exciter::Settings e;
-                e.amount = (float) ((block * 7) % 101);
-                e.on = (block / 50) % 2 == 0;
-                ex.setSettings (e);
-                float* ch[2] = { x.data() + start, right.data() + start };
-                const float* pre[2] = { preL.data() + start, preR.data() + start };
-                sat.process (ch, 2, 256);
-                ex.process (pre, ch, 2, 256);
-                for (int i = start; i < start + 256; ++i)
+                Saturator sat;
+                Saturator::Settings clean;
+                clean.drive = 0.0f;
+                sat.setSettings (clean);
+                sat.prepare (sr, 256);
+                Exciter ex;
+                ex.prepare (sr, 256);
+
+                std::vector<float> x = sine (3500.0, 0.3f, 96000), right = x, preL = x, preR = x;
+                for (int start = 0, block = 0; start < (int) x.size(); start += 256, ++block)
                 {
-                    worstJump = juce::jmax (worstJump, (double) std::abs (x[(size_t) i] - previous));
-                    previous = x[(size_t) i];
+                    Exciter::Settings e;
+                    e.amount = moving ? (float) ((block * 7) % 101) : 100.0f;
+                    e.on = moving ? (block / 50) % 2 == 0 : true;
+                    ex.setSettings (e);
+                    float* ch[2] = { x.data() + start, right.data() + start };
+                    const float* pre[2] = { preL.data() + start, preR.data() + start };
+                    sat.process (ch, 2, 256);
+                    ex.process (pre, ch, 2, 256);
                 }
-            }
-            // A 3.5 kHz, 0.3 sine moves up to ~0.14 per sample by itself.
-            expectLessThan (worstJump, 0.3);
+
+                // Four high-pass stages at 18 kHz (8th order), so the 10.5 kHz
+                // overtone itself is 40 dB down and cannot hide a click.
+                juce::dsp::IIR::Filter<float> hp[4];
+                for (auto& f : hp)
+                    f.coefficients = juce::dsp::IIR::Coefficients<float>::makeHighPass (sr, 18000.0f);
+                double worst = 0.0;
+                for (size_t i = 0; i < x.size(); ++i)
+                {
+                    float h = x[i];
+                    for (auto& f : hp)
+                        h = f.processSample (h);
+                    if (i > 4800)
+                        worst = juce::jmax (worst, (double) std::abs (h));
+                }
+                return worst;
+            };
+
+            const double steady = run (false), moving = run (true);
+            logMessage ("  content above 18 kHz: Excite held at 100 " + juce::String (dbOf (steady), 1)
+                        + " dBFS, Excite moving and switching " + juce::String (dbOf (moving), 1) + " dBFS");
+            expectLessThan (dbOf (moving), -70.0, "no clicks when moving or switching Excite");
 
             const auto in = sine (4100.0, 0.2f, 30000);
             const auto reference = runSaturateStage (in, 30.0f, 60.0f, 256);

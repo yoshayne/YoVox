@@ -503,3 +503,25 @@ Shayne found many takes are recorded quieter than usual. Two new stages, both on
 - Full suite exit 0 (225 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality. Screenshots checked: the Auto Level button sits between the input meter and Input Trim; Auto Makeup sits next to Auto Release, with its readout under the Comp knobs.
 - Not yet heard by Shayne in Ableton.
 - **Cloud run 50380270909 (Intel Mac + Windows, commit 5ecc1f5): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
+
+## After M12c — Exciter rebuilt, local Linux (2026-12-18)
+
+Shayne asked for an Excite knob that adds sparkle the same way on quiet and loud words and doesn't sound like a treble boost, replacing the old exciter. Design: `docs/DSP_NOTES.md`, "Exciter rebuilt".
+
+| Excite (Silk Pop, Shayne's recording, energy above 5 kHz vs Excite 0) | 20 | 35 | 50 | 70 | 100 |
+|---|---|---|---|---|---|
+| Old exciter | — | +0.0 dB | — | +0.3 dB | +1.2 dB |
+| New exciter | +0.6 dB | +1.2 dB | +2.2 dB | +4.1 dB | +6.0 dB |
+
+- Loudness within 0.1 LU at every setting; noise in the gaps relative to the singing within 0.2 dB; the limiter acts at most 0.2 dB (at Excite 100).
+- Exciter test group (8 checks, all pass):
+  - Excite 0 is bit-exact.
+  - On a 4 kHz tone, the 2nd overtone rises with Excite (−8.9 / −2.9 / −1.6 dB below the tone at 20 / 50 / 100), and the tone itself changes by 0.00 dB.
+  - No 3rd overtone at Excite 20 (−182 dB); at 100 it is −4.3 dB.
+  - New check: a tone 40 dB quieter gets the same share of overtones (−1.8 vs −1.7 dB), and hiss-level signals get 23 dB less.
+  - A 200 Hz tone is untouched (largest added overtone −77 dB).
+  - Aliasing on a 7 kHz tone is −81.6 dB.
+  - New click check: content above 18 kHz while Excite moves and switches is −81.8 dBFS (−90.4 held steady). It replaces the old jump limit, which the stronger overtones legitimately exceed.
+  - Any block size gives identical output, and the plugin's latency is unchanged.
+- Full suite exit 0 (227 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
+- Not yet heard by Shayne in Ableton.
