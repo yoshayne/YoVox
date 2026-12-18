@@ -469,3 +469,9 @@ Measured on Shayne's recording (37 s, -17.6 LUFS, noise peaks near -30 dBFS) wit
 - New test: the gate on a noisy, phone-like take (noise at -36 dB RMS, Threshold -50 dB, Range 10 dB): later gaps turned down by 10.0 dB, the phrases untouched within 0.05 dB. The existing gate test (quiet room, a word's tail fading out) still passes unchanged, as do the plosive tests (deep 100 Hz voice untouched; thump cut to -21.9 dB against a -21.4 dB normal low end).
 - Full suite exit 0 (215 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
 - Not yet heard by Shayne in Ableton.
+
+### Cloud builds for the sound changes (2026-12-18)
+
+- Run 50244405176 (commit 2f8dead): Intel Mac passed; Windows built but the unit tests crashed with no output (JUCE logs to the debugger on Windows).
+- The test program now prints every line to the console and, on a crash, the exception code and stack (debug symbols kept for the Windows test program only). Run 50256559074 showed exception C00000FD, a stack overflow, on entry to the M12 preset test group: MSVC reserves room for all ~24 processors (about 230 KB each) in that one function at once, over Windows' 1 MB default stack. Fix (commit 1a7a725): the Windows test program gets a 16 MB stack. Tests only; the plugin is unaffected.
+- **Run 50258721481 (Intel Mac + Windows, commit 1a7a725): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
