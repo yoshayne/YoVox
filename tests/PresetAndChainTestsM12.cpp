@@ -721,8 +721,15 @@ public:
                 expect (headers.contains (genre), "header " + genre);
             expect (! headers.contains ("Favourites"), "no favourites yet");
 
+            // The text box reports changes asynchronously: wait (up to 3 s, for slow machines) until the list follows.
+            const auto waitForRows = [&list] (auto&& done)
+            {
+                for (int i = 0; i < 60 && ! done(); ++i)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            };
+            const auto fullCount = list.getRows().size();
             drop.getSearchBox().setText ("hard tune", true);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);   // the text box reports changes asynchronously
+            waitForRows ([&] { return list.getRows().size() != fullCount; });
             expect (list.getRows().size() > 1 && list.getRows().size() < 30, "search narrows the list");
             for (const auto& row : list.getRows())
                 if (! row.header)
@@ -736,18 +743,23 @@ public:
             for (int r = 0; r < (int) list.getRows().size(); ++r)
                 if (! list.getRows()[(size_t) r].header) { firstPresetRow = r; break; }
             expect (firstPresetRow >= 0);
+            if (firstPresetRow < 0)
+                return;
             const int entry = list.getRows()[(size_t) firstPresetRow].entry;
             const auto key = p.getPresetManager().getEntries()[(size_t) entry].key();
             list.clickRow (firstPresetRow, 5);
             expect (p.getPresetManager().isFavourite (key));
             drop.getSearchBox().setText ({}, true);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            waitForRows ([&] { return ! list.getRows().empty() && list.getRows().front().title == "Favourites"; });
             expectEquals (list.getRows().front().title, juce::String ("Favourites"));
 
             // A click on the name loads it and closes the list.
             int rowForEntry = -1;
             for (int r = 0; r < (int) list.getRows().size(); ++r)
                 if (! list.getRows()[(size_t) r].header && list.getRows()[(size_t) r].entry == entry) { rowForEntry = r; break; }
+            expect (rowForEntry >= 0);
+            if (rowForEntry < 0)
+                return;
             list.clickRow (rowForEntry, 200);
             expect (! drop.isOpen());
             expectEquals (p.getPresetManager().getCurrentKey(), key);

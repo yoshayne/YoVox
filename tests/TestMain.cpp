@@ -1,11 +1,28 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <iostream>
+
+namespace
+{
+    // JUCE's default log goes to the debugger on Windows (nothing reaches
+    // the CI log there), so print every line to the console, flushed, so
+    // a crash shows which test was running.
+    class ConsoleRunner final : public juce::UnitTestRunner
+    {
+    public:
+        void logMessage (const juce::String& message) override
+        {
+            std::cout << message << std::endl;
+        }
+    };
+}
+
 // Runs every juce::UnitTest registered anywhere in this binary (that's
 // ProcessorTests.cpp below, plus whatever future milestones add) and exits
 // non-zero if anything failed, so CI can fail the build on a test failure.
 int main (int, char**)
 {
-    juce::UnitTestRunner runner;
+    ConsoleRunner runner;
     runner.setAssertOnFailure (false);
 
     // YOVOX_TEST_FILTER=<text> runs only the test groups whose name contains
