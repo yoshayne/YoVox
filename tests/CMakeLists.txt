@@ -98,9 +98,15 @@ target_link_libraries(YoVoxTests
 
 # Windows: keep debug symbols (a .pdb next to the test program; the code
 # is still optimised) so a crash prints function names and lines.
+# Also a 16 MB main-thread stack (Windows' default is 1 MB; macOS gives
+# 8 MB). Each test group is one function that creates many processors
+# (about 230 KB each) as local variables, and MSVC reserves room for all
+# of them at once: the M12 preset tests needed over 5 MB and overflowed
+# the default (exception C00000FD). Tests only; the plugin is unaffected
+# (hosts never put the processor on the stack).
 if (MSVC)
     target_compile_options(YoVoxTests PRIVATE /Zi /FS)
-    target_link_options(YoVoxTests PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+    target_link_options(YoVoxTests PRIVATE /DEBUG /OPT:REF /OPT:ICF /STACK:16777216)
 endif()
 
 add_test(NAME YoVoxTests COMMAND YoVoxTests)
