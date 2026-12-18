@@ -96,4 +96,11 @@ target_link_libraries(YoVoxTests
         juce::juce_recommended_warning_flags
 )
 
+# Windows: keep debug symbols (a .pdb next to the test program; the code
+# is still optimised) so a crash prints function names and lines.
+if (MSVC)
+    target_compile_options(YoVoxTests PRIVATE /Zi /FS)
+    target_link_options(YoVoxTests PRIVATE /DEBUG /OPT:REF /OPT:ICF)
+endif()
+
 add_test(NAME YoVoxTests COMMAND YoVoxTests)
