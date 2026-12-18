@@ -7,7 +7,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 ## 1. Parameters
 
 ### 1.1 Global
-`inTrim` (-24..+24 dB), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn` (on by default from M7; ceiling −0.3 dBFS, 1 ms lookahead), `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
+`inTrim` (-24..+24 dB), `inputAutoLevel` (on by default; added after M12c, see 6.0), `outGain` (-24..+12 dB), `mix` (0..100%), `limiterOn` (on by default from M7; ceiling −0.3 dBFS, 1 ms lookahead), `uiMode` (Quick/Studio; presentation state saved with the project, not an audio parameter), `stateVersion` (integer in saved XML, starts at 1), preset state if needed.
 
 ### 1.2 Pitch
 `pitchOn`, `key` (C..B), `scale` (Chromatic, Major, Minor, Dorian, Pentatonic Major/Minor, Blues, Custom, Harmonic Major, Harmonic Minor; the two Harmonic scales were added after M9 at the end of the list so saved projects keep their scale), `noteMask[12]`, `retuneSpeed` (0 ms hard/robotic .. 400 ms very natural), `amount` (0..100%), `flexTune` (0..100), `humanize` (0..100), `voiceRange` (Low/Normal/High), `latencyMode` (Low/High-Quality), `refTuning` (A = 415..466 Hz, default 440). `formantShift` is v1.1.
@@ -21,7 +21,7 @@ Companion to `CLAUDE.md`. Ground rules in `CLAUDE.md` §3 (single source of trut
 - Analyzer/display state (`eqAnalyzerOn`, `eqAnalyzerSource` Pre/Post, `eqDisplayRange`) is UI state saved with the project and has no effect on audio.
 
 ### 1.4 Compressor
-`compOn`, `compThresh`, `compRatio` (1:1..20:1), `compAttack` (0.1..100 ms), `compRelease` (10..1000 ms), `compAutoRelease`, `compKnee` (0..12 dB), `compMakeup`, `compMix`, `scHPF`. Macro parameter: `quickCompIntensity`. From M11: `compStyle` (Clean, Opto + FET, Dense, Smooth, FET, VCA + FET, Vocal Bus, Tube + FET; default Clean), see 6.5.1.
+`compOn`, `compThresh`, `compRatio` (1:1..20:1), `compAttack` (0.1..100 ms), `compRelease` (10..1000 ms), `compAutoRelease`, `compKnee` (0..12 dB), `compMakeup`, `compAutoMakeup` (on by default; added after M12c, see 6.5), `compMix`, `scHPF`. Macro parameter: `quickCompIntensity`. From M11: `compStyle` (Clean, Opto + FET, Dense, Smooth, FET, VCA + FET, Vocal Bus, Tube + FET; default Clean), see 6.5.1.
 
 ### 1.5 De-esser
 `deEssOn`, `dsThresh`, `dsFreq` (3..10 kHz), `dsRange`, `dsMode` (Wideband/Split). Macro parameter: `quickDeEssIntensity`.
@@ -127,6 +127,9 @@ Both are smooth, bounded, and cannot cause abrupt jumps or unsafe gain changes.
 
 ## 6. DSP specifications
 
+### 6.0 Auto Level (added after M12c, Shayne 2026-12-18)
+Right after Input Trim, before Cleanup (`dsp/AutoLevel`). Brings a quietly recorded vocal up to the level the presets were tuned on, so the gate, compressor and de-esser work as designed at any recording level. Boost only: 0 to +18 dB; a vocal at or above the target passes untouched (bit-exact). Detector: 100 Hz high-pass, 50 ms mean square, stereo-linked, on a fixed 32-sample control grid (any host buffer size gives the same result). The singing level is a power average of the detector while the voice is present (louder than −50 dBFS, within 15 dB of the recent voice peaks with a 3 dB/s decay, and 10 dB above the room noise: the quietest 0.5 s window of the last 4 s); the plain average for the first 10 s of singing, then a 10 s moving average. Target −20.5 dB: 1 dB below Shayne's reference take, which sings at −19.5 dB. The gain waits for 1 s of singing, moves at up to 12 dB/s for the next second, then 1.5 dB/s, and holds still whenever the voice is not present, so the noise between phrases comes up no more than the voice (the gate then turns it down). Off: back to 0 dB in about 20 ms, then untouched. No latency.
+
 ### 6.1 Pitch detection (`PitchDetector`)
 - **YIN** (de Cheveigné & Kawahara, 2002) first; keep the interface swappable for MPM.
 - Detect on a mono sum. Frame about 1024–2048 samples at 48 kHz, hop 128–256. Optionally downsample to about 12 kHz for the detector.
@@ -156,6 +159,8 @@ RBJ-cookbook biquads for high-pass, low-pass, bell, low shelf, high shelf; 24 dB
 
 ### 6.5 Compressor
 Feed-forward, log-domain gain computer; soft knee; peak/RMS blend detector; dual-stage auto-release (fast + slow); sidechain high-pass; parallel `compMix`; optional lookahead (0–5 ms; counted in constant latency). Publish a gain-reduction value for the UI via an atomic.
+
+**Auto Makeup (`compAutoMakeup`, added after M12c, Shayne 2026-12-18):** the reduction the static curve gives at −16 dB (a loud sung note at the detector; 3.5 dB above the reference take's singing level, where it matches the average reduction while singing), for the effective threshold, ratio (after the Compression knob, and the style's ratio cap) and knee (with the style's knee change), times the Comp Mix. So more compression always sounds fuller and louder, never quieter, and Compression 0% adds nothing. It is worked out from the settings, not measured over time, so it never pumps. It is added at the Output Gain stage (smoothed with it), not inside the compressor, so Saturate and every later module get the level they were tuned on. The Makeup knob still adds on top, inside the compressor, scaled by the Compression knob as in §4. Module off: 0.
 
 ### 6.5.1 Compressor styles (M11)
 A style changes how the compressor reacts and what colour it adds. It works on top of the user's Studio values and never rewrites them; Studio always shows the user's values. Clean is the M6c compressor, bit-identical (same output hash before and after M11). The tools a style can use:

@@ -32,9 +32,11 @@ target_sources(YoVoxTests
         LookTestsM12.cpp
         PresetAndChainTestsM12.cpp
         PresetAuditionM12.cpp
+        LevelTestsM12.cpp
         ../source/PluginProcessor.cpp
         ../source/PluginEditor.cpp
         ../source/dsp/MacroEngine.cpp
+        ../source/dsp/AutoLevel.cpp
         ../source/dsp/VocalCleanup.cpp
         ../source/dsp/PitchDetector.cpp
         ../source/dsp/PitchCorrector.cpp

@@ -270,6 +270,19 @@ YoVoxAudioProcessorEditor::YoVoxAudioProcessorEditor (YoVoxAudioProcessor& p)
     YoVoxTheme::setRole (limiterReadout, YoVoxTheme::Role::accent);
     addAndMakeVisible (limiterReadout);
 
+    ControlStyle::toggle (*this, autoLevelButton, "Auto Level");
+    autoLevelButton.setComponentID ("autoLevelButton");
+    autoLevelButton.setTooltip ("Brings a quietly recorded vocal up to a good level (up to +"
+                                + juce::String (juce::roundToInt (Params::autoLevelMaxBoostDb))
+                                + " dB), so every preset works as it should. It never turns a vocal down, only moves "
+                                  "while you sing and holds still between phrases, so the room noise isn't pulled up.");
+    autoLevelAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
+        processorRef.apvts, Params::inputAutoLevel, autoLevelButton);
+    autoLevelReadout.setFont (juce::Font (juce::FontOptions (13.0f)));
+    autoLevelReadout.setComponentID ("autoLevelReadout");
+    YoVoxTheme::setRole (autoLevelReadout, YoVoxTheme::Role::accent);
+    addAndMakeVisible (autoLevelReadout);
+
     // Last, so it sits on top of everything.
     addChildComponent (presetDropDown);
 
@@ -428,6 +441,8 @@ void YoVoxAudioProcessorEditor::timerCallback()
 
     const float gr = processorRef.getLimiterReductionDb();
     limiterReadout.setText (gr > 0.05f ? "-" + juce::String (gr, 1) + " dB" : juce::String(), juce::dontSendNotification);
+    const float lift = processorRef.getAutoLevelGainDb();
+    autoLevelReadout.setText (lift > 0.05f ? "+" + juce::String (lift, 1) + " dB" : juce::String(), juce::dontSendNotification);
 
     if (--presetBarCountdown <= 0)
     {
@@ -746,8 +761,9 @@ void YoVoxAudioProcessorEditor::drawBackground (juce::Graphics& g)
     g.setColour (p.textFaint);
     g.setFont (juce::Font (juce::FontOptions (10.5f, juce::Font::bold)).withExtraKerningFactor (0.15f));
     g.drawText ("INPUT", juce::Rectangle<float> (24.0f, 781.0f, 120.0f, 14.0f), juce::Justification::centredLeft);
-    g.drawText ("INPUT TRIM", juce::Rectangle<float> (352.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
-    g.drawText ("MIX", juce::Rectangle<float> (476.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("LEVEL", juce::Rectangle<float> (176.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("INPUT TRIM", juce::Rectangle<float> (402.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
+    g.drawText ("MIX", juce::Rectangle<float> (482.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
     g.drawText ("OUTPUT GAIN", juce::Rectangle<float> (782.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
     g.drawText ("SAFETY", juce::Rectangle<float> (900.0f, 781.0f, 100.0f, 14.0f), juce::Justification::centredLeft);
     g.drawText ("OUTPUT", juce::Rectangle<float> (1206.0f, 781.0f, 120.0f, 14.0f), juce::Justification::centredLeft);
@@ -879,9 +895,11 @@ void YoVoxAudioProcessorEditor::layoutStudio()
 
 void YoVoxAudioProcessorEditor::layoutBottomBar()
 {
-    inMeter.setBounds (24, 798, 250, 28);
-    inTrimSlider.setBounds (296, 780, 132, 56);
-    mixSlider.setBounds (476, 796, 250, 32);
+    inMeter.setBounds (24, 798, 140, 28);
+    autoLevelButton.setBounds (176, 796, 104, 30);
+    autoLevelReadout.setBounds (282, 796, 62, 30);
+    inTrimSlider.setBounds (346, 780, 124, 56);
+    mixSlider.setBounds (482, 796, 244, 32);
     outGainSlider.setBounds (726, 780, 132, 56);
     limiterButton.setBounds (900, 796, 100, 30);
     limiterReadout.setBounds (1006, 796, 70, 30);

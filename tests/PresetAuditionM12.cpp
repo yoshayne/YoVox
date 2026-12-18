@@ -40,6 +40,7 @@ namespace
         float activeRmsDb = 0, peakDb = 0, crestDb = 0, gapDb = 0, highDb = 0, lowDb = 0, sideDb = 0;
         float compGrAvg = 0, compGrMax = 0, deEssAvg = 0, limiterMax = 0, gateAvgGap = 0;
         float gateActive = 0, plosiveMax = 0; int plosiveEvents = 0;
+        float autoLevelDb = 0, autoMakeupDb = 0, voiceDb = -100, autoLevelAvgDb = 0;
     };
 
     float integratedLufs (const juce::AudioBuffer<float>& x, double fs)
@@ -203,7 +204,7 @@ public:
         const float inLufs = integratedLufs (inStereo, fs);
         logMessage ("Input loudness " + juce::String (inLufs, 1) + " LUFS");
 
-        juce::String csv = "preset,style,part,lufs,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb,gateActiveDb,plosiveMaxDb,plosiveEvents,thdDb,drive,compStyle,thresh,ratio,makeup,dsThresh,dsRange,compInt,dsInt,outGain,revMix,dlyMix,gateThresh,gateRange,plosive,retune,amount\n";
+        juce::String csv = "preset,style,part,lufs,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb,gateActiveDb,plosiveMaxDb,plosiveEvents,thdDb,drive,compStyle,thresh,ratio,makeup,dsThresh,dsRange,compInt,dsInt,outGain,revMix,dlyMix,gateThresh,gateRange,plosive,retune,amount,autoLevelDb,autoMakeupDb,voiceDb,autoLevelAvgDb\n";
 
         float inHigh = 0, inLow = 0;
         bandRatios (in, fs, active, 0, inHigh, inLow);
@@ -228,7 +229,7 @@ public:
             std::vector<float> mid ((size_t) length), side ((size_t) length);
             juce::AudioBuffer<float> rendered (2, length);
             Measures m;
-            double grSum = 0, dsSum = 0, gateSum = 0, gateActiveSum = 0;
+            double grSum = 0, dsSum = 0, gateSum = 0, gateActiveSum = 0, autoLevelSum = 0;
             int grCount = 0, gateCount = 0;
             bool inPlosive = false;
 
@@ -260,6 +261,7 @@ public:
                         dsSum += p.getDeEssReductionDb();
                         m.compGrMax = juce::jmax (m.compGrMax, std::abs (p.getCompGainReductionDb()));
                         gateActiveSum += p.getGateReductionDb();
+                        autoLevelSum += p.getAutoLevelGainDb();
                         ++grCount;
                     }
                     if (gap[(size_t) b])
@@ -269,6 +271,9 @@ public:
                     }
                 }
                 m.limiterMax = juce::jmax (m.limiterMax, std::abs (p.getLimiterReductionDb()));
+                m.autoLevelDb = p.getAutoLevelGainDb();
+                m.autoMakeupDb = p.getCompAutoMakeupDb();
+                m.voiceDb = p.getAutoLevelVoiceDb();
                 const float plosive = std::abs (p.getPlosiveReductionDb());
                 m.plosiveMax = juce::jmax (m.plosiveMax, plosive);
                 if (plosive > 1.0f && ! inPlosive)
@@ -304,6 +309,7 @@ public:
             m.deEssAvg = (float) std::abs (dsSum / juce::jmax (1, grCount));
             m.gateAvgGap = (float) std::abs (gateSum / juce::jmax (1, gateCount));
             m.gateActive = (float) std::abs (gateActiveSum / juce::jmax (1, grCount));
+            m.autoLevelAvgDb = (float) (autoLevelSum / juce::jmax (1, grCount));
 
             bool finite = true;
             for (auto v : mid)
@@ -350,7 +356,8 @@ public:
                 << "," << f (thdDb) << "," << f (v ("satDrive")) << "," << f (v ("compStyle")) << "," << f (v ("compThresh")) << "," << f (v ("compRatio"))
                 << "," << f (v ("compMakeup")) << "," << f (v ("dsThresh")) << "," << f (v ("dsRange")) << "," << f (v ("quickCompIntensity")) << "," << f (v ("quickDeEssIntensity")) << "," << f (v ("outGain")) << "," << f (v ("revMix"))
                 << "," << f (v ("dlyMix")) << "," << f (v ("gateThresh")) << "," << f (v ("gateRange")) << "," << f (v ("plosiveAmount"))
-                << "," << f (v ("retuneSpeed")) << "," << f (v ("amount")) << "\n";
+                << "," << f (v ("retuneSpeed")) << "," << f (v ("amount"))
+                << "," << f (m.autoLevelDb) << "," << f (m.autoMakeupDb) << "," << f (m.voiceDb) << "," << f (m.autoLevelAvgDb) << "\n";
 
             if (toRender.contains ("all") || toRender.contains (preset.name))
             {

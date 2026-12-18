@@ -133,7 +133,8 @@ CompQuickView::CompQuickView (YoVoxAudioProcessor& p) : processor (p)
 {
     ControlStyle::knob (*this, intensityKnob, intensityLabel, "Compression", 90);
     intensityKnob.setTextValueSuffix (" %");
-    intensityKnob.setTooltip ("0% = no compression. 100% = the full Studio settings (ratio and makeup scale with this knob).");
+    intensityKnob.setTooltip ("0% = no compression. 100% = the full Studio settings (ratio and makeup scale with this knob). "
+                             "With Auto Makeup on, more compression also comes out louder.");
     intensityAttachment = ControlStyle::attach (processor.apvts, Params::quickCompIntensity, intensityKnob);
     addAndMakeVisible (grMeter);
 

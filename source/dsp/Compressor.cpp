@@ -32,6 +32,21 @@ float Compressor::gainComputerDb (float x, float threshold, float r, float knee)
     return threshold + over / r;
 }
 
+float Compressor::autoMakeupDbFor (const Settings& s) noexcept
+{
+    if (! s.on)
+        return 0.0f;
+
+    const auto profile = profileFor (s.style);
+    const float r = profile.ratioCap > 0.0f ? juce::jmin (s.ratio, profile.ratioCap) : s.ratio;
+    if (r <= 1.0f)
+        return 0.0f;
+
+    const float knee = juce::jmax (0.0f, s.kneeDb) * profile.kneeScale + profile.kneeAddDb;
+    const float x = Params::compAutoMakeupReferenceDb;
+    return juce::jmax (0.0f, x - gainComputerDb (x, s.thresholdDb, r, knee)) * juce::jlimit (0.0f, 1.0f, s.mix);
+}
+
 Compressor::StyleProfile Compressor::profileFor (Params::CompStyle style) noexcept
 {
     StyleProfile p;

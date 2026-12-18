@@ -92,6 +92,14 @@ public:
     float getGainReductionDb() const noexcept { return publishedReductionDb.load (std::memory_order_relaxed); }
     float getInputLevelDb() const noexcept { return publishedInputDb.load (std::memory_order_relaxed); }
 
+    // Auto Makeup (after M12c): the reduction the curve gives at
+    // Params::compAutoMakeupReferenceDb (a loud sung note once Auto Level has
+    // brought the take to level), for these settings and this style (its
+    // ratio cap and knee included), scaled by the Comp Mix. dB, >= 0. The
+    // processor adds it at the Output stage, not here, so the modules after
+    // the compressor (Saturate above all) get the level they were tuned on.
+    static float autoMakeupDbFor (const Settings& settings) noexcept;
+
 private:
     static constexpr int maxChannels = 2;
 

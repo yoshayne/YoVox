@@ -194,6 +194,11 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> limiterAttachment;
     juce::Label limiterReadout;
 
+    // Auto Level (after M12c): on/off and the gain it adds right now.
+    juce::TextButton autoLevelButton;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> autoLevelAttachment;
+    juce::Label autoLevelReadout;
+
     // M12c: the preset list that opens under the preset name (on top of
     // everything; covers the canvas while open so a click outside closes it).
     PresetDropDown presetDropDown;

@@ -141,6 +141,8 @@ private:
 
     juce::TextButton autoReleaseButton;
     std::unique_ptr<ControlStyle::ButtonAttachment> autoReleaseAttachment;
+    juce::TextButton autoMakeupButton;   // after M12c
+    std::unique_ptr<ControlStyle::ButtonAttachment> autoMakeupAttachment;
 
     juce::ComboBox styleBox;
     juce::Label styleLabel;

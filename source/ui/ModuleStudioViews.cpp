@@ -459,6 +459,13 @@ CompStudioView::CompStudioView (YoVoxAudioProcessor& p) : processor (p)
     autoReleaseButton.setTooltip ("Recovers fast after short peaks and slowly during sustained compression (less pumping).");
     autoReleaseAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::compAutoRelease, autoReleaseButton);
 
+    ControlStyle::toggle (*this, autoMakeupButton, "Auto Makeup");
+    autoMakeupButton.setComponentID ("compAutoMakeupButton");
+    autoMakeupButton.setTooltip ("Adds back the level the compression takes off a loud note, so more compression always sounds "
+                                 "fuller and louder, never quieter. Worked out from the settings (it never pumps) and added "
+                                 "at the output, so Saturate and the rest get their usual level. Makeup adds on top.");
+    autoMakeupAttachment = std::make_unique<ControlStyle::ButtonAttachment> (processor.apvts, Params::compAutoMakeup, autoMakeupButton);
+
     ControlStyle::combo (*this, styleBox, Params::compStyleChoices);
     ControlStyle::label (*this, styleLabel, styleBox, "Style");
     styleLabel.attachToComponent (&styleBox, true); // label on the left: the row has no room above
@@ -503,8 +510,11 @@ void CompStudioView::timerCallback()
     }
 
     const int intensity = juce::roundToInt (paramValue (processor, Params::quickCompIntensity));
-    intensityNote.setText ("Quick Compression is " + juce::String (intensity)
-                               + "%: the engine scales Ratio and Makeup by it (100% = exactly these settings).",
+    const float autoMakeup = processor.getCompAutoMakeupDb();
+    intensityNote.setText ("Compression " + juce::String (intensity)
+                               + "% scales Ratio and Makeup (100% = exactly these settings)"
+                               + (autoMakeupButton.getToggleState() ? juce::String::fromUTF8 ("  \xc2\xb7  Auto Makeup +")
+                                                                         + juce::String (autoMakeup, 1) + " dB" : juce::String()),
                            juce::dontSendNotification);
     effectiveNote.setText ("Effective now: " + juce::String (processor.getCompEffectiveRatio(), 1) + ":1 at "
                                + juce::String (juce::roundToInt (processor.getCompEffectiveThresholdDb())) + " dB",
@@ -526,7 +536,9 @@ void CompStudioView::resized()
 
     intensityNote.setBounds (area.removeFromBottom (22));
     auto buttonRow = area.removeFromBottom (28);
-    autoReleaseButton.setBounds (buttonRow.removeFromLeft (140).reduced (0, 1));
+    autoReleaseButton.setBounds (buttonRow.removeFromLeft (130).reduced (0, 1));
+    buttonRow.removeFromLeft (8);
+    autoMakeupButton.setBounds (buttonRow.removeFromLeft (130).reduced (0, 1));
     buttonRow.removeFromLeft (10);
     useFullyButton.setBounds (buttonRow.removeFromRight (200).reduced (0, 1));
     effectiveNote.setBounds (buttonRow);

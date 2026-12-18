@@ -475,3 +475,30 @@ Measured on Shayne's recording (37 s, -17.6 LUFS, noise peaks near -30 dBFS) wit
 - Run 50244405176 (commit 2f8dead): Intel Mac passed; Windows built but the unit tests crashed with no output (JUCE logs to the debugger on Windows).
 - The test program now prints every line to the console and, on a crash, the exception code and stack (debug symbols kept for the Windows test program only). Run 50256559074 showed exception C00000FD, a stack overflow, on entry to the M12 preset test group: MSVC reserves room for all ~24 processors (about 230 KB each) in that one function at once, over Windows' 1 MB default stack. Fix (commit 1a7a725): the Windows test program gets a 16 MB stack. Tests only; the plugin is unaffected.
 - **Run 50258721481 (Intel Mac + Windows, commit 1a7a725): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
+
+## After M12c — Auto Level and Comp Auto Makeup, local Linux (2026-12-18)
+
+Shayne found many takes are recorded quieter than usual. Two new stages, both on by default and both with their own switch: **Auto Level** (bottom bar) brings a quiet take up toward a normal singing level before anything else in the chain, and **Auto Makeup** (Studio Comp) turns the output up by the loudness the compressor takes away, so more compression is louder instead of quieter. Design and reasons: `docs/DSP_NOTES.md`, the "Auto Level and Auto Makeup" section.
+
+| Take through Silk Pop | Output | Auto Level boost (average while singing) |
+|---|---|---|
+| Shayne's recording as recorded | -12.1 LUFS | +0.1 dB (a normal take is left alone) |
+| Same, 6 dB quieter | -12.9 LUFS | +4.5 dB |
+| Same, 12 dB quieter | -13.0 LUFS | +10.1 dB |
+
+- Noise in the gaps: the gap-to-singing ratio stayed the same or improved on all three takes. Auto Level only changes its gain while the voice is present and holds it through the gaps, so the room noise is not pumped up between phrases.
+- New test group "Auto Level and Auto Makeup - after M12c" (all pass), which checks the following:
+  - a take 11.5 dB below the target comes up to within 1 dB of it;
+  - the gaps rise by no more than the singing (within 0.5 dB), and the gain moves less than 0.05 dB inside a gap;
+  - takes at or above the target are bit-exact;
+  - the boost never exceeds 18 dB, and noise at -59 dB is untouched;
+  - with the switch off the output is bit-exact, and switching off returns to 0 dB within 30 ms;
+  - any block size (17 to 1000) gives identical output;
+  - Auto Makeup follows its formula (+1.25 dB at the default settings) and is 0 with Compression at 0%, with Auto Makeup off, or with the compressor off;
+  - Auto Makeup is a pure output gain (it does not push more level into Saturate);
+  - default chain loudness over Compression 0/25/50/75/100% is -19.85/-19.41/-18.79/-18.11/-17.42 dB, so it rises steadily;
+  - a 12 dB quieter take comes out within 0.2 dB of a normal one (-18.75 vs -18.55 dB);
+  - latency is unchanged.
+- Factory presets re-trimmed with both stages on, in two passes (the second only for five limiter-heavy presets). All 70 measure -15.5 ± 0.2 LUFS on Shayne's recording (Gang Vocals -15.4, Digital Ad-libs -15.3). Peaks are at or below -0.3 dBFS, and the limiter works at most 2.7 dB on peaks (median 0). The Auto Makeup each preset adds ranges from +0.3 to +8.0 dB (median +3.3).
+- Full suite exit 0 (225 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality. Screenshots checked: the Auto Level button sits between the input meter and Input Trim; Auto Makeup sits next to Auto Release, with its readout under the Comp knobs.
+- Not yet heard by Shayne in Ableton.

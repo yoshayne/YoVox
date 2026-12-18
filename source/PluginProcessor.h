@@ -4,6 +4,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "Parameters.h"
+#include "dsp/AutoLevel.h"
 #include "dsp/VocalCleanup.h"
 #include "dsp/PitchDetector.h"
 #include "dsp/PitchCorrector.h"
@@ -112,6 +113,11 @@ public:
 
     // M8: lock-free UI data from Cleanup.
     float getCleanupLevelDb() const noexcept { return cleanup.getInputLevelDb(); }
+    // Auto Level (after M12c): the gain it adds right now, and the singing level it hears.
+    float getAutoLevelGainDb() const noexcept { return autoLevel.getGainDb(); }
+    float getAutoLevelVoiceDb() const noexcept { return autoLevel.getVoiceLevelDb(); }
+    // Comp Auto Makeup (after M12c): the makeup it adds right now.
+    float getCompAutoMakeupDb() const noexcept { return compAutoMakeupDbPublished.load (std::memory_order_relaxed); }
     float getGateReductionDb() const noexcept { return cleanup.getGateReductionDb(); }
     float getGateThresholdInUseDb() const noexcept { return cleanup.getGateThresholdInUseDb(); }
     bool isGateOpen() const noexcept { return cleanup.isGateOpen(); }
@@ -197,6 +203,7 @@ private:
     // parameters through cached std::atomic<float>* pointers, never by name,
     // inside processBlock).
     std::atomic<float>* inTrimDbParam  = nullptr;
+    std::atomic<float>* autoLevelParam = nullptr;
     std::atomic<float>* outGainDbParam = nullptr;
     std::atomic<float>* bypassParam    = nullptr;
     std::atomic<float>* mixParam       = nullptr;
@@ -265,6 +272,7 @@ private:
     std::atomic<float>* compAutoReleaseParam = nullptr;
     std::atomic<float>* compKneeParam = nullptr;
     std::atomic<float>* compMakeupParam = nullptr;
+    std::atomic<float>* compAutoMakeupParam = nullptr;
     std::atomic<float>* compMixParam = nullptr;
     std::atomic<float>* scHpfParam = nullptr;
     std::atomic<float>* compStyleParam = nullptr;
@@ -310,6 +318,9 @@ private:
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> outGainGain;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> bypassMix; // 1 = bypassed
 
+    AutoLevel autoLevel;
+    float compAutoMakeupDbInUse = 0.0f;                  // audio thread
+    std::atomic<float> compAutoMakeupDbPublished { 0.0f }; // for the UI
     VocalCleanup cleanup;
     PitchDetector pitchDetector;
     PitchCorrector pitchCorrector;

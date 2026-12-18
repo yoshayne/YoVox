@@ -27,6 +27,20 @@ namespace Params
 
     constexpr float inTrimMinDb  = -24.0f;
     constexpr float inTrimMaxDb  =  24.0f;
+
+    // Auto Level (added after M12c, Shayne 2026-12-18): right after Input
+    // Trim, slowly lifts a quietly recorded vocal to the level the presets
+    // were tuned on. It only ever adds gain (up to autoLevelMaxBoostDb), only
+    // moves while the voice is present and holds still in the gaps, so the
+    // noise between phrases is not pulled up (the gate then turns it down).
+    // Target: the singing level of the recording the presets were tuned on.
+    static const juce::String inputAutoLevel { "inputAutoLevel" };
+    // Singing level (short-term RMS power average while singing). Shayne's
+    // reference take, on which the presets were tuned, sings at -19.5 dB
+    // (10 s stretches from -18.8 to -21.1); the target sits 1 dB below it,
+    // so a take at that level is left alone (docs/DSP_NOTES.md).
+    constexpr float autoLevelTargetDb = -20.5f;
+    constexpr float autoLevelMaxBoostDb = 18.0f;
     constexpr float outGainMinDb = -24.0f;
     constexpr float outGainMaxDb =  12.0f;
     constexpr float mixDefaultPercent = 100.0f; // fully wet by default
@@ -351,6 +365,19 @@ namespace Params
     constexpr float compReleaseMinMs = 10.0f, compReleaseMaxMs = 1000.0f, compReleaseDefaultMs = 80.0f;
     constexpr float compKneeMaxDb = 12.0f,    compKneeDefaultDb = 6.0f;
     constexpr float compMakeupMaxDb = 24.0f,  compMakeupDefaultDb = 3.0f;
+
+    // Auto Makeup (added after M12c, Shayne 2026-12-18): adds back the
+    // reduction the compressor's curve gives at a loud sung note, so more
+    // compression (Threshold, Ratio or the Compression knob) always sounds
+    // fuller and louder, never quieter. Worked out from the settings, not
+    // measured over time, so it never pumps. Added at the Output stage, so
+    // Saturate and the rest get the level they were tuned on. The Makeup
+    // knob still adds on top, inside the compressor.
+    static const juce::String compAutoMakeup { "compAutoMakeup" };
+    // A loud sung note at the compressor's detector: 3.5 dB above the
+    // reference take's singing level. On that take, Auto Makeup then matches
+    // the compressor's average reduction while singing (Silk Pop: 3.4 dB).
+    constexpr float compAutoMakeupReferenceDb = -16.0f;
     constexpr float scHpfMinHz = 20.0f,       scHpfMaxHz = 300.0f,     scHpfDefaultHz = 80.0f;
 
     // Compressor styles (M11 character pack; SPEC_DSP.md 6.5.1). Each style
@@ -857,6 +884,12 @@ static const juce::StringArray compStyleDescriptions {
         addPercentFloat (fxSpeed, "FX Speed", fxSpeedDefault);
         addPercentFloat (fxTone, "FX Tone", fxToneDefault);
         addPercentFloat (fxMix, "FX Mix", fxMixDefault);
+
+        // Auto Level and Comp Auto Makeup (after M12c), at the end for the
+        // same reason. Both on: a quiet take comes up to level, and more
+        // compression is always louder.
+        addBool (inputAutoLevel, "Auto Level", true);
+        addBool (compAutoMakeup, "Comp Auto Makeup", true);
 
         return { params.begin(), params.end() };
     }

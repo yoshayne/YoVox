@@ -25,6 +25,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     };
 
     inTrimDbParam     = param (Params::inTrim);
+    autoLevelParam    = param (Params::inputAutoLevel);
     outGainDbParam    = param (Params::outGain);
     bypassParam       = param (Params::bypass);
     mixParam          = param (Params::mix);
@@ -95,6 +96,7 @@ YoVoxAudioProcessor::YoVoxAudioProcessor()
     compAutoReleaseParam = param (Params::compAutoRelease);
     compKneeParam        = param (Params::compKnee);
     compMakeupParam      = param (Params::compMakeup);
+    compAutoMakeupParam  = param (Params::compAutoMakeup);
     compMixParam         = param (Params::compMix);
     scHpfParam           = param (Params::scHPF);
     compStyleParam       = param (Params::compStyle);
@@ -146,7 +148,6 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     bypassMix.reset (sampleRate, smoothingSeconds);
 
     inTrimGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
-    outGainGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
     bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
 
     pitchDetector.prepare (sampleRate, samplesPerBlock);
@@ -154,6 +155,9 @@ void YoVoxAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     currentSampleRate.store (sampleRate, std::memory_order_relaxed);
     updateModuleSettings (currentOffsets());
+    outGainGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load() + compAutoMakeupDbInUse));
+    autoLevel.setOn (autoLevelParam->load() > 0.5f);
+    autoLevel.prepare (sampleRate);
     cleanup.setSettings (readCleanupSettings());
     cleanup.prepare (sampleRate);
     toneEq.prepare (sampleRate, 2);
@@ -289,7 +293,6 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
 
     bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
     inTrimGain.setTargetValue (juce::Decibels::decibelsToGain (inTrimDbParam->load()));
-    outGainGain.setTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load()));
 
     // Input Trim first (CLAUDE.md Section 1's chain order) - detection and
     // correction, below, see the trimmed signal, not the raw host input.
@@ -299,6 +302,11 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
         for (int ch = 0; ch < numChannels; ++ch)
             channels[ch][i] *= trim;
     }
+
+    // AUTO LEVEL: lifts a quiet take to the level the presets were tuned on
+    // (boost only, holds still in the gaps; zero latency).
+    autoLevel.setOn (autoLevelParam->load() > 0.5f);
+    autoLevel.process (channels, numChannels, numSamples);
 
     // CLEANUP: gate, plosives, breaths (zero latency). Before the pitch
     // stage, so the detector also hears the cleaned voice.
@@ -339,6 +347,8 @@ void YoVoxAudioProcessor::processSegment (float* const* channels, int numChannel
                                         refTuningParam->load());
 
     updateModuleSettings (offsets);
+    // Output Gain plus the compressor's Auto Makeup (0 when it is off).
+    outGainGain.setTargetValue (juce::Decibels::decibelsToGain (outGainDbParam->load() + compAutoMakeupDbInUse));
 
     const auto latencyMode = static_cast<Params::LatencyMode> (lastReportedLatencyModeIndex);
     const int totalLatency = getTotalLatencySamples (latencyMode);
@@ -527,6 +537,9 @@ void YoVoxAudioProcessor::updateModuleSettings (const MacroEngine::Offsets& o) n
     c.sidechainHpHz = scHpfParam->load();
     c.style = (Params::CompStyle) juce::jlimit (0, Params::numCompStyles - 1, (int) compStyleParam->load());
     compressor.setSettings (c);
+    // Auto Makeup: worked out from these settings, added at the Output stage.
+    compAutoMakeupDbInUse = compAutoMakeupParam->load() > 0.5f ? Compressor::autoMakeupDbFor (c) : 0.0f;
+    compAutoMakeupDbPublished.store (compAutoMakeupDbInUse, std::memory_order_relaxed);
     compEffectiveThresholdDb.store (c.thresholdDb, std::memory_order_relaxed);
     compEffectiveRatio.store (c.ratio, std::memory_order_relaxed);
 
