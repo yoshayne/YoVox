@@ -1,46 +1,67 @@
-"""Builds the YoVox logo SVGs (text as outlines) from DejaVu Sans Bold.
+"""Builds the YoVox logo SVGs (text as outlines) from a font file.
 
-Usage: python3 makelogo.py <font.ttf> <outdir>  (see assets/brand/README.md)
-Writes yovox-logo.svg, yovox-logo-light.svg, yovox-icon.svg (the PNGs are
-rendered from these afterwards).
+Classic logo (DejaVu Sans Bold, the plugin's own look):
+    python3 makelogo.py <font.ttf> <outdir>
+Modern variant (any font; variable fonts take a weight):
+    python3 makelogo.py <font.ttf> <outdir> --weight 700 --sub-weight 500
+                        --word-tracking -0.03 --prefix yovox-logo-modern --no-icon
+
+Writes <prefix>.svg and <prefix>-light.svg (and yovox-icon.svg unless
+--no-icon). The PNGs are rendered from these afterwards (render.js).
+See assets/brand/README.md.
 """
-import sys
+import argparse
 import uharfbuzz as hb
 from fontTools.ttLib import TTFont
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.boundsPen import BoundsPen
 
-fontPath, outDir = sys.argv[1], sys.argv[2]
-tt = TTFont(fontPath)
-glyphSet = tt.getGlyphSet()
-upem = tt["head"].unitsPerEm
-hbFont = hb.Font(hb.Face(hb.Blob.from_file_path(fontPath)))
+ap = argparse.ArgumentParser()
+ap.add_argument("font")
+ap.add_argument("outdir")
+ap.add_argument("--weight", type=float, default=None, help="wght for a variable font (the name)")
+ap.add_argument("--sub-font", default=None, help="font for VOCAL SUITE (default: the same font)")
+ap.add_argument("--sub-weight", type=float, default=None, help="wght for VOCAL SUITE")
+ap.add_argument("--word-tracking", type=float, default=0.0, help="extra space between the name's letters, in em")
+ap.add_argument("--prefix", default="yovox-logo")
+ap.add_argument("--no-icon", action="store_true")
+args = ap.parse_args()
 
 
-def shape(text):
-    buf = hb.Buffer()
-    buf.add_str(text)
-    buf.guess_segment_properties()
-    hb.shape(hbFont, buf, {"kern": True, "liga": False})
-    names = [hbFont.glyph_to_string(i.codepoint) for i in buf.glyph_infos]
-    return names, [(p.x_advance, p.x_offset, p.y_offset) for p in buf.glyph_positions]
+class Face:
+    def __init__(self, path, weight):
+        self.tt = TTFont(path)
+        isVariable = "fvar" in self.tt
+        loc = {"wght": weight} if (isVariable and weight is not None) else None
+        self.glyphSet = self.tt.getGlyphSet(location=loc) if loc else self.tt.getGlyphSet()
+        self.upem = self.tt["head"].unitsPerEm
+        self.hb = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
+        if loc:
+            self.hb.set_variations(loc)
 
+    def shape(self, text):
+        buf = hb.Buffer()
+        buf.add_str(text)
+        buf.guess_segment_properties()
+        hb.shape(self.hb, buf, {"kern": True, "liga": False})
+        names = [self.hb.glyph_to_string(i.codepoint) for i in buf.glyph_infos]
+        return names, [(p.x_advance, p.x_offset, p.y_offset) for p in buf.glyph_positions]
 
-def layout(text, size, x, baseline, tracking=0.0):
-    """Returns [(pathData, inkBounds)] per glyph, in px, y down."""
-    s = size / upem
-    names, positions = shape(text)
-    out, penX = [], x
-    for name, (adv, xo, yo) in zip(names, positions):
-        t = (s, 0, 0, -s, penX + xo * s, baseline - yo * s)
-        svg = SVGPathPen(glyphSet, ntos=lambda v: ("%.2f" % v).rstrip("0").rstrip("."))
-        glyphSet[name].draw(TransformPen(svg, t))
-        bp = BoundsPen(glyphSet)
-        glyphSet[name].draw(TransformPen(bp, t))
-        out.append((svg.getCommands(), bp.bounds))
-        penX += adv * s + tracking
-    return out
+    def layout(self, text, size, x, baseline, tracking=0.0):
+        """Returns [(pathData, inkBounds)] per glyph, in px, y down."""
+        s = size / self.upem
+        names, positions = self.shape(text)
+        out, penX = [], x
+        for name, (adv, xo, yo) in zip(names, positions):
+            t = (s, 0, 0, -s, penX + xo * s, baseline - yo * s)
+            svg = SVGPathPen(self.glyphSet, ntos=lambda v: ("%.2f" % v).rstrip("0").rstrip("."))
+            self.glyphSet[name].draw(TransformPen(svg, t))
+            bp = BoundsPen(self.glyphSet)
+            self.glyphSet[name].draw(TransformPen(bp, t))
+            out.append((svg.getCommands(), bp.bounds))
+            penX += adv * s + tracking
+        return out
 
 
 def inkBox(glyphs):
@@ -49,23 +70,27 @@ def inkBox(glyphs):
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
+wordFace = Face(args.font, args.weight)
+subFace = Face(args.sub_font or args.font, args.sub_weight if args.sub_weight is not None else args.weight)
+
 # --- Wordmark -----------------------------------------------------------
 S = 200.0                      # "YoVox" size
 SUB = S * 10.0 / 32.0          # "VOCAL SUITE": the plugin's 10 px under 32 px
-word = layout("YoVox", S, 0.0, 0.0)
+wordTracking = args.word_tracking * S
+word = wordFace.layout("YoVox", S, 0.0, 0.0, wordTracking)
 wx0, wy0, wx1, wy1 = inkBox(word)
-word = layout("YoVox", S, -wx0, 0.0)          # ink starts at x = 0
+word = wordFace.layout("YoVox", S, -wx0, 0.0, wordTracking)   # ink starts at x = 0
 wordWidth = wx1 - wx0
 
 # Spread "VOCAL SUITE" so its ink spans exactly the width of "YoVox".
-natural = layout("VOCAL SUITE", SUB, 0.0, 0.0)
+natural = subFace.layout("VOCAL SUITE", SUB, 0.0, 0.0)
 nx0, ny0, nx1, ny1 = inkBox(natural)
 gaps = len("VOCAL SUITE") - 1
 tracking = (wordWidth - (nx1 - nx0)) / gaps
 capHeight = ny1 - ny0                          # flipped: this is the cap height
 gap = 0.2 * S
 subBaseline = gap + capHeight
-sub = layout("VOCAL SUITE", SUB, -nx0, subBaseline, tracking)
+sub = subFace.layout("VOCAL SUITE", SUB, -nx0, subBaseline, tracking)
 print("tracking %.1f px = %.2f em (the plugin uses 0.20 em)" % (tracking, tracking / SUB))
 
 pad = 0.14 * S
@@ -90,11 +115,15 @@ def wordmarkSvg(yo, vox, subColour, subOpacity, title):
 
 
 # For light backgrounds: the plugin's Silver look.
-open(outDir + "/yovox-logo.svg", "w").write(
+open(args.outdir + "/" + args.prefix + ".svg", "w").write(
     wordmarkSvg("#1c1f24", "#8a5a14", "#6f747c", 1.0, "YoVox vocal suite"))
 # For dark backgrounds: the plugin's Black look.
-open(outDir + "/yovox-logo-light.svg", "w").write(
+open(args.outdir + "/" + args.prefix + "-light.svg", "w").write(
     wordmarkSvg("#eeeeee", "#d4a85a", "#ffffff", 0.45, "YoVox vocal suite (for dark backgrounds)"))
+print("viewBox", ["%.1f" % v for v in vb])
+
+if args.no_icon:
+    raise SystemExit(0)
 
 # --- Icon: a gold voice waveform on the plugin's black panel -------------
 heights = [0.18, 0.40, 0.70, 0.95, 0.60, 1.0, 0.75, 0.42, 0.20]
@@ -119,5 +148,4 @@ icon = (
     '  <g id="waveform" fill="url(#gold)">%s</g>\n'
     '</svg>\n' % "".join(bars)
 )
-open(outDir + "/yovox-icon.svg", "w").write(icon)
-print("viewBox", ["%.1f" % v for v in vb])
+open(args.outdir + "/yovox-icon.svg", "w").write(icon)
