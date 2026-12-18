@@ -524,4 +524,5 @@ Shayne asked for an Excite knob that adds sparkle the same way on quiet and loud
   - New click check: content above 18 kHz while Excite moves and switches is −81.8 dBFS (−90.4 held steady). It replaces the old jump limit, which the stronger overtones legitimately exceed.
   - Any block size gives identical output, and the plugin's latency is unchanged.
 - Full suite exit 0 (227 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
+- **Cloud run 50392159574 (Intel Mac + Windows, commit 857a84b): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
 - Not yet heard by Shayne in Ableton.
