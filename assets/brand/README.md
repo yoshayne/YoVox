@@ -27,7 +27,7 @@ Icon gold: `#EFD595` → `#D4A85A` → `#A8772A` (top to bottom); panel `#2A2D33
 
 **Typeface:** DejaVu Sans Bold, turned into outlines. It is the free font closest to what the plugin shows (Lucida Grande on a Mac, Verdana on Windows). Its licence (the Bitstream Vera / DejaVu licence) is permissive and allows this. The files contain shapes, not the font.
 
-**Modern variant typeface:** Outfit (Bold 700 for the name with the letters set 2% tighter, Medium 500 for VOCAL SUITE), turned into outlines. Outfit is under the SIL Open Font License 1.1; that licence covers the font itself, and artwork made with it (a logo turned into shapes) carries no licence conditions. The font is not in this repository: get `Outfit[wght].ttf` from the `ofl/outfit` folder of Google's fonts repository on GitHub (google/fonts).
+**Modern variant typeface:** Outfit, chosen by Shayne on 2026-12-18 over Montserrat, Manrope, Poppins and Sora (Bold 700 for the name with the letters set 2% tighter, Medium 500 for VOCAL SUITE), turned into outlines. Outfit is under the SIL Open Font License 1.1; that licence covers the font itself, and artwork made with it (a logo turned into shapes) carries no licence conditions. The font is not in this repository: get `Outfit[wght].ttf` from the `ofl/outfit` folder of Google's fonts repository on GitHub (google/fonts).
 
 The classic logo stays the main one until Shayne picks; the two are drawn from the same script and differ only in the typeface.
 

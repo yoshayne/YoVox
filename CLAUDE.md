@@ -167,7 +167,7 @@ Per-band EQ solo; notch type; mid/side EQ; slopes beyond 12/24 dB/oct; `formantS
 
 ## Open questions
 
-- **Trademark clearance** for the name (it is close to an existing vocal-plugin brand; search before commercial release). Logo: a wordmark from the plugin's own top-bar text plus a waveform icon, in `assets/brand/` (Shayne, 2026-12-18); a modern variant in the Outfit typeface was added next to it (Shayne kept the classic one and asked for the variant, 2026-12-18); Shayne to choose which is the main logo.
+- **Trademark clearance** for the name (it is close to an existing vocal-plugin brand; search before commercial release). Logo: a wordmark from the plugin's own top-bar text plus a waveform icon, in `assets/brand/` (Shayne, 2026-12-18); a modern variant in the Outfit typeface was added next to it (Shayne kept the classic one, asked for the variant and chose Outfit from five candidates, 2026-12-18); Shayne to choose which is the main logo.
 - JUCE license tier and distribution model.
 - Outside testers (producers/engineers): Shayne decided 2026-12-15 to wait for the release milestone (now M13), so they get a signed, notarized installer rather than an unsigned build plus an unblock script. JUCE license tier must be confirmed before the first copy goes out.
 - Mac-only first, or Mac + Windows launch together?
