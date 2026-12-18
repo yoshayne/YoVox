@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>YoVox icon</title>
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2d33"/><stop offset="1" stop-color="#111215"/></linearGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="212" x2="0" y2="812"><stop offset="0" stop-color="#efd595"/><stop offset="0.5" stop-color="#d4a85a"/><stop offset="1" stop-color="#a8772a"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#panel)"/>
+  <rect x="6" y="6" width="1012" height="1012" rx="222" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="4"/>
+  <g id="waveform" fill="url(#gold)"><rect x="158.0" y="458.0" width="52.0" height="108.0" rx="26.0"/><rect x="240.0" y="392.0" width="52.0" height="240.0" rx="26.0"/><rect x="322.0" y="302.0" width="52.0" height="420.0" rx="26.0"/><rect x="404.0" y="227.0" width="52.0" height="570.0" rx="26.0"/><rect x="486.0" y="332.0" width="52.0" height="360.0" rx="26.0"/><rect x="568.0" y="212.0" width="52.0" height="600.0" rx="26.0"/><rect x="650.0" y="287.0" width="52.0" height="450.0" rx="26.0"/><rect x="732.0" y="386.0" width="52.0" height="252.0" rx="26.0"/><rect x="814.0" y="452.0" width="52.0" height="120.0" rx="26.0"/></g>
+</svg>
