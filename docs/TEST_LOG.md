@@ -449,3 +449,23 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - New tests: Default is first in the list, a new YoVox shows it unmodified, and loading it sets every setting to its start value while keeping the key; every factory preset loads with the macros at 50% and Compression/De-Ess at 100% even after the macros were moved, and renders the same as the preset with its own macro positions (largest difference -67 dB, Lo-Fi Bars).
 - Preset audition on Shayne's recording: loudness changed by at most 0.1 LU, brightness unchanged; all 70 still -18.9 to -18.5 LUFS.
 - Full suite exit 0 (214 test groups). Screenshots checked in both looks: lit power buttons glow as a round halo (no clipping) on panels and Studio tabs; Default under "Start" in the drop-down.
+
+## After M12c — Louder, cleaner presets; lighter de-ess and compression; distinct styles; working gate and plosives, local Linux (2026-12-18)
+
+Measured on Shayne's recording (37 s, -17.6 LUFS, noise peaks near -30 dBFS) with `tests/PresetAuditionM12.cpp`, which now also takes a test tone (`YOVOX_AUDITION_SINE=220,-14`: harmonic distortion per preset) and reports gate reduction while singing, plosive cuts and the settings each preset really uses.
+
+| | Before | After |
+|---|---|---|
+| Loudness, all 70 presets | -18.9 to -18.5 LUFS (about 1 dB below the dry vocal) | -15.7 to -15.5 LUFS (about 2 dB above it) |
+| Peaks / limiter | highest -1.0 dBFS, limiter never acts | highest -0.3 dBFS, limiter at most 2.8 dB on peaks (median 0) |
+| Distortion, -14 dBFS 220 Hz tone (median preset) | -29.1 dB (about 3.5%) | -34.6 dB (about 1.9%); the strongest left are the deliberate effects (Phone, Walkie Talkie, Lo-Fi, Drift) |
+| Saturate Drive in use (median) | 30 | 10 |
+| De-esser, average reduction while singing | 0.4 to 4.0 dB | 0.1 to 1.4 dB (median 0.6) |
+| Brightness above 5 kHz vs the recording (median) | -1.3 dB | +1.1 dB |
+| Gate, average reduction in the gaps | 0.0 to 0.5 dB (never closed: noise above the threshold) | median 2.9 dB, up to 3.8 dB with the presets' 4–8 dB ranges; 0.0 dB while singing |
+| Plosive cuts | fixed rule found 3 pops in the take | about 23 pops found; cuts up to 9.5 dB |
+
+- Compressor styles on the recording (Silk Pop, Space off, Compression 100%, level-matched against Clean): every style differs from Clean by -17 to -21 dB, with 1–2 dB of tone difference (FET +2.3 dB at 2–4 kHz, Smooth and Tube + FET about 1.3 dB darker above 8 kHz, Dense +1 dB presence and -0.5 dB lows). On the unit-test signal the closest pair of styles is -18.5 dB apart (was -25 dB). Harmonics: FET 3rd -29.6 dB, Tube + FET 2nd -28.3 dB, Clean below -79 dB.
+- New test: the gate on a noisy, phone-like take (noise at -36 dB RMS, Threshold -50 dB, Range 10 dB): later gaps turned down by 10.0 dB, the phrases untouched within 0.05 dB. The existing gate test (quiet room, a word's tail fading out) still passes unchanged, as do the plosive tests (deep 100 Hz voice untouched; thump cut to -21.9 dB against a -21.4 dB normal low end).
+- Full suite exit 0 (215 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
+- Not yet heard by Shayne in Ableton.

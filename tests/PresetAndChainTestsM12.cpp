@@ -563,8 +563,9 @@ public:
                 pm.loadByKey ("factory:" + preset.name);
                 for (const auto& id : { Params::macroCleanHype, Params::macroNaturalHardTune, Params::macroDryWetSpace })
                     expectWithinAbsoluteError (plain (p, id), 50.0f, 1.0e-4f, preset.name + " " + id);
-                expectWithinAbsoluteError (plain (p, Params::quickCompIntensity), 100.0f, 1.0e-4f, preset.name);
-                expectWithinAbsoluteError (plain (p, Params::quickDeEssIntensity), 100.0f, 1.0e-4f, preset.name);
+                // Compression and De-Ess start where the preset says (50 for most).
+                expectWithinAbsoluteError (plain (p, Params::quickCompIntensity), preset.loadCompIntensity, 1.0e-4f, preset.name);
+                expectWithinAbsoluteError (plain (p, Params::quickDeEssIntensity), preset.loadDeEssIntensity, 1.0e-4f, preset.name);
                 expect (! pm.isModified(), preset.name);
 
                 // The same preset the unbaked way: defaults, its values and its macro positions.
@@ -579,6 +580,8 @@ public:
                     param->setValueNotifyingHost (param->getDefaultValue());
                 for (const auto& [id, v] : FactoryPresets::explicitValues (preset))
                     setPlain (raw, id, v);
+                setPlain (raw, Params::quickCompIntensity, preset.loadCompIntensity);
+                setPlain (raw, Params::quickDeEssIntensity, preset.loadDeEssIntensity);
 
                 const auto a = render (baked, in);
                 const auto b = render (raw, in);

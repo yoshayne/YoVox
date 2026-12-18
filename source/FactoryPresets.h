@@ -33,6 +33,11 @@ namespace FactoryPresets
         std::array<juce::String, ModulePresets::numGroups> modules;   // Dynamics, Tone, Saturate, Space, FX
         std::vector<std::pair<juce::String, float>> values;           // plain values, set after the module presets
         float cleanHype = 50.0f, naturalHardTune = 50.0f, dryWetSpace = 50.0f;
+        // Where the Compression and De-Ess knobs sit when the preset loads
+        // (after its macros are built in, PresetManager::bakeMacros). 50 =
+        // half of the preset's designed compression / de-essing, so there is
+        // room to turn up; character presets start higher.
+        float loadCompIntensity = 50.0f, loadDeEssIntensity = 50.0f;
     };
 
     const juce::StringArray& genres();   // in menu order

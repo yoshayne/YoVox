@@ -261,6 +261,50 @@ public:
             expectLessThan (worstStep, 0.5);
         }
 
+        beginTest ("Gate on a noisy (phone-like) recording: it follows the room noise when the noise is louder than the Threshold");
+        {
+            // Three sung phrases with gaps, over room noise at -36 dB RMS:
+            // the noise is far above the -50 dB Threshold, so a fixed
+            // threshold would never close (Shayne's recording, 2026-12-18).
+            std::vector<float> x;
+            const int phrase = ms (1500), gap = ms (1500);
+            std::vector<int> phraseStarts;
+            for (int k = 0; k < 3; ++k)
+            {
+                phraseStarts.push_back ((int) x.size());
+                append (x, note (180.0 + 40.0 * k, phrase, -14.0));
+                append (x, std::vector<float> ((size_t) gap, 0.0f));
+            }
+            addInto (x, bandNoise ((int) x.size(), 0.0, 0.0, -36.0, 11), 0);
+
+            auto s = offSettings();
+            s.gateThresholdDb = -50.0f;
+            s.gateRangeDb = 10.0f;
+            s.gateReleaseMs = 150.0f;
+            const auto y = runCleanup (s, x);
+
+            // Once the gate has heard a gap, the room noise in the middle of
+            // the later gaps is turned down by about the Range.
+            for (int k = 1; k < 3; ++k)
+            {
+                const int from = phraseStarts[(size_t) k] + phrase + ms (500), to = phraseStarts[(size_t) k] + phrase + gap - ms (100);
+                const double drop = rmsDb (y, from, to) - rmsDb (x, from, to);
+                logMessage ("  noise in gap " + juce::String (k + 1) + ": " + juce::String (drop, 1) + " dB (Range 10 dB)");
+                expectLessThan (drop, -8.0, "the gate closes on noise louder than the Threshold");
+                expectGreaterThan (drop, -10.5, "never more than the Range");
+            }
+
+            // The singing itself is untouched (after the first 5 ms of each phrase).
+            for (int k = 0; k < 3; ++k)
+            {
+                const int from = phraseStarts[(size_t) k] + ms (5), to = phraseStarts[(size_t) k] + phrase;
+                expectWithinAbsoluteError (rmsDb (y, from, to), rmsDb (x, from, to), 0.05, "phrase " + juce::String (k + 1) + " untouched");
+            }
+
+            // On a quiet recording nothing changes: the Threshold knob is used
+            // as it is (the existing gate test above covers that sound).
+        }
+
         beginTest ("Plosives: a thump is reduced; the steady low end of a deep voice is untouched");
         {
             // A deep voice (100 Hz fundamental, below the 150 Hz plosive band

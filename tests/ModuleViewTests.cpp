@@ -495,8 +495,8 @@ public:
             runAudio (p, 0.1, false);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (80);
 
-            // Default intensity 65%: ratio 4:1 scales to 1 + 3 x 0.65 = 2.95:1.
-            expectWithinAbsoluteError (p.getCompEffectiveRatio(), 2.95f, 0.01f);
+            // Default intensity 50%: ratio 4:1 scales to 1 + 3 x 0.5 = 2.5:1.
+            expectWithinAbsoluteError (p.getCompEffectiveRatio(), 2.5f, 0.01f);
             expectWithinAbsoluteError (p.getCompEffectiveThresholdDb(), Params::compThreshDefaultDb, 0.01f);
             if (quick != nullptr)
                 expectEquals (quick->getLinkText(), CompQuickView::makeLinkText (4.0f, -18.0f, p.getCompEffectiveRatio(),
@@ -578,9 +578,9 @@ public:
                 expectEquals (strip->getSummary (Params::ModuleSlot::Cleanup), juce::String ("Gate 12 dB"));
                 expectEquals (strip->getSummary (Params::ModuleSlot::Pitch), "Chrom" + dot + "20 ms");
                 expectEquals (strip->getSummary (Params::ModuleSlot::Tone), juce::String ("Flat"));
-                expectEquals (strip->getSummary (Params::ModuleSlot::Saturate), juce::String ("Tape 20"));
+                expectEquals (strip->getSummary (Params::ModuleSlot::Saturate), juce::String ("Tape 5"));
                 expectEquals (strip->getSummary (Params::ModuleSlot::Space), juce::String ("Off"));
-                expect (strip->getSummary (Params::ModuleSlot::Comp).startsWith ("65%"));
+                expect (strip->getSummary (Params::ModuleSlot::Comp).startsWith ("50%"));
             }
         }
 

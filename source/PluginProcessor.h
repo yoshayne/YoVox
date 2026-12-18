@@ -113,6 +113,7 @@ public:
     // M8: lock-free UI data from Cleanup.
     float getCleanupLevelDb() const noexcept { return cleanup.getInputLevelDb(); }
     float getGateReductionDb() const noexcept { return cleanup.getGateReductionDb(); }
+    float getGateThresholdInUseDb() const noexcept { return cleanup.getGateThresholdInUseDb(); }
     bool isGateOpen() const noexcept { return cleanup.isGateOpen(); }
     float getPlosiveReductionDb() const noexcept { return cleanup.getPlosiveReductionDb(); }
     float getBreathReductionDb() const noexcept { return cleanup.getBreathReductionDb(); }

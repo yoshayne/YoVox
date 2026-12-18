@@ -42,7 +42,7 @@ public:
             expectWithinAbsoluteError (o.dsRangeIntensityScale, 1.0f, 1.0e-6f);
         }
 
-        beginTest ("Default macro values: Compression 65% scales the compressor; Sibilance starts at 100% (full strength)");
+        beginTest ("Default macro values: Compression and Sibilance both start at 50% (half strength, room to turn up)");
         {
             // Sanity check that the neutral test above isn't vacuously true -
             // the actual shipped defaults for the two intensity macros are
@@ -51,9 +51,11 @@ public:
                 Params::macroNeutral, Params::macroNeutral, Params::macroNeutral,
                 Params::quickCompIntensityDefault, Params::quickDeEssIntensityDefault);
 
-            expectWithinAbsoluteError (o.compRatioIntensityScale, 0.65f, 1.0e-6f);
-            expectWithinAbsoluteError (o.dsRangeIntensityScale, 1.0f, 1.0e-6f);
-            expectWithinAbsoluteError (o.dsThreshDb, 0.0f, 1.0e-6f, "Sibilance 100% uses the Studio threshold unchanged");
+            // Shayne, 2026-12-18: the de-esser took too much brightness out
+            // and both started too strong; both now start at 50%.
+            expectWithinAbsoluteError (o.compRatioIntensityScale, 0.5f, 1.0e-6f);
+            expectWithinAbsoluteError (o.dsRangeIntensityScale, 0.5f, 1.0e-6f);
+            expectWithinAbsoluteError (o.dsThreshDb, 5.0f, 1.0e-6f, "Sibilance 50% raises the Studio threshold by 5 dB");
         }
 
         beginTest ("Sibilance below 100% cuts less and raises the threshold");

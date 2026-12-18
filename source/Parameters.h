@@ -103,10 +103,13 @@ namespace Params
     constexpr float macroCleanHypeDefault       = 50.0f;
     constexpr float macroNaturalHardTuneDefault = 50.0f;
     constexpr float macroDryWetSpaceDefault     = 50.0f;
-    constexpr float quickCompIntensityDefault   = 65.0f;
-    // 100% = full Studio settings for these two. The de-esser starts at its
-    // strongest and the knob turns it down (Shayne, after M10; was 40%).
-    constexpr float quickDeEssIntensityDefault  = 100.0f;
+    // Compression and De-Ess (Sibilance): 100% = full Studio settings, the
+    // neutral. Both start at 50% (Shayne, 2026-12-18: the de-esser took too
+    // much brightness out and both started too strong; Compression was 65%,
+    // De-Ess 100% after M10 and 40% before).
+    constexpr float macroIntensityNeutral       = 100.0f;
+    constexpr float quickCompIntensityDefault   = 50.0f;
+    constexpr float quickDeEssIntensityDefault  = 50.0f;
 
     // --- Macro mapping constants (SPEC_DSP.md 3-4) ---------------------------
     // Named here, not buried in MacroEngine.cpp, so they can be tuned by ear
@@ -404,7 +407,7 @@ static const juce::StringArray compStyleDescriptions {
         "Rich Tube: two tube stages; dense, rich even and odd harmonics.",
         "Warm Tape: heavier tape; fat low end, a soft low bump and a rounder, darker top." };
 
-    constexpr float satDriveDefault = 20.0f;    // 0..100 points
+    constexpr float satDriveDefault = 5.0f;     // 0..100 points
     constexpr float satDriveMaxDb = 24.0f;      // drive 100 = +24 dB into the shaper
     constexpr float satDriveFadeInPts = 10.0f;  // the first 10 points fade the effect in from clean
     constexpr float satToneDefault = 50.0f;     // 0 = darker, 50 = flat, 100 = brighter
@@ -541,8 +544,8 @@ static const juce::StringArray compStyleDescriptions {
 
     constexpr float plosiveAmountDefault = 0.0f;                                 // 0..100 %, 0 = off
     constexpr float plosiveFreqMinHz = 80.0f, plosiveFreqMaxHz = 250.0f, plosiveFreqDefaultHz = 150.0f;
-    constexpr float plosiveJumpDb = 9.0f;     // the thump band must jump this far above its recent average...
-    constexpr float plosiveRatioDb = 12.0f;   // ...and sit this far above the rest of the voice
+    constexpr float plosiveJumpDb = 6.0f;     // the thump band must jump this far above its recent average...
+    constexpr float plosiveRatioDb = 6.0f;    // ...and sit this far above the rest of the voice, beyond its usual balance
     constexpr float plosiveMaxReductionDb = 24.0f;
 
     constexpr float breathAmountMaxDb = 24.0f, breathAmountDefaultDb = 0.0f;   // 0 = off

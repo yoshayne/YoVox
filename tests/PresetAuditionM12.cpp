@@ -39,6 +39,7 @@ namespace
     {
         float activeRmsDb = 0, peakDb = 0, crestDb = 0, gapDb = 0, highDb = 0, lowDb = 0, sideDb = 0;
         float compGrAvg = 0, compGrMax = 0, deEssAvg = 0, limiterMax = 0, gateAvgGap = 0;
+        float gateActive = 0, plosiveMax = 0; int plosiveEvents = 0;
     };
 
     float integratedLufs (const juce::AudioBuffer<float>& x, double fs)
@@ -140,6 +141,17 @@ public:
             in[(size_t) i] = v / (float) source.getNumChannels();
         }
 
+        // YOVOX_AUDITION_SINE=freq,levelDb replaces the recording with a steady
+        // sine (same length), for a harmonic-distortion check per preset.
+        const auto sineSpec = juce::SystemStats::getEnvironmentVariable ("YOVOX_AUDITION_SINE", {});
+        const float sineHz = sineSpec.upToFirstOccurrenceOf (",", false, false).getFloatValue();
+        if (sineHz > 0)
+        {
+            const float amp = juce::Decibels::decibelsToGain (sineSpec.fromFirstOccurrenceOf (",", false, false).getFloatValue());
+            for (int i = 0; i < length; ++i)
+                in[(size_t) i] = amp * std::sin (juce::MathConstants<double>::twoPi * sineHz * i / fs);
+        }
+
         // Which input blocks are singing and which are gaps.
         // Thresholds are relative to the recording itself (a phone recording
         // has a noise floor, not digital silence): "singing" is the louder
@@ -191,7 +203,7 @@ public:
         const float inLufs = integratedLufs (inStereo, fs);
         logMessage ("Input loudness " + juce::String (inLufs, 1) + " LUFS");
 
-        juce::String csv = "preset,style,part,lufs,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb\n";
+        juce::String csv = "preset,style,part,lufs,activeRmsDb,peakDb,crestDb,gapVsActiveDb,highVsInputDb,lowVsInputDb,sideVsMidDb,compGrAvgDb,compGrMaxDb,deEssAvgDb,limiterMaxDb,gateGapDb,gateActiveDb,plosiveMaxDb,plosiveEvents,thdDb,drive,compStyle,thresh,ratio,makeup,dsThresh,dsRange,compInt,dsInt,outGain,revMix,dlyMix,gateThresh,gateRange,plosive,retune,amount\n";
 
         float inHigh = 0, inLow = 0;
         bandRatios (in, fs, active, 0, inHigh, inLow);
@@ -216,8 +228,9 @@ public:
             std::vector<float> mid ((size_t) length), side ((size_t) length);
             juce::AudioBuffer<float> rendered (2, length);
             Measures m;
-            double grSum = 0, dsSum = 0, gateSum = 0;
+            double grSum = 0, dsSum = 0, gateSum = 0, gateActiveSum = 0;
             int grCount = 0, gateCount = 0;
+            bool inPlosive = false;
 
             for (int pos = 0; pos < length; pos += blockSize)
             {
@@ -246,6 +259,7 @@ public:
                         grSum += p.getCompGainReductionDb();
                         dsSum += p.getDeEssReductionDb();
                         m.compGrMax = juce::jmax (m.compGrMax, std::abs (p.getCompGainReductionDb()));
+                        gateActiveSum += p.getGateReductionDb();
                         ++grCount;
                     }
                     if (gap[(size_t) b])
@@ -255,6 +269,11 @@ public:
                     }
                 }
                 m.limiterMax = juce::jmax (m.limiterMax, std::abs (p.getLimiterReductionDb()));
+                const float plosive = std::abs (p.getPlosiveReductionDb());
+                m.plosiveMax = juce::jmax (m.plosiveMax, plosive);
+                if (plosive > 1.0f && ! inPlosive)
+                    ++m.plosiveEvents;
+                inPlosive = plosive > 1.0f;
             }
 
             double outActive = 0, outGap = 0, sideE = 0, midE = 0;
@@ -284,6 +303,7 @@ public:
             m.compGrAvg = (float) std::abs (grSum / juce::jmax (1, grCount));
             m.deEssAvg = (float) std::abs (dsSum / juce::jmax (1, grCount));
             m.gateAvgGap = (float) std::abs (gateSum / juce::jmax (1, gateCount));
+            m.gateActive = (float) std::abs (gateActiveSum / juce::jmax (1, grCount));
 
             bool finite = true;
             for (auto v : mid)
@@ -296,9 +316,41 @@ public:
             const float lufs = integratedLufs (aligned, fs);
 
             auto f = [] (float v) { return juce::String (v, 1); };
+
+            // Harmonic distortion (2nd..10th against the fundamental) over the
+            // second half of the render, when a sine was fed in.
+            float thdDb = 0;
+            if (sineHz > 0)
+            {
+                auto goertzel = [&] (double hz)
+                {
+                    const int start = length / 2, n = length / 2 - latency - 1;
+                    const double w = juce::MathConstants<double>::twoPi * hz / fs;
+                    double re = 0, im = 0;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double win = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * i / n);
+                        const double v = win * mid[(size_t) (start + i)];
+                        re += v * std::cos (w * i);
+                        im -= v * std::sin (w * i);
+                    }
+                    return re * re + im * im;
+                };
+                const double fund = goertzel (sineHz);
+                double harm = 0;
+                for (int k = 2; k <= 10 && sineHz * k < fs * 0.45; ++k)
+                    harm += goertzel (sineHz * k);
+                thdDb = toDb (harm) - toDb (fund);
+            }
+            auto v = [&] (const char* id) { auto* prm = p.apvts.getRawParameterValue (id); return prm != nullptr ? prm->load() : -999.0f; };
             csv << "\"" << preset.name << "\"," << preset.genre << "," << preset.part << "," << f (lufs) << "," << f (m.activeRmsDb) << "," << f (m.peakDb) << ","
                 << f (m.crestDb) << "," << f (m.gapDb) << "," << f (m.highDb) << "," << f (m.lowDb) << "," << f (m.sideDb) << ","
-                << f (m.compGrAvg) << "," << f (m.compGrMax) << "," << f (m.deEssAvg) << "," << f (m.limiterMax) << "," << f (m.gateAvgGap) << "\n";
+                << f (m.compGrAvg) << "," << f (m.compGrMax) << "," << f (m.deEssAvg) << "," << f (m.limiterMax) << "," << f (m.gateAvgGap)
+                << "," << f (m.gateActive) << "," << f (m.plosiveMax) << "," << m.plosiveEvents
+                << "," << f (thdDb) << "," << f (v ("satDrive")) << "," << f (v ("compStyle")) << "," << f (v ("compThresh")) << "," << f (v ("compRatio"))
+                << "," << f (v ("compMakeup")) << "," << f (v ("dsThresh")) << "," << f (v ("dsRange")) << "," << f (v ("quickCompIntensity")) << "," << f (v ("quickDeEssIntensity")) << "," << f (v ("outGain")) << "," << f (v ("revMix"))
+                << "," << f (v ("dlyMix")) << "," << f (v ("gateThresh")) << "," << f (v ("gateRange")) << "," << f (v ("plosiveAmount"))
+                << "," << f (v ("retuneSpeed")) << "," << f (v ("amount")) << "\n";
 
             if (toRender.contains ("all") || toRender.contains (preset.name))
             {

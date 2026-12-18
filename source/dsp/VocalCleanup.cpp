@@ -34,6 +34,35 @@ namespace
     constexpr float sibilantShare = 0.5f;      // more than half above 5 kHz = an "s", never a breath
     constexpr float referenceFloorDb = -60.0f;
     constexpr float referenceDecayDbPerSecond = 3.0f;
+
+    // Gate noise-floor tracking (added after M12c): the room noise is the
+    // quietest of the last 8 windows of 0.25 s (2 seconds), each window
+    // measured as its average gate level in dB. The gate opens at least
+    // floorMarginDb above it - but never closer than belowVoiceDb to the
+    // recent voice peaks, and never above the Threshold knob's maximum - so
+    // a noisy phone or laptop recording, whose noise sits above the
+    // Threshold, is still gated. Tuned on Shayne's recording: it closes in
+    // about two thirds of the gaps and in under 1 in 10 of the quiet
+    // stretches within phrases (a window's minimum instead closed only 1 in 5
+    // gaps, because the noise floats up to 6 dB above its own minimum).
+    constexpr double floorWindowSeconds = 0.25;
+    constexpr float floorMarginDb = 8.0f;
+    constexpr float belowVoiceDb = 10.0f;
+    constexpr float voicePeakDecayDbPerSecond = 1.0f;
+    // The noise estimate is used only once it sits this far below the voice
+    // peaks: until the gate has heard a real gap (for example at the start
+    // of a take, when every window so far was singing) its "noise" is the
+    // voice itself, and using it would cut the quiet end of a word.
+    constexpr float noiseBelowVoiceDb = 18.0f;
+
+    // Plosive balance (added after M12c): how far this voice's low band
+    // normally sits above the rest of it, followed over about a second while
+    // it sounds and no plosive is found. A thump has to stand plosiveRatioDb
+    // above that (and above plosiveRatioDb itself), so a bass-heavy mic or a
+    // deep voice is judged against its own normal sound. It starts at
+    // plosiveRatioDb, so the first notes are judged as strictly as before.
+    constexpr double balanceSeconds = 1.0;
+    constexpr float balanceMinLevelDb = -55.0f;
     constexpr float plosiveStayDb = 1.0f;       // a detected thump lasts while it stays this far above its baseline
     constexpr float plosiveMaxMs = 150.0f;      // no thump lasts longer than this
     constexpr float shelfMidpointRatio = 0.75f; // the plosive shelf's midpoint, relative to plosiveFreq
@@ -113,6 +142,9 @@ void VocalCleanup::prepare (double newSampleRate)
     breathGainRelease = timeCoefficient (sampleRate, 0.010); // gets out of the way fast when singing returns
 
     holdSamples = (int) std::round (Params::gateHoldMs * 0.001 * sampleRate);
+    floorWindowSteps = juce::jmax (1, (int) std::round (floorWindowSeconds * sampleRate / controlInterval));
+    voicePeakDecayPerControl = (float) (voicePeakDecayDbPerSecond * controlInterval / sampleRate);
+    balanceCoeff = (float) std::exp (-(double) controlInterval / (balanceSeconds * sampleRate));
     referenceDecayPerControl = (float) (referenceDecayDbPerSecond * controlInterval / sampleRate);
 
     voicedLowPass = designLowPass (sampleRate, voicedLowPassHz);
@@ -140,9 +172,15 @@ void VocalCleanup::reset()
     totalPower = voicedPower = sibilantPower = 0.0f;
     plosiveDetected = false;
     plosiveControlSteps = 0;
+    plosiveBalanceDb = Params::plosiveRatioDb;
 
     gateOpen = true;
     holdRemaining = holdSamples;
+    floorWindows.fill (0.0f);
+    floorWindowsFilled = floorWindowPos = floorWindowCount = 0;
+    floorWindowSumDb = 0.0f;
+    noiseFloorDb = voicePeakDb = silenceDb;
+    gateThresholdInUseDb = target.gateThresholdDb;
     vocalReferenceDb = -20.0f;
     breathLimitDb = -42.0f;
 
@@ -157,6 +195,7 @@ void VocalCleanup::reset()
     publishedGateOpen.store (true, std::memory_order_relaxed);
     publishedPlosiveDb.store (0.0f, std::memory_order_relaxed);
     publishedBreathDb.store (0.0f, std::memory_order_relaxed);
+    publishedGateThresholdDb.store (gateThresholdInUseDb, std::memory_order_relaxed);
 }
 
 void VocalCleanup::updateControl() noexcept
@@ -165,8 +204,31 @@ void VocalCleanup::updateControl() noexcept
 
     // --- Gate thresholds and release speed --------------------------------
     const float rangeDb = on ? juce::jlimit (0.0f, Params::gateRangeMaxDb, target.gateRangeDb) : 0.0f;
-    gateOpenLin  = juce::Decibels::decibelsToGain (target.gateThresholdDb);
-    gateCloseLin = juce::Decibels::decibelsToGain (target.gateThresholdDb - Params::gateHysteresisDb);
+
+    // Room noise and voice level, from the gate's own detector.
+    const float envDb = juce::jmax (silenceDb, juce::Decibels::gainToDecibels (gateEnvelope, silenceDb));
+    floorWindowSumDb = floorWindowCount == 0 ? envDb : floorWindowSumDb + envDb;
+    if (++floorWindowCount >= floorWindowSteps)
+    {
+        floorWindows[(size_t) floorWindowPos] = floorWindowSumDb / (float) floorWindowCount;
+        floorWindowPos = (floorWindowPos + 1) % (int) floorWindows.size();
+        floorWindowsFilled = juce::jmin (floorWindowsFilled + 1, (int) floorWindows.size());
+        floorWindowCount = 0;
+        noiseFloorDb = 0.0f;
+        for (int w = 0; w < floorWindowsFilled; ++w)
+            noiseFloorDb = juce::jmin (noiseFloorDb, floorWindows[(size_t) w]);
+    }
+    voicePeakDb = juce::jmax (envDb, voicePeakDb - voicePeakDecayPerControl);
+
+    float thresholdDb = target.gateThresholdDb;
+    if (floorWindowsFilled > 0 && noiseFloorDb > silenceDb && noiseFloorDb < voicePeakDb - noiseBelowVoiceDb)
+    {
+        const float fromNoise = juce::jmin (noiseFloorDb + floorMarginDb, voicePeakDb - belowVoiceDb, Params::gateThreshMaxDb);
+        thresholdDb = juce::jmax (thresholdDb, fromNoise);
+    }
+    gateThresholdInUseDb = thresholdDb;
+    gateOpenLin  = juce::Decibels::decibelsToGain (thresholdDb);
+    gateCloseLin = juce::Decibels::decibelsToGain (thresholdDb - Params::gateHysteresisDb);
     const double releaseSeconds = juce::jmax (0.001, (double) target.gateReleaseMs * 0.001);
     gateCloseStepDb = (float) (juce::jmax (0.01, (double) rangeDb) / (releaseSeconds * sampleRate));
     gateOpenStepDb  = on ? (float) (juce::jmax (0.01, (double) rangeDb) / (Params::gateAttackMs * 0.001 * sampleRate)) // fully open in 1 ms
@@ -192,8 +254,11 @@ void VocalCleanup::updateControl() noexcept
     // Once found, it lasts while the thump band stays clearly above its
     // baseline (hysteresis), for at most plosiveMaxMs.
     const float jumpNeeded  = plosiveDetected ? plosiveStayDb : Params::plosiveJumpDb;
-    const float ratioNeeded = plosiveDetected ? Params::plosiveRatioDb - plosiveStayDb : Params::plosiveRatioDb;
+    const float ratioFound  = juce::jmax (Params::plosiveRatioDb, plosiveBalanceDb + Params::plosiveRatioDb);
+    const float ratioNeeded = plosiveDetected ? ratioFound - plosiveStayDb : ratioFound;
     const bool thump = lowDb > detectFloorDb && lowDb > slowDb + jumpNeeded && lowDb > restDb + ratioNeeded;
+    if (! thump && lowDb > balanceMinLevelDb)
+        plosiveBalanceDb = (lowDb - restDb) + balanceCoeff * (plosiveBalanceDb - (lowDb - restDb));
     plosiveControlSteps = thump ? plosiveControlSteps + 1 : 0;
     plosiveDetected = thump && plosiveControlSteps <= plosiveMaxSteps;
     plosiveTargetDb = amount > 0.0f && plosiveDetected
@@ -340,6 +405,7 @@ void VocalCleanup::process (float* const* channels, int numChannels, int numSamp
 
     publishedLevelDb.store (blockPeak > 1.0e-5f ? 20.0f * std::log10 (blockPeak) : silenceDb, std::memory_order_relaxed);
     publishedGateDb.store (-minGateDb, std::memory_order_relaxed);
+    publishedGateThresholdDb.store (gateThresholdInUseDb, std::memory_order_relaxed);
     publishedGateOpen.store (gateOpen, std::memory_order_relaxed);
     publishedPlosiveDb.store (-minPlosiveDb, std::memory_order_relaxed);
     publishedBreathDb.store (-minBreathDb, std::memory_order_relaxed);

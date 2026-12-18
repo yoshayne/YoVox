@@ -659,7 +659,7 @@ public:
 
     void runTest() override
     {
-        beginTest ("Strongest by default; turning the knob down cuts the \"s\" sounds less and less; the voice itself is left alone");
+        beginTest ("Half strength by default; turning the knob down cuts the \"s\" sounds less and less; the voice itself is left alone");
         {
             // A sung 200 Hz note with an "s" (noise above about 5 kHz) every
             // half second, at a typical level for a close-miked vocal.
@@ -705,8 +705,10 @@ public:
 
             const auto off = render (false, -1.0f);
             YoVoxAudioProcessor fresh;
-            expectWithinAbsoluteError (fresh.apvts.getRawParameterValue (Params::quickDeEssIntensity)->load(), 100.0f, 0.001f,
-                                       "a new YoVox starts with Sibilance at 100%");
+            // Shayne, 2026-12-18: 100% took too much brightness out, so a new
+            // YoVox starts at 50% (it was 100% after M10).
+            expectWithinAbsoluteError (fresh.apvts.getRawParameterValue (Params::quickDeEssIntensity)->load(), 50.0f, 0.001f,
+                                       "a new YoVox starts with Sibilance at 50%");
 
             const int latency = 1109;
             auto levelDb = [&] (const std::vector<float>& v, bool sPart)
@@ -733,7 +735,7 @@ public:
 
                 if (knob < 0.0f)
                 {
-                    expectLessThan (sCut, -6.0, "the default must clearly reduce the s sounds");
+                    expectLessThan (sCut, -3.0, "the default must still clearly reduce the s sounds");
                 }
                 else
                 {

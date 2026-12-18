@@ -245,75 +245,101 @@ namespace
     // Level match: Output Gain (dB) per preset so every preset plays at about
     // the same loudness (integrated loudness, LUFS), measured on a sung
     // recording with tests/PresetAuditionM12.cpp. Comparing presets is then
-    // fair: a louder preset always sounds "better". Presets not listed need
-    // no trim.
+    // fair: a louder preset always sounds "better". Since 2026-12-18 the
+    // target is about 2 LU above the dry recording (-15.5 LUFS on Shayne's
+    // -17.6 LUFS take), so a preset sounds finished and a little louder than
+    // the raw vocal, as vocal plugins usually do (Shayne's request; it was
+    // the median preset, about 1 dB below the dry vocal). Re-run the tool
+    // and this table after changing any preset.
     float levelMatchDb (const juce::String& name)
     {
         static const std::map<juce::String, float> trims {
-            // Measured 2026-12-17; target = the median preset, -18.7 LUFS on that recording.
-            { "Silk Pop", 1.2f },
-            { "Radio Ready", 1.2f },
-            { "Stadium Lead", 0.6f },
-            { "Bright Hook", 0.9f },
-            { "Glossy Stack", 0.3f },
-            { "Sweet Ballad", -0.8f },
-            { "Ad-lib Sparkle", 3.6f },
-            { "Velvet R&B", -0.6f },
-            { "Breezy Motion", -0.6f },
-            { "Smooth Runs", -0.3f },
-            { "Neo Soul", -1.5f },
-            { "Slow Jam Hook", 2.7f },
-            { "Honey Doubles", -2.2f },
-            { "Falsetto Air", 0.6f },
-            { "Quiet Storm Ad-libs", -1.3f },
-            { "Rap Upfront", 0.8f },
-            { "Punchy Verse", -1.2f },
-            { "Hype Ad-libs", 1.0f },
-            { "Radio Rap", 2.4f },
-            { "Gang Vocals", 4.7f },
-            { "Lo-Fi Bars", -1.5f },
-            { "Phone Verse", 0.5f },
-            { "Doubled Bars", -0.8f },
-            { "Trap Lead", -1.2f },
-            { "Pluto Mode", 1.6f },
-            { "Slime Architecture", 0.6f },
-            { "Melodic Trap", 0.7f },
-            { "Ad-lib Yelps", 2.1f },
-            { "Cold Hook", -1.2f },
-            { "Drill Verse", 2.1f },
-            { "Trap Doubles", -1.6f },
-            { "Dark Trap Choir", -3.0f },
-            { "Space Trap", 1.7f },
-            { "Hard Tune", -0.4f },
-            { "Robot Lead", -0.3f },
-            { "Cyber Hook", 0.9f },
-            { "Metal Choir", 3.2f },
-            { "Chrome Doubles", -0.8f },
-            { "Digital Ad-libs", 4.6f },
-            { "Dance Robot", 1.7f },
-            { "Retro Synth Voice", 0.7f },
-            { "Low Robot", -0.6f },
-            { "Airy Vocals", -1.4f },
-            { "Dark Melody", -0.6f },
-            { "Cloud Lead", -0.9f },
-            { "Shoegaze Haze", -1.0f },
-            { "Ether Pads", 1.4f },
-            { "Floating Hook", 3.5f },
-            { "Dream Doubles", -2.0f },
-            { "Whisper Verse", -1.0f },
-            { "Echo Ad-libs", 3.3f },
-            { "Night Drive", 1.9f },
-            { "Barely There", -1.1f },
-            { "Live Room", 0.9f },
-            { "Singer-Songwriter", -0.6f },
-            { "Choir Blend", 0.3f },
-            { "Natural Doubles", -1.0f },
-            { "Front Porch", -0.6f },
-            { "Rock Grit", -0.3f },
-            { "Soft Harmony", -0.5f },
+            { "Silk Pop", 5.3f },
+            { "Radio Ready", 5.7f },
+            { "Stadium Lead", 5.2f },
+            { "Bright Hook", 5.7f },
+            { "Pop Doubles", 3.6f },
+            { "Glossy Stack", 3.9f },
+            { "Sweet Ballad", 2.6f },
+            { "Dance Topline", 4.8f },
+            { "Ad-lib Sparkle", 8.4f },
+            { "Acoustic Pop", 3.5f },
+            { "Velvet R&B", 3.4f },
+            { "Breezy Motion", 2.9f },
+            { "Smooth Runs", 3.5f },
+            { "Late Night", 3.8f },
+            { "Silk Harmonies", 3.6f },
+            { "Neo Soul", 1.8f },
+            { "Slow Jam Hook", 7.1f },
+            { "Honey Doubles", 0.9f },
+            { "Falsetto Air", 4.6f },
+            { "Quiet Storm Ad-libs", 2.6f },
+            { "Rap Upfront", 6.9f },
+            { "Boom Bap Lead", 4.7f },
+            { "Punchy Verse", 3.7f },
+            { "Hype Ad-libs", 4.2f },
+            { "Radio Rap", 7.4f },
+            { "Chorus Stack", 3.7f },
+            { "Gang Vocals", 9.2f },
+            { "Lo-Fi Bars", 1.8f },
+            { "Phone Verse", 5.5f },
+            { "Doubled Bars", 5.2f },
+            { "Trap Lead", 3.6f },
+            { "Pluto Mode", 6.5f },
+            { "Slime Architecture", 6.5f },
+            { "Melodic Trap", 6.0f },
+            { "Ad-lib Yelps", 5.3f },
+            { "Cold Hook", 5.0f },
+            { "Drill Verse", 7.2f },
+            { "Trap Doubles", 3.1f },
+            { "Dark Trap Choir", 0.5f },
+            { "Space Trap", 6.2f },
+            { "Hard Tune", 3.0f },
+            { "Robot Lead", 5.9f },
+            { "Glide Steps", 4.6f },
+            { "Cyber Hook", 5.5f },
+            { "Metal Choir", 7.7f },
+            { "Chrome Doubles", 2.7f },
+            { "Digital Ad-libs", 7.7f },
+            { "Dance Robot", 6.6f },
+            { "Retro Synth Voice", 4.5f },
+            { "Low Robot", 3.6f },
+            { "Airy Vocals", 2.1f },
+            { "Dark Melody", 4.5f },
+            { "Cloud Lead", 2.8f },
+            { "Shoegaze Haze", 2.9f },
+            { "Ether Pads", 5.1f },
+            { "Floating Hook", 7.4f },
+            { "Dream Doubles", 1.3f },
+            { "Whisper Verse", 2.5f },
+            { "Echo Ad-libs", 8.4f },
+            { "Night Drive", 6.1f },
+            { "Studio Natural", 3.4f },
+            { "Barely There", 2.3f },
+            { "Live Room", 5.1f },
+            { "Singer-Songwriter", 2.8f },
+            { "Choir Blend", 4.0f },
+            { "Natural Doubles", 2.5f },
+            { "Gospel Lift", 4.5f },
+            { "Front Porch", 3.3f },
+            { "Rock Grit", 5.2f },
+            { "Soft Harmony", 3.1f },
         };
         const auto it = trims.find (name);
         return it == trims.end() ? 0.0f : it->second;
+    }
+
+    // Presets whose sound is the compression itself start with the
+    // Compression knob higher than 50 (Shayne, 2026-12-18: "maybe it should
+    // start at like 50 ... unless that's the effect we are going for").
+    float loadCompIntensityFor (const juce::String& name)
+    {
+        static const juce::StringArray squash { "Hype Ad-libs", "Gang Vocals", "Ad-lib Yelps", "Digital Ad-libs" };
+        static const juce::StringArray upfront { "Rap Upfront", "Doubled Bars", "Punchy Verse", "Radio Rap", "Boom Bap Lead",
+                                                 "Trap Lead", "Pluto Mode", "Drill Verse", "Rock Grit", "Radio Ready", "Stadium Lead" };
+        if (squash.contains (name))
+            return 100.0f;
+        return upfront.contains (name) ? 75.0f : 50.0f;
     }
 
     std::vector<Preset> build()
@@ -321,6 +347,7 @@ namespace
         auto list = buildList();
         for (auto& preset : list)
         {
+            preset.loadCompIntensity = loadCompIntensityFor (preset.name);
             if (brightPresets().contains (preset.name))
                 preset.values.push_back ({ Params::dsThresh, brightDeEssThresholdDb });
             if (extraAirPresets().contains (preset.name))

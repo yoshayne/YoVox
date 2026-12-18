@@ -43,47 +43,53 @@ Compressor::StyleProfile Compressor::profileFor (Params::CompStyle style) noexce
             break;
 
         case S::OptoFet:   // smooth opto levelling with a fast FET catcher; detailed, little colour
-            p.attackScale = 2.0f;  p.minAttackMs = 5.0f;
-            p.releaseScale = 1.5f; p.programRelease = 1.5f;
-            p.peakWeight = 0.2f;   p.kneeAddDb = 6.0f;
+            p.attackScale = 3.0f;  p.minAttackMs = 8.0f;
+            p.releaseScale = 2.0f; p.programRelease = 2.5f;
+            p.peakWeight = 0.2f;   p.kneeAddDb = 8.0f;
             p.fastShare = 0.35f;   p.fastAttackMs = 0.3f; p.fastReleaseMs = 60.0f;
-            p.oddColour = 0.006f;   // 3rd harmonic about -44 dB
+            p.oddColour = 0.012f;  p.evenColour = 0.006f; // 3rd about -38 dB
+            p.lowDb = 0.5f;  p.presenceDb = 1.0f;  p.airDb = -1.0f; // detailed, rounded top
             break;
 
         case S::Dense:     // ultra smooth, adds density without weight: RMS, wide knee, lows ignored
             p.attackScale = 1.5f;  p.minAttackMs = 3.0f;
             p.releaseScale = 1.2f; p.programRelease = 0.8f;
-            p.peakWeight = 0.1f;   p.kneeAddDb = 10.0f;
+            p.peakWeight = 0.1f;   p.kneeAddDb = 12.0f;
             p.sidechainMinHz = 150.0f;
-            p.evenColour = 0.006f;  // 2nd harmonic about -44 dB
+            p.evenColour = 0.012f;  // 2nd about -38 dB
+            p.lowDb = -1.0f; p.presenceDb = 1.5f;  p.airDb = 0.5f;  // dense, no extra weight
             break;
 
         case S::Smooth:    // body and power, with the transients held in check
             p.attackScale = 1.3f;  p.minAttackMs = 4.0f;
             p.programRelease = 0.8f;
             p.peakWeight = 0.2f;   p.kneeAddDb = 6.0f;
-            p.transient = 1.0f;
-            p.evenColour = 0.012f;  // 2nd about -38 dB
+            p.transient = 1.5f;
+            p.evenColour = 0.025f;  // 2nd about -32 dB
+            p.lowDb = 1.5f;  p.presenceDb = -0.5f; p.airDb = -1.0f; // full-bodied
             break;
 
         case S::Fet:       // fast, aggressive, colourful
-            p.attackScale = 0.3f;  p.releaseScale = 0.6f;
+            p.attackScale = 0.2f;  p.releaseScale = 0.5f;
             p.peakWeight = 0.9f;   p.kneeScale = 0.5f;
-            p.oddColour = 0.02f;   p.evenColour = 0.003f; // 3rd about -34 dB
+            p.oddColour = 0.03f;   p.evenColour = 0.006f; // 3rd about -30 dB
+            p.lowDb = 0.5f;  p.presenceDb = 2.0f;  p.airDb = 1.0f;  // forward, biting
             break;
 
         case S::VcaFet:    // fast and reactive with extra punch from a fast catcher
-            p.attackScale = 0.6f;  p.releaseScale = 0.7f;
-            p.peakWeight = 0.6f;   p.kneeScale = 0.3f;
+            p.attackScale = 0.6f;  p.releaseScale = 0.5f;
+            p.peakWeight = 0.6f;   p.kneeScale = 0.2f;
             p.fastShare = 0.4f;    p.fastAttackMs = 0.1f; p.fastReleaseMs = 40.0f;
-            p.oddColour = 0.012f;  // 3rd about -38 dB
+            p.oddColour = 0.018f;  // 3rd about -35 dB
+            p.lowDb = 1.0f;  p.presenceDb = 1.5f;  p.airDb = 0.0f;  // punch
             break;
 
         case S::VocalBus:  // glue for stacks: slow attack, gentle ratio, auto release
-            p.attackScale = 2.0f;  p.minAttackMs = 10.0f;
+            p.attackScale = 3.0f;  p.minAttackMs = 15.0f;
             p.peakWeight = 0.3f;   p.kneeAddDb = 4.0f;
             p.ratioCap = 4.0f;     p.forceAutoRelease = true;
-            p.oddColour = 0.003f;  // 3rd about -50 dB
+            p.oddColour = 0.006f;  // 3rd about -44 dB
+            p.lowDb = 0.0f;  p.presenceDb = 0.5f;  p.airDb = 1.0f;  // open, glued
             break;
 
         case S::TubeFet:   // warm tube body with FET punch
@@ -91,7 +97,8 @@ Compressor::StyleProfile Compressor::profileFor (Params::CompStyle style) noexce
             p.releaseScale = 1.3f; p.programRelease = 0.6f;
             p.peakWeight = 0.3f;   p.kneeAddDb = 12.0f;
             p.fastShare = 0.3f;    p.fastAttackMs = 0.3f; p.fastReleaseMs = 80.0f;
-            p.evenColour = 0.025f; p.oddColour = 0.004f; // 2nd about -32 dB
+            p.evenColour = 0.04f;  p.oddColour = 0.008f; // 2nd about -28 dB
+            p.lowDb = 1.5f;  p.presenceDb = 0.5f;  p.airDb = -1.5f; // warm
             break;
     }
 
@@ -141,6 +148,9 @@ void Compressor::reset()
     evenDc = {};
     colourEnvelope = 0.0f;
     memoryCounter = 0;
+    voicingDb = { profile.lowDb + 1.0f, profile.presenceDb + 1.0f, profile.airDb + 1.0f }; // forces a fresh design
+    voicingState = {};
+    updateVoicing (profile, (int) (sampleRate * 10.0));
 
     sidechainState = {};
     sidechainHpHzInUse = -1.0f;
@@ -152,6 +162,30 @@ void Compressor::reset()
     averageReductionDb = 0.0f;
     publishedReductionDb.store (0.0f, std::memory_order_relaxed);
     publishedInputDb.store (silenceDb, std::memory_order_relaxed);
+}
+
+void Compressor::updateVoicing (const StyleProfile& profile, int numSamples) noexcept
+{
+    const std::array<float, 3> wanted { profile.lowDb, profile.presenceDb, profile.airDb };
+    // Glide at 20 dB per second: a full style change takes about 0.1 s.
+    const float step = (float) (20.0 * numSamples / sampleRate);
+    voicingActive = false;
+
+    for (size_t b = 0; b < 3; ++b)
+    {
+        float& g = voicingDb[b];
+        if (! juce::exactlyEqual (g, wanted[b]))
+        {
+            g = std::abs (wanted[b] - g) <= step ? wanted[b] : g + (wanted[b] > g ? step : -step);
+            voicingCoefficients[b] = b == 0 ? ToneEQ::designLowShelf (sampleRate, voicingLowHz, g, ToneEQ::butterworth2Q)
+                                   : b == 1 ? ToneEQ::designBell (sampleRate, voicingPresenceHz, g, voicingPresenceQ)
+                                            : ToneEQ::designHighShelf (sampleRate, voicingAirHz, g, ToneEQ::butterworth2Q);
+        }
+        voicingActive = voicingActive || ! juce::exactlyEqual (g, 0.0f);
+    }
+
+    if (! voicingActive)
+        voicingState = {};
 }
 
 void Compressor::updateSidechainFilter (float hz) noexcept
@@ -183,6 +217,10 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         kneeDb.setCurrentAndTargetValue (target.kneeDb);
         makeupDb.setCurrentAndTargetValue (target.makeupDb);
         mix.setCurrentAndTargetValue (target.mix);
+        const auto startProfile = profileFor (target.style);
+        voicingDb = { startProfile.lowDb + 1.0f, startProfile.presenceDb + 1.0f, startProfile.airDb + 1.0f };
+        voicingState = {};
+        updateVoicing (startProfile, (int) (sampleRate * 10.0));
     }
 
     if (! active)
@@ -206,6 +244,7 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
     transientAmount.setTargetValue (profile.transient);
     oddColour.setTargetValue (profile.oddColour);
     evenColour.setTargetValue (profile.evenColour);
+    updateVoicing (profile, numSamples);
 
     const float styledAttackMs = juce::jmax (profile.minAttackMs, target.attackMs * profile.attackScale);
     const float styledReleaseMs = target.releaseMs * profile.releaseScale;
@@ -334,7 +373,7 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         const float gainDb = currentMakeup - totalReductionDb;
         const float odd = oddColour.getNextValue();
         const float even = evenColour.getNextValue();
-        const bool coloured = odd > 0.0f || even > 0.0f;
+        const bool coloured = odd > 0.0f || even > 0.0f || voicingActive;
 
         if (juce::exactlyEqual (gainDb, 0.0f) && ! coloured)
             continue; // exactly unity: leave the samples untouched
@@ -373,7 +412,24 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
             // Even harmonics: t^2 with its DC removed (10 Hz one-pole).
             const float evenTerm = envelope * evenK * t * t;
             evenDc[(size_t) ch] += dcCoeff * (evenTerm - evenDc[(size_t) ch]);
-            const float coloured = y - envelope * oddK * t * t * t + (evenTerm - evenDc[(size_t) ch]);
+            float coloured = y - envelope * oddK * t * t * t + (evenTerm - evenDc[(size_t) ch]);
+
+            if (voicingActive)
+            {
+                // The style's voicing, three biquads (transposed direct form II).
+                double v = coloured;
+                for (size_t b = 0; b < 3; ++b)
+                {
+                    const auto& k = voicingCoefficients[b];
+                    auto& z = voicingState[(size_t) ch * 3 + b];
+                    const double out = k.b0 * v + z[0];
+                    z[0] = k.b1 * v - k.a1 * out + z[1];
+                    z[1] = k.b2 * v - k.a2 * out;
+                    v = out;
+                }
+                coloured = (float) v;
+            }
+
             channels[ch][i] = x + wet * (coloured - x);
         }
     }

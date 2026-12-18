@@ -390,7 +390,11 @@ public:
                     closest = juce::jmin (closest, toDb (rms (d, 0, (int) d.size()) / rms (outs[a], 0, (int) d.size())));
                 }
             logMessage ("Closest pair of styles differs by " + juce::String (closest, 1) + " dB");
-            expectGreaterThan (closest, -40.0);
+            // Raised from -40 dB after Shayne heard no difference between the
+            // styles (2026-12-18): with the stronger timing, colour and each
+            // style's voicing the closest pair measures about -18.5 dB (it
+            // was -25 dB before).
+            expectGreaterThan (closest, -22.0);
         }
 
         beginTest ("Any host buffer size gives the same sound, for every style");

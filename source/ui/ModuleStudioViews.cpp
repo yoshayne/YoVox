@@ -32,7 +32,7 @@ CleanupStudioView::CleanupStudioView (YoVoxAudioProcessor& p) : processor (p)
 {
     struct KnobSpec { const juce::String* id; const char* name; const char* tip; };
     const std::array<KnobSpec, numKnobs> specs {{
-        { &Params::gateThresh, "Threshold", "The gate opens when the voice is louder than this. Set it just above your room noise." },
+        { &Params::gateThresh, "Threshold", "The gate opens when the voice is louder than this. On a noisy recording the gate raises it above the room noise by itself (the meter shows the level in use)." },
         { &Params::gateRange, "Range", "How far the noise is turned down while the gate is closed. 0 = gate off." },
         { &Params::gateRelease, "Release", "How slowly the gate closes after a word ends (longer = word ends ring out naturally)." },
         { &Params::plosiveAmount, "Amount", "How much of a 'p'/'b' thump is removed. 100% = down to the voice's normal low end. 0 = off." },
@@ -73,7 +73,8 @@ CleanupStudioView::CleanupStudioView (YoVoxAudioProcessor& p) : processor (p)
 void CleanupStudioView::timerCallback()
 {
     gateLevel.setLevelDb (processor.getCleanupLevelDb());
-    gateLevel.setThresholdDb (paramValue (processor, Params::gateThresh));
+    // The threshold the engine is really using (raised above room noise).
+    gateLevel.setThresholdDb (processor.getGateThresholdInUseDb());
     gateMeter.setValueDb (processor.getGateReductionDb());
     plosiveMeter.setValueDb (processor.getPlosiveReductionDb());
     breathMeter.setValueDb (processor.getBreathReductionDb());

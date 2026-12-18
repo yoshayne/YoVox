@@ -96,7 +96,7 @@ public:
     // The normalised target of every parameter for an entry (kept
     // parameters: their current values). For tests and the * check.
     std::vector<float> targetFor (const Entry&) const;
-    void bakeMacros (std::vector<float>& normalisedTarget) const;
+    void bakeMacros (std::vector<float>& normalisedTarget, float loadCompIntensity, float loadDeEssIntensity) const;
     const juce::Array<juce::RangedAudioParameter*>& getParameters() const noexcept { return parameters; }
 
 private:

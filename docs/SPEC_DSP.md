@@ -70,8 +70,8 @@ Every module has a bypass parameter (`pitchOn`, `toneOn`, `compOn`, `deEssOn`, `
 | `macroCleanHype` | 0..100% | 50% | 50% |
 | `macroNaturalHardTune` | 0..100% | 50% | 50% |
 | `macroDryWetSpace` | 0..100% | 50% | 50% |
-| `quickCompIntensity` | 0..100% | 100% = full Studio settings | 65% |
-| `quickDeEssIntensity` | 0..100% | 100% = full Studio settings | 100% (was 40% until after M10) |
+| `quickCompIntensity` | 0..100% | 100% = full Studio settings | 50% (was 65% until 2026-12-18) |
+| `quickDeEssIntensity` | 0..100% | 100% = full Studio settings | 50% (was 40% until after M10, then 100% until 2026-12-18) |
 
 **Application order inside the engine:** user parameter value → Easy macro offsets (§3) → module intensity scaling (§4) → clamp to the parameter's valid range → smoothing. Smooth every macro change (`juce::SmoothedValue`, about 20–50 ms). The UI always displays the user's own values.
 
@@ -166,16 +166,20 @@ A style changes how the compressor reacts and what colour it adds. It works on t
 - **Colour:** a gentle polynomial shaper on the compressed signal divided by its own envelope (50 ms release), so the amount is the same at any input level. Odd (t³, FET-like) and even (t², tube-like, with its DC removed at 10 Hz). It grows with the gain reduction: 30% at none, full at 10 dB.
 Colour, the fast-catcher share and the transient amount glide over 50 ms, so switching styles never clicks.
 
-| Style | Sound target | How |
-|---|---|---|
-| Clean | Transparent | Exactly M6c |
-| Opto + FET | Smooth levelling, detailed even at heavy reduction | Attack ×2 (≥ 5 ms), release ×1.5, memory 1.5, mostly RMS, knee +6 dB; 35% fast catcher (0.3 / 60 ms); 3rd harmonic about −44 dB |
-| Dense | Very smooth and dense, without weight | Attack ×1.5, release ×1.2, memory 0.8, RMS, knee +10 dB, sidechain HP ≥ 150 Hz; 2nd about −44 dB |
-| Smooth | Body and power, transients in check | Attack ×1.3, memory 0.8, knee +6 dB, transient control; 2nd about −38 dB |
-| FET | Fast, punchy, colourful, presence | Attack ×0.3, release ×0.6, peak detector, knee ×0.5; 3rd about −34 dB |
-| VCA + FET | Fast, reactive, vocal to the front | Attack ×0.6, release ×0.7, knee ×0.3; 40% fast catcher (0.1 / 40 ms); 3rd about −38 dB |
-| Vocal Bus | Glue for stacks, subtle | Attack ×2 (≥ 10 ms), ratio at most 4:1, knee +4 dB, auto release; 3rd about −50 dB |
-| Tube + FET | Full-bodied and warm, with punch | Attack ×1.5, release ×1.3, memory 0.6, knee +12 dB; 30% fast catcher (0.3 / 80 ms); 2nd about −32 dB |
+- **Voicing (added 2026-12-18):** each style also has its own gentle tone on the compressed signal: a low shelf at 200 Hz, a broad bell at 3 kHz (Q 0.8) and a high shelf at 10 kHz, at most ±2 dB, scaled by Mix. The gains glide at 20 dB/s, so switching styles never jumps the tone. Shayne heard no difference between the styles at their first, very subtle settings; the voicing, stronger timing and about 6 dB more colour make them clearly different (closest pair of styles −18.5 dB apart on the test signal, was −25 dB).
+
+| Style | Sound target | How | Voicing (200 Hz / 3 kHz / 10 kHz) |
+|---|---|---|---|
+| Clean | Transparent | Exactly M6c | none |
+| Opto + FET | Smooth levelling, detailed even at heavy reduction | Attack ×3 (≥ 8 ms), release ×2, memory 2.5, mostly RMS, knee +8 dB; 35% fast catcher (0.3 / 60 ms); 3rd about −38 dB | +0.5 / +1 / −1 |
+| Dense | Very smooth and dense, without weight | Attack ×1.5, release ×1.2, memory 0.8, RMS, knee +12 dB, sidechain HP ≥ 150 Hz; 2nd about −38 dB | −1 / +1.5 / +0.5 |
+| Smooth | Body and power, transients in check | Attack ×1.3, memory 0.8, knee +6 dB, transient control ×1.5; 2nd about −32 dB | +1.5 / −0.5 / −1 |
+| FET | Fast, punchy, colourful, presence | Attack ×0.2, release ×0.5, peak detector, knee ×0.5; 3rd about −30 dB | +0.5 / +2 / +1 |
+| VCA + FET | Fast, reactive, vocal to the front | Attack ×0.6, release ×0.5, knee ×0.2; 40% fast catcher (0.1 / 40 ms); 3rd about −35 dB | +1 / +1.5 / 0 |
+| Vocal Bus | Glue for stacks, subtle | Attack ×3 (≥ 15 ms), ratio at most 4:1, knee +4 dB, auto release; 3rd about −44 dB | 0 / +0.5 / +1 |
+| Tube + FET | Full-bodied and warm, with punch | Attack ×1.5, release ×1.3, memory 0.6, knee +12 dB; 30% fast catcher (0.3 / 80 ms); 2nd about −28 dB | +1.5 / +0.5 / −1.5 |
+
+Harmonic levels are at full colour (10 dB of reduction); measured on the test tone they are within the stated values (see TEST_LOG). They stay a seasoning: the test keeps every style below −18 dB.
 
 The sound targets were briefed from published style descriptions (CLAUDE.md §1.1, 2026-12-17); the methods are textbook ones and the values are starting points to tune by ear.
 
@@ -217,8 +221,8 @@ Every type reshapes the same network, on top of the user's Size, Decay and Dampi
 
 ### 6.10 Vocal Cleanup (M8)
 Zero latency. Detection is linked across channels; decisions are made every 8 samples and the gains glide per sample, so nothing steps.
-- **Noise gate:** peak level follower (10 ms release). Opens at `gateThresh`, closes 6 dB below it after a 40 ms hold, and turns down by `gateRange` rather than to silence, so word ends are not chopped. Opens over about 1 ms; closes over `gateRelease`.
-- **Plosive reduction:** a thump band (low-pass at `plosiveFreq`) and a "rest" band (high-pass at 2 × `plosiveFreq`) with fast (3 ms) mean-square envelopes, plus a slow 400 ms baseline of the thump band, frozen during a thump. A plosive is a jump of 9 dB above the baseline while the low band is 12 dB above the rest; it holds while those stay roughly true, for at most 150 ms. The cut is a dynamic low shelf at 0.75 × `plosiveFreq`, which takes the thump back down to the normal low end (at most 24 dB, scaled by `plosiveAmount`), attack 1 ms, release 30 ms. When no thump is detected the shelf is out of the signal path.
+- **Noise gate:** peak level follower (10 ms release). Opens at `gateThresh`, closes 6 dB below it after a 40 ms hold, and turns down by `gateRange` rather than to silence, so word ends are not chopped. Opens over about 1 ms; closes over `gateRelease`. **Room-noise following (added 2026-12-18):** the room noise is the quietest of the last eight 0.25 s windows (2 seconds), each measured as its average gate level in dB. The threshold in use is the larger of `gateThresh` and noise + 8 dB, but never closer than 10 dB below the recent voice peaks (which fall 1 dB/s) and never above −20 dB (the knob's maximum). The noise estimate is used only once it is at least 18 dB below the voice peaks, so at the start of a take, before the gate has heard a gap, it can't mistake the singing for noise and cut a word's quiet end. On Shayne's phone recording the noise peaks sit near −30 dBFS, above the −50 dB default, so the gate never closed before. The Studio gate meter shows the threshold in use.
+- **Plosive reduction:** a thump band (low-pass at `plosiveFreq`) and a "rest" band (high-pass at 2 × `plosiveFreq`) with fast (3 ms) mean-square envelopes, plus a slow 400 ms baseline of the thump band, frozen during a thump. A plosive is a jump of 6 dB above the baseline while the low band stands 6 dB above the rest *beyond this voice's usual low-to-rest balance* (followed over about 1 s while the voice sounds and no plosive is found; it starts at 6 dB, so the first notes are judged at 12 dB as before). Until 2026-12-18 it was a fixed 9 dB jump and 12 dB ratio, which found 3 pops in Shayne's 37 s recording (a dark mic where the low band often sits 9–16 dB above the rest); it now finds about 23; it holds while those stay roughly true, for at most 150 ms. The cut is a dynamic low shelf at 0.75 × `plosiveFreq`, which takes the thump back down to the normal low end (at most 24 dB, scaled by `plosiveAmount`), attack 1 ms, release 30 ms. When no thump is detected the shelf is out of the signal path.
 - **Breath control:** 8 ms mean-square envelopes of the whole signal, a voiced band (below 1.2 kHz) and a sibilant band (above 5 kHz). Voiced = more than 65% of the energy below 1.2 kHz; sibilant ("s", "sh") = more than 50% above 5 kHz. A vocal reference level follows the voiced singing and falls 3 dB/s in gaps. A breath is a sound that is neither voiced nor sibilant and is more than 32 dB (Sensitivity 0%) to 12 dB (100%) below that reference; it is turned down by `breathAmount` (attack 25 ms, release 10 ms). The pitch detector's voicing is not used: Cleanup runs before it, and its own band test is faster.
 - When every gain is back at exactly 0 dB, the samples are passed through untouched (bit-exact).
 

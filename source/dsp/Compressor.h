@@ -69,7 +69,12 @@ public:
         float fastAttackMs = 0.3f, fastReleaseMs = 60.0f;
         float transient = 0.0f;           // extra reduction on sharp peaks (Smooth)
         float oddColour = 0.0f, evenColour = 0.0f; // harmonic level (3rd / 2nd) at full drive
+        // Voicing: the style's own gentle tone (dB), on the compressed signal:
+        // low shelf at 200 Hz, a broad bell at 3 kHz and a high shelf at 10 kHz.
+        float lowDb = 0.0f, presenceDb = 0.0f, airDb = 0.0f;
     };
+
+    static constexpr double voicingLowHz = 200.0, voicingPresenceHz = 3000.0, voicingPresenceQ = 0.8, voicingAirHz = 10000.0;
     static StyleProfile profileFor (Params::CompStyle style) noexcept;
 
     // Static curve (dB in -> dB out), shared with the Studio graph.
@@ -116,6 +121,14 @@ private:
     float transientAttackCoeff = 0.0f, transientReleaseCoeff = 0.0f, dcCoeff = 0.0f;
     float colourEnvelope = 0.0f, colourReleaseCoeff = 0.0f;
     std::array<float, maxChannels> evenDc {};
+
+    // Voicing filters (styles only). Gains glide per block, so changing
+    // style never jumps the tone; at 0 dB they are skipped.
+    void updateVoicing (const StyleProfile& profile, int numSamples) noexcept;
+    std::array<float, 3> voicingDb {};
+    std::array<ToneEQ::Coefficients, 3> voicingCoefficients {};
+    std::array<std::array<double, 2>, 3 * maxChannels> voicingState {};
+    bool voicingActive = false;
     static constexpr int memoryInterval = 32;
     int memoryCounter = 0;
     float memoryReleaseCoeff = 0.0f;

@@ -138,9 +138,10 @@ std::vector<float> PresetManager::targetFor (const Entry& entry) const
     {
         if (juce::isPositiveAndBelow (entry.factoryIndex, (int) FactoryPresets::all().size()))
         {
-            for (const auto& [id, v] : FactoryPresets::explicitValues (FactoryPresets::all()[(size_t) entry.factoryIndex]))
+            const auto& preset = FactoryPresets::all()[(size_t) entry.factoryIndex];
+            for (const auto& [id, v] : FactoryPresets::explicitValues (preset))
                 setPlain (id, v);
-            bakeMacros (target);
+            bakeMacros (target, preset.loadCompIntensity, preset.loadDeEssIntensity);
         }
     }
     else if (auto xml = juce::XmlDocument::parse (entry.file))
@@ -152,13 +153,14 @@ std::vector<float> PresetManager::targetFor (const Entry& entry) const
     return target;
 }
 
-void PresetManager::bakeMacros (Snapshot& target) const
+void PresetManager::bakeMacros (Snapshot& target, float loadCompIntensity, float loadDeEssIntensity) const
 {
-    // A factory preset loads with the macros back in the middle (and the
-    // Compression and De-Ess knobs at 100%, their neutral). The preset's own
-    // macro positions are built into the knobs they move instead, with the
-    // same MacroEngine::apply the engine uses, so it sounds the same and you
+    // A factory preset loads with the macros back in the middle. The
+    // preset's own macro positions are built into the knobs they move
+    // instead, with the same MacroEngine::apply the engine uses, so you
     // always start turning the macros from neutral (Shayne, 2026-12-18).
+    // The Compression and De-Ess knobs then start where the preset says
+    // (usually 50: half the designed amount, room to turn up).
     auto indexOf = [this] (const juce::String& id)
     {
         for (int i = 0; i < parameters.size(); ++i)
@@ -174,7 +176,11 @@ void PresetManager::bakeMacros (Snapshot& target) const
     if (hype < 0 || hard < 0 || wet < 0 || compInt < 0 || dsInt < 0)
         return;
 
-    const auto offsets = MacroEngine::computeOffsets (plainAt (hype), plainAt (hard), plainAt (wet), plainAt (compInt), plainAt (dsInt));
+    // Only the three Easy macros are built in. The Compression and De-Ess
+    // knobs are not: they are set to the preset's own starting point below
+    // (building them in as well would apply them twice).
+    const auto offsets = MacroEngine::computeOffsets (plainAt (hype), plainAt (hard), plainAt (wet), Params::macroIntensityNeutral,
+                                                      Params::macroIntensityNeutral);
     for (int i = 0; i < parameters.size(); ++i)
     {
         const auto t = MacroEngine::targetForParameter (parameters[i]->getParameterID());
@@ -185,8 +191,8 @@ void PresetManager::bakeMacros (Snapshot& target) const
     target[(size_t) hype] = parameters[hype]->convertTo0to1 (50.0f);
     target[(size_t) hard] = parameters[hard]->convertTo0to1 (50.0f);
     target[(size_t) wet] = parameters[wet]->convertTo0to1 (50.0f);
-    target[(size_t) compInt] = parameters[compInt]->convertTo0to1 (100.0f);
-    target[(size_t) dsInt] = parameters[dsInt]->convertTo0to1 (100.0f);
+    target[(size_t) compInt] = parameters[compInt]->convertTo0to1 (loadCompIntensity);
+    target[(size_t) dsInt] = parameters[dsInt]->convertTo0to1 (loadDeEssIntensity);
 }
 
 bool PresetManager::load (int entryIndex)
