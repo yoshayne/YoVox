@@ -103,6 +103,7 @@ void PresetList::refresh()
 
     if (groupFilter.isEmpty())
     {
+        addGroup (PresetManager::startGroupName, [] (const PresetManager::Entry& e) { return PresetManager::isDefaultEntry (e); });
         for (const auto& genre : FactoryPresets::genres())
             addGroup (genre, [genre] (const PresetManager::Entry& e) { return e.factory && e.genre == genre; });
         addGroup (userGroup, [] (const PresetManager::Entry& e) { return ! e.factory; });
@@ -207,7 +208,9 @@ void PresetList::paintListBoxItem (int row, juce::Graphics& g, int width, int he
     g.setFont (juce::Font (juce::FontOptions (12.0f)));
     g.setColour (p.textFaint);
     auto tags = area.removeFromRight (showGenreColumn ? 170 : 90);
-    g.drawText (showGenreColumn ? e.genre + juce::String::fromUTF8 (" \xc2\xb7 ") + e.part : e.part, tags, juce::Justification::centredRight);
+    const auto tagText = showGenreColumn && e.part.isNotEmpty() ? e.genre + juce::String::fromUTF8 (" \xc2\xb7 ") + e.part
+                       : showGenreColumn ? e.genre : e.part;
+    g.drawText (tagText, tags, juce::Justification::centredRight);
 
     g.setColour (current ? p.accentText : p.text);
     g.setFont (juce::Font (juce::FontOptions (15.0f, current ? juce::Font::bold : juce::Font::plain)));

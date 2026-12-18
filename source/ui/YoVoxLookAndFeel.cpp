@@ -397,23 +397,50 @@ void YoVoxLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& 
     const auto text = button.getButtonText();
     auto iconArea = text.isEmpty() ? juce::Rectangle<float> (d, d).withCentre (bounds.getCentre())
                                    : bounds.removeFromLeft (d + 4.0f).withSizeKeepingCentre (d, d);
-    auto disc = iconArea.reduced (1.0f);
+    // The cap leaves room inside the button for the glow, so the glow is
+    // a round halo and never cut off at the button's edge.
+    const float glowRoom = juce::jmax (1.0f, iconArea.getWidth() * 0.14f);
+    auto disc = iconArea.reduced (glowRoom);
 
-    if (on && button.isEnabled())
+    const bool lit = on && button.isEnabled();
+    if (lit)
     {
-        g.setColour (p.accent.withAlpha (0.35f));
-        g.fillEllipse (disc.expanded (2.5f));
+        // On: a lit gold cap with a glow around it (Shayne, 2026-12-18: the
+        // On state must be obvious at a glance). The glow fades to nothing
+        // at the edge of the button.
+        const auto glow = p.accent.brighter (0.45f);
+        const auto c = disc.getCentre();
+        const float outer = iconArea.getWidth() * 0.5f;
+        juce::ColourGradient halo (glow.withAlpha (p.light ? 0.85f : 0.95f), c.x, c.y,
+                                   glow.withAlpha (0.0f), c.x + outer, c.y, true);
+        halo.addColour (juce::jlimit (0.0, 1.0, (double) (disc.getWidth() * 0.5f / outer)), glow.withAlpha (p.light ? 0.75f : 0.85f));
+        g.setGradientFill (halo);
+        g.fillEllipse (iconArea);
+
+        juce::ColourGradient cap (p.accent.brighter (1.1f), disc.getCentreX(), disc.getY(),
+                                  p.accent.brighter (0.05f), disc.getCentreX(), disc.getBottom(), false);
+        g.setGradientFill (cap);
+        g.fillEllipse (disc);
+        // A small bright highlight, like light on a lit lens.
+        g.setColour (juce::Colours::white.withAlpha (0.45f));
+        g.fillEllipse (disc.withSizeKeepingCentre (disc.getWidth() * 0.55f, disc.getHeight() * 0.28f)
+                           .translated (0.0f, -disc.getHeight() * 0.24f));
+        g.setColour (p.accent.darker (0.7f));
+        g.drawEllipse (disc, 1.0f);
+    }
+    else
+    {
+        juce::ColourGradient fill (metalTop(), disc.getX(), disc.getY(), metalBottom(), disc.getRight(), disc.getBottom(), false);
+        g.setGradientFill (fill);
+        g.fillEllipse (disc);
+        g.setColour (juce::Colours::black.withAlpha (p.light ? 0.3f : 0.6f));
+        g.drawEllipse (disc, 1.0f);
     }
 
-    juce::ColourGradient fill (metalTop(), disc.getX(), disc.getY(), metalBottom(), disc.getRight(), disc.getBottom(), false);
-    g.setGradientFill (fill);
-    g.fillEllipse (disc);
-    g.setColour (juce::Colours::black.withAlpha (p.light ? 0.3f : 0.6f));
-    g.drawEllipse (disc, 1.0f);
-
-    auto glyph = on ? p.accent.brighter (0.1f) : (p.light ? juce::Colour (0xff60656d) : juce::Colour (0xff8a8e96));
+    // The glyph: dark on the lit cap, grey on the plain metal one.
+    auto glyph = lit ? juce::Colour (0xff3b2706) : (p.light ? juce::Colour (0xff60656d) : juce::Colour (0xff8a8e96));
     if (highlighted || down)
-        glyph = glyph.brighter (0.2f);
+        glyph = lit ? glyph.brighter (0.3f) : glyph.brighter (0.2f);
     drawPowerGlyph (g, disc.reduced (disc.getWidth() * 0.12f), button.isEnabled() ? glyph : p.textFaint);
 
     if (text.isNotEmpty())

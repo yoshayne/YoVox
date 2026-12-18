@@ -1,4 +1,5 @@
 #include "PresetManager.h"
+#include "dsp/MacroEngine.h"
 
 namespace
 {
@@ -21,6 +22,11 @@ PresetManager::PresetManager (juce::AudioProcessor& p, juce::AudioProcessorValue
     rootFolder = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("YoVox");
     loadFavourites();
     rebuildEntries();
+
+    // A new YoVox starts on the Default preset (a project being opened
+    // replaces this with its own saved preset name).
+    if (getCurrentKey().isEmpty())
+        setCurrent (&entries.front());
     committed = capture();
     pending = committed;
 }
@@ -52,6 +58,14 @@ void PresetManager::setRootFolder (const juce::File& folder)
 void PresetManager::rebuildEntries()
 {
     entries.clear();
+
+    Entry start;
+    start.name = defaultPresetName;
+    start.genre = startGroupName;
+    start.description = "Every setting at its starting value, the same as a new YoVox: a clean slate to build your own sound.";
+    start.factory = true;
+    start.factoryIndex = -1;
+    entries.push_back (start);
 
     // Factory presets in genre order.
     const auto& factory = FactoryPresets::all();
@@ -123,8 +137,11 @@ std::vector<float> PresetManager::targetFor (const Entry& entry) const
     if (entry.factory)
     {
         if (juce::isPositiveAndBelow (entry.factoryIndex, (int) FactoryPresets::all().size()))
+        {
             for (const auto& [id, v] : FactoryPresets::explicitValues (FactoryPresets::all()[(size_t) entry.factoryIndex]))
                 setPlain (id, v);
+            bakeMacros (target);
+        }
     }
     else if (auto xml = juce::XmlDocument::parse (entry.file))
     {
@@ -133,6 +150,43 @@ std::vector<float> PresetManager::targetFor (const Entry& entry) const
     }
 
     return target;
+}
+
+void PresetManager::bakeMacros (Snapshot& target) const
+{
+    // A factory preset loads with the macros back in the middle (and the
+    // Compression and De-Ess knobs at 100%, their neutral). The preset's own
+    // macro positions are built into the knobs they move instead, with the
+    // same MacroEngine::apply the engine uses, so it sounds the same and you
+    // always start turning the macros from neutral (Shayne, 2026-12-18).
+    auto indexOf = [this] (const juce::String& id)
+    {
+        for (int i = 0; i < parameters.size(); ++i)
+            if (parameters[i]->getParameterID() == id)
+                return i;
+        return -1;
+    };
+    auto plainAt = [&] (int i) { return parameters[i]->convertFrom0to1 (target[(size_t) i]); };
+
+    const int hype = indexOf (Params::macroCleanHype), hard = indexOf (Params::macroNaturalHardTune),
+              wet = indexOf (Params::macroDryWetSpace), compInt = indexOf (Params::quickCompIntensity),
+              dsInt = indexOf (Params::quickDeEssIntensity);
+    if (hype < 0 || hard < 0 || wet < 0 || compInt < 0 || dsInt < 0)
+        return;
+
+    const auto offsets = MacroEngine::computeOffsets (plainAt (hype), plainAt (hard), plainAt (wet), plainAt (compInt), plainAt (dsInt));
+    for (int i = 0; i < parameters.size(); ++i)
+    {
+        const auto t = MacroEngine::targetForParameter (parameters[i]->getParameterID());
+        if (t != MacroEngine::Target::none && ! kept[(size_t) i])
+            target[(size_t) i] = parameters[i]->convertTo0to1 (MacroEngine::apply (t, plainAt (i), offsets));
+    }
+
+    target[(size_t) hype] = parameters[hype]->convertTo0to1 (50.0f);
+    target[(size_t) hard] = parameters[hard]->convertTo0to1 (50.0f);
+    target[(size_t) wet] = parameters[wet]->convertTo0to1 (50.0f);
+    target[(size_t) compInt] = parameters[compInt]->convertTo0to1 (100.0f);
+    target[(size_t) dsInt] = parameters[dsInt]->convertTo0to1 (100.0f);
 }
 
 bool PresetManager::load (int entryIndex)

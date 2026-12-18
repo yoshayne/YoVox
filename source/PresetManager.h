@@ -43,7 +43,14 @@ public:
 
     static constexpr const char* userGroupName = "My Presets";
 
-    // Factory presets (in genre order), then your own (by name).
+    // The Default preset: every setting at its starting value (a new
+    // YoVox), first in the list under its own "Start" heading.
+    static constexpr const char* defaultPresetName = "Default";
+    static constexpr const char* startGroupName = "Start";
+    static juce::String defaultPresetKey() { return juce::String ("factory:") + defaultPresetName; }
+    static bool isDefaultEntry (const Entry& e) { return e.factory && e.factoryIndex < 0; }
+
+    // Default, then the factory presets (in genre order), then your own (by name).
     const std::vector<Entry>& getEntries() const noexcept { return entries; }
     int indexOfKey (const juce::String& key) const;
     void refreshUserPresets();
@@ -89,6 +96,7 @@ public:
     // The normalised target of every parameter for an entry (kept
     // parameters: their current values). For tests and the * check.
     std::vector<float> targetFor (const Entry&) const;
+    void bakeMacros (std::vector<float>& normalisedTarget) const;
     const juce::Array<juce::RangedAudioParameter*>& getParameters() const noexcept { return parameters; }
 
 private:

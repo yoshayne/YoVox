@@ -443,3 +443,9 @@ Built and verified locally on Linux (2026-12-16). Cloud build: see the end of th
 - **Run 50154322624 (Intel Mac + Windows, commit 5568065): both passed** (build, unit tests, pluginval). The Mac job took 27 minutes (was 52 for M12a). Downloads: `YoVox-macOS-built-on-Intel` (universal: Intel and Apple Silicon Macs) and `YoVox-windows-latest`. Includes the level-matched presets and the bright-preset fixes.
 
 **M12b + M12c status: built and verified locally and in the cloud. Next: Shayne's Ableton test, then M12d.**
+
+## After M12c — Default preset, centred macros, lit power buttons, local Linux (2026-12-18)
+
+- New tests: Default is first in the list, a new YoVox shows it unmodified, and loading it sets every setting to its start value while keeping the key; every factory preset loads with the macros at 50% and Compression/De-Ess at 100% even after the macros were moved, and renders the same as the preset with its own macro positions (largest difference -67 dB, Lo-Fi Bars).
+- Preset audition on Shayne's recording: loudness changed by at most 0.1 LU, brightness unchanged; all 70 still -18.9 to -18.5 LUFS.
+- Full suite exit 0 (214 test groups). Screenshots checked in both looks: lit power buttons glow as a round halo (no clipping) on panels and Studio tabs; Default under "Start" in the drop-down.

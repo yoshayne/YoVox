@@ -500,7 +500,7 @@ public:
                 expect (finite && peak < 2.0f, pm.getEntries()[(size_t) i].name + " output bounded");
                 ++checked;
             }
-            expectEquals (checked, (int) FactoryPresets::all().size());
+            expectEquals (checked, (int) FactoryPresets::all().size() + 1);   // + Default
 
             // Next/previous step through the list in order.
             pm.load (0);
@@ -509,6 +509,90 @@ public:
             pm.step (-1);
             pm.step (-1);
             expectEquals (pm.indexOfKey (pm.getCurrentKey()), (int) pm.getEntries().size() - 1);
+        }
+
+        beginTest ("Default preset: first in the list, what a new YoVox starts on, every setting at its start value");
+        {
+            YoVoxAudioProcessor fresh;
+            auto& pm = fresh.getPresetManager();
+            expect (PresetManager::isDefaultEntry (pm.getEntries().front()));
+            expectEquals (pm.getEntries().front().name, juce::String ("Default"));
+            expectEquals (pm.getCurrentKey(), PresetManager::defaultPresetKey());
+            expect (! pm.isModified(), "a new YoVox is exactly Default");
+
+            YoVoxAudioProcessor p;
+            setPlain (p, Params::key, 4.0f);   // a song setting: Default keeps it
+            p.getPresetManager().loadByKey ("factory:Pluto Mode");
+            setPlain (p, Params::satDrive, 80.0f);
+            expect (p.getPresetManager().loadByKey (PresetManager::defaultPresetKey()));
+            for (auto* param : p.getParameters())
+            {
+                auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param);
+                if (PresetManager::isKeptParameter (ranged->getParameterID()))
+                    continue;
+                expectWithinAbsoluteError (ranged->getValue(), ranged->getDefaultValue(), 1.0e-6f, ranged->getParameterID());
+            }
+            expectWithinAbsoluteError (plain (p, Params::key), 4.0f, 1.0e-6f);
+            expectEquals (p.getPresetManager().getCurrentName(), juce::String ("Default"));
+        }
+
+        beginTest ("Factory presets load with the macros centred, and sound the same as with their macro positions");
+        {
+            YoVoxAudioProcessor p;
+            auto& pm = p.getPresetManager();
+            const auto in = [] {
+                std::vector<float> v ((size_t) fs);
+                double phase = 0.0;
+                for (size_t i = 0; i < v.size(); ++i)
+                {
+                    const double t = (double) i / fs;
+                    phase += juce::MathConstants<double>::twoPi * 196.0 * std::pow (2.0, 0.08 * std::sin (juce::MathConstants<double>::twoPi * 1.5 * t)) / fs;
+                    v[i] = (float) (0.3 * (std::sin (phase) + 0.4 * std::sin (2.0 * phase) + 0.2 * std::sin (3.0 * phase)));
+                }
+                return v;
+            }();
+
+            float worstDb = -400.0f;
+            juce::String worstName;
+            for (const auto& preset : FactoryPresets::all())
+            {
+                // Moving the macros first must not carry over.
+                setPlain (p, Params::macroCleanHype, 90.0f);
+                setPlain (p, Params::macroDryWetSpace, 10.0f);
+                setPlain (p, Params::quickCompIntensity, 30.0f);
+                pm.loadByKey ("factory:" + preset.name);
+                for (const auto& id : { Params::macroCleanHype, Params::macroNaturalHardTune, Params::macroDryWetSpace })
+                    expectWithinAbsoluteError (plain (p, id), 50.0f, 1.0e-4f, preset.name + " " + id);
+                expectWithinAbsoluteError (plain (p, Params::quickCompIntensity), 100.0f, 1.0e-4f, preset.name);
+                expectWithinAbsoluteError (plain (p, Params::quickDeEssIntensity), 100.0f, 1.0e-4f, preset.name);
+                expect (! pm.isModified(), preset.name);
+
+                // The same preset the unbaked way: defaults, its values and its macro positions.
+                YoVoxAudioProcessor baked, raw;
+                for (auto* proc : { &baked, &raw })
+                {
+                    proc->setPlayConfigDetails (2, 2, fs, blockSize);
+                    proc->prepareToPlay (fs, blockSize);
+                }
+                baked.getPresetManager().loadByKey ("factory:" + preset.name);
+                for (auto* param : raw.getParameters())
+                    param->setValueNotifyingHost (param->getDefaultValue());
+                for (const auto& [id, v] : FactoryPresets::explicitValues (preset))
+                    setPlain (raw, id, v);
+
+                const auto a = render (baked, in);
+                const auto b = render (raw, in);
+                double signal = 0, diff = 0;
+                for (size_t i = 0; i < a.size(); ++i)
+                {
+                    signal += (double) b[i] * b[i];
+                    diff += (double) (a[i] - b[i]) * (a[i] - b[i]);
+                }
+                const float residualDb = (float) (10.0 * std::log10 ((diff + 1.0e-30) / (signal + 1.0e-30)));
+                if (residualDb > worstDb) { worstDb = residualDb; worstName = preset.name; }
+                expect (residualDb < -60.0f, preset.name + " sounds the same (difference " + juce::String (residualDb, 1) + " dB)");
+            }
+            logMessage ("Largest difference between centred-macro and original presets: " + juce::String (worstDb, 1) + " dB (" + worstName + ")");
         }
 
         beginTest ("Your own presets save, recall exactly (with Quick/Studio mode) and delete");
