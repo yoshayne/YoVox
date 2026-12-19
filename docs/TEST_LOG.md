@@ -548,4 +548,5 @@ Shayne heard the overtone exciter as distorted and asked for it to enhance what 
   - No clicks when moving or switching (−101 dBFS above 18 kHz).
   - Any block size gives identical output, and the plugin's latency is unchanged.
 - Full suite exit 0 (228 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
+- **Cloud run 50419088908 (Intel Mac + Windows, commit 65313b9): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
 - Not yet heard by Shayne in Ableton.
