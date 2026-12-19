@@ -526,3 +526,26 @@ Shayne asked for an Excite knob that adds sparkle the same way on quiet and loud
 - Full suite exit 0 (227 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
 - **Cloud run 50392159574 (Intel Mac + Windows, commit 857a84b): both passed** (build, unit tests, pluginval). Downloads: `YoVox-macOS-built-on-Intel` (universal) and `YoVox-windows-latest`.
 - Not yet heard by Shayne in Ableton.
+
+## After M12c — Exciter becomes a clean presence enhancer, local Linux (2026-12-19)
+
+Shayne heard the overtone exciter as distorted and asked for it to enhance what EQ bands 3 and 4 do instead. Design: `docs/DSP_NOTES.md`, "Exciter becomes a clean presence enhancer".
+
+| Excite | 35 | 50 | 100 |
+|---|---|---|---|
+| Shayne's recording (Silk Pop), energy above 5 kHz vs Excite 0 | +2.2 dB | +3.0 dB | +5.1 dB |
+| Loudness | +0.2 LU | +0.2 LU | +0.5 LU |
+
+- On the recording, the lows are unchanged, peaks stay at or below −2.0 dBFS, and the limiter never acts.
+- Exciter test group (9 checks, all pass):
+  - Excite 0 is bit-exact.
+  - Lift at 2.5 / 5.5 kHz: +1.6/1.8 dB at Excite 25, +3.1/3.4 at 50, +5.6/5.9 at 100.
+  - No added harmonics: the loudest is −97.0 dB at Excite 100 on a loud 2.5 kHz tone.
+  - New check: it never dips anywhere from 100 Hz to 16 kHz (smallest lift +0.017 dB).
+  - The lows are untouched (200 Hz: +0.06 dB).
+  - The same lift 40 dB apart (3.94 vs 3.94 dB).
+  - New check: a sudden 20 dB louder moment gets less lift (4.6 vs 6.0 dB).
+  - No clicks when moving or switching (−101 dBFS above 18 kHz).
+  - Any block size gives identical output, and the plugin's latency is unchanged.
+- Full suite exit 0 (228 test groups). pluginval strictness 5 with GUI tests: SUCCESS. Latency unchanged: 1109 samples Low, 2109 High Quality.
+- Not yet heard by Shayne in Ableton.

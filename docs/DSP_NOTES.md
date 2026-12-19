@@ -449,3 +449,35 @@ The old per-sample "no jump above 0.3" check no longer fits: the stronger overto
 - The loudness stays within 0.1 LU, and the noise in the gaps relative to the singing stays within 0.2 dB.
 - The limiter acts 0.2 dB at 100 (it was 3.1 dB with the first, stronger weights 1.4/0.7, which reached +8.6 dB).
 - No factory preset uses Excite. The two Saturate module presets keep their values (Sparkle 35, Shine and Grit 25), which now actually lift the top.
+
+## After M12c — Exciter becomes a clean presence enhancer (Shayne, 2026-12-19)
+
+**Why.** Shayne heard the overtone exciter of 2026-12-18 as distorted. He asked for it to "almost enhance what bands 3 and 4 do on the EQ" instead, or else be removed. The exact 2nd and 3rd overtones it added (up to +6 dB above 5 kHz at 100, the 3rd from 30 up) are by nature a kind of distortion, so the overtone approach was dropped altogether.
+
+**Design** (SPEC_DSP §6.7): no harmonics at all.
+- Two parallel bell boosts centred on EQ band 3's and band 4's default frequencies (2.5 and 5.5 kHz, Q 1.0), taken from the voice before the saturator.
+- Each area eases off when it gets louder than its own long-term average, only ever down, never below 35%. A pushed, harsh word gets less presence, while quiet detail and the normal level get the full lift.
+- One knob as before (the `satExcite` ID and name are unchanged, so saved projects keep their setting; what the setting does changed).
+- The areas are fixed at the EQ bands' default centres, not linked to where bands 3 and 4 are moved, so the knob behaves the same whatever the EQ is doing. Linking them is possible later if Shayne wants it.
+
+**Problems found while building it, and the fixes:**
+
+| Problem | Cause | Fix |
+|---|---|---|
+| A 200 Hz tone rose 0.15 dB | the band-passes' low tail | a 1 kHz, then 600 Hz, high-pass in front |
+| That high-pass made a 2.7 dB dip at 600–800 Hz (would sound hollow) | it shifts the band-passes' phase | removed; Q 1.0 instead of 0.8 keeps the lows clean (+0.06 dB at 200 Hz) |
+
+A band-pass added in parallel is exactly a peaking bell, so on its own it can never dip. A new test sweeps 100 Hz to 16 kHz and requires no dip (smallest lift +0.017 dB).
+
+**Measured:**
+
+| Excite | 35 | 50 | 100 |
+|---|---|---|---|
+| Lift above 5 kHz, Shayne's recording (Silk Pop) | +2.2 dB | +3.0 dB | +5.1 dB |
+| Loudness | +0.2 LU | +0.2 LU | +0.5 LU |
+
+- On the recording, low end and peaks are unchanged, and the limiter never acts.
+- On test tones:
+  - harmonics at Excite 100: −97 dB;
+  - lift, the same at any steady level: +3.1/3.4 dB at Excite 50, +5.6/5.9 dB at 100 (2.5/5.5 kHz);
+  - a sudden 20 dB louder moment gets 1.4 dB less lift than the normal level.

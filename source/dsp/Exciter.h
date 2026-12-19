@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <memory>
 #include <vector>
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -11,42 +10,37 @@
 #include "ToneEQ.h"
 
 // Exciter (part of the Saturate stage; Shayne's decision 2026-12-16: its own
-// Excite knob, not a saturation type). Rebuilt after M12c (Shayne,
-// 2026-12-18): the first version used a fixed even curve, so it only woke up
-// on loud peaks and did almost nothing on a real vocal at moderate settings.
-// The new one adds sparkle in the same proportion on quiet and loud words,
-// and only new overtones:
+// Excite knob, not a saturation type).
 //
-//   1. The focus band: a high-pass at Params::satExciterHz and a low-pass at
-//      Params::satExciterTopHz pick out the presence/air part of the voice,
-//      as it was BEFORE the saturator.
-//   2. At 4x the sample rate (the same oversampling as the saturator, so the
-//      same whole-sample latency) a level follower tracks the band's peak
-//      level e: instant attack, Params::satExciteReleaseMs release, then
-//      smoothed twice over 0.4 ms so it has no sharp corners (they would
-//      make aliasing). The band x is divided by 1.25 e: u = x / (1.25 e)
-//      stays near -0.8..+0.8 whatever the singing level (it is clamped at
-//      +-1.5 only for a rare sudden onset).
-//   3. Chebyshev polynomials of u make exact overtones of a tone in the
-//      band, and none of the tone itself:
-//          T2(u) = 2u^2 - 1        -> the 2nd overtone (an octave up: air)
-//          T3(u) = 4u^3 - 3u       -> the 3rd overtone (presence, edge)
-//      In the self-cancelling form used here the constants 1 and 3 become
-//      the running mean m of u^2 (smoothed twice over 1.5 ms): 2(u^2 - m)
-//      and u(4u^2 - 6m). For a tone of any amplitude r these give exactly
-//      -r^2 cos(2t) and -r^3 sin(3t), so the band itself never leaks back
-//      in even where the level estimate is a little off.
-//      Multiplying back by e gives overtones that follow the band's level,
-//      so their share stays the same on quiet and loud words. A floor knee,
-//      e^2 / (e^2 + floor^2) with the floor at Params::satExciteFloorDb,
-//      leaves very quiet hiss alone (singing well above it is unaffected).
-//   4. A second high-pass at satExciterHz removes anything low; the result
-//      is added onto the Saturate output.
+// History: the first version (an even curve on the top band) only woke up on
+// loud peaks; the second (exact 2nd/3rd overtones, 2026-12-18) sounded
+// distorted. Shayne asked on 2026-12-19 for it to "enhance what bands 3 and 4
+// do on the EQ" instead, so it is now a clean presence enhancer: it adds NO
+// new harmonics at all.
 //
-// Excite sets the amount of the 2nd overtone and, from satExcite3rdFromPts
-// up, fades in the 3rd. At 0 (or with Saturate off) nothing is added at all,
-// so the output is exactly what the saturator made (bit-exact). The amount
-// glides over 30 ms.
+//   1. Two band-passes (Params::satExciteQ wide) pick out the areas of EQ
+//      band 3, High Mid (Params::satExciteLowHz), and band 4, Presence
+//      (Params::satExciteHighHz), from the voice as it was BEFORE the
+//      saturator, so the saturator's own overtones are never boosted.
+//   2. Each area has its own level follower: a short one (5 ms attack, 80 ms
+//      release) and a long-term average (rises over 0.4 s, falls over 4 s).
+//      When the area gets louder than its average (a harsh, pushed word) its
+//      boost eases off by (short / long)^-Params::satExciteEaseRatio, never
+//      below Params::satExciteMinEase of the setting. It never turns up, so
+//      quiet gaps and hiss get no more than a plain EQ boost would give.
+//      The followers see the voice the saturator's delay early, so the boost
+//      eases off just before a loud word, not after it.
+//   3. Each area, delayed by the saturator's latency so it lines up with the
+//      saturator output, is added back on, Params::satExciteBoostAt100 of
+//      it at Excite 100. A band-pass added in parallel is exactly a peaking
+//      bell, so the result can only add, never dip: a smooth plateau of about
+//      +6 dB from 2 to 7 kHz at Excite 100 (about +3 dB at 50), +0.3 dB at
+//      400 Hz, nothing below.
+//
+// Only gain and fixed filters, so there is no distortion and nothing to
+// alias. At 0 (or with Saturate off) nothing is added at all, so the output
+// is exactly what the saturator made (bit-exact). The amount glides over
+// 30 ms.
 class Exciter
 {
 public:
@@ -60,74 +54,69 @@ public:
     void reset();
     void setSettings (const Settings& s) noexcept { target = s; }
 
-    // Equal to the saturator's latency (same oversampling filters).
+    // Equal to the saturator's latency (its oversampling filters' delay).
     int getLatencySamples() const noexcept { return latencySamples; }
 
     // input: the signal going INTO the saturator (undelayed).
     // output: the saturator's output (delayed by the same latency); the
-    // new overtones are added to it in place.
+    // boost is added to it in place.
     void process (const float* const* input, float* const* output, int numChannels, int numSamples) noexcept;
 
     bool isActive() const noexcept { return active; }
 
-    // The overtone weights the engine uses at a given Excite (0..100).
-    static float secondWeightFor (float amount) noexcept;
-    static float thirdWeightFor (float amount) noexcept;
+    // The added level the engine uses at a given Excite (0..100), before easing.
+    static float boostFor (float amount) noexcept;
 
 private:
     static constexpr int maxChannels = 2;
+    static constexpr int numAreas = 2;
 
-    // The band is divided by headroom * level, so u stays clear of the clamp
-    // where the level follower runs a little low; the overtone weights are
-    // scaled back up by headroom^2 and ^3 so the amounts are as if divided by
-    // the level alone.
-    static constexpr float headroom = 1.25f, headroom2 = headroom * headroom, headroom3 = headroom2 * headroom;
-
-    void processPart (const float* const* input, float* const* output, int numChannels, int numSamples) noexcept;
     void clearState() noexcept;
 
     struct Biquad
     {
         ToneEQ::Coefficients c;
-        std::array<std::array<double, 2>, maxChannels> z {};
+        std::array<double, 2> z {};
 
-        float run (int ch, float input) noexcept
+        float run (float input) noexcept
         {
-            auto& s = z[(size_t) ch];
             const double x = input;
-            const double y = c.b0 * x + s[0];
-            s[0] = c.b1 * x - c.a1 * y + s[1];
-            s[1] = c.b2 * x - c.a2 * y;
+            const double y = c.b0 * x + z[0];
+            z[0] = c.b1 * x - c.a1 * y + z[1];
+            z[1] = c.b2 * x - c.a2 * y;
             return (float) y;
         }
 
         void clear() noexcept { z = {}; }
     };
 
-    // Per-channel follower state, at the 4x rate.
-    struct Followers
+    // One area (band 3's or band 4's) on one channel.
+    struct Area
     {
-        float peak = 0.0f, level1 = 0.0f, level2 = 0.0f;   // band level
-        float ms1 = 0.0f, ms2 = 0.0f;                      // running mean of u^2
+        Biquad bandPass;
+        float shortLevel = 0.0f, longLevel = 0.0f;   // mean squares
+        std::vector<float> delay;                    // the band, delayed by the latency
+        int writeIndex = 0;
+
+        void clear() noexcept
+        {
+            bandPass.clear();
+            shortLevel = longLevel = 0.0f;
+            std::fill (delay.begin(), delay.end(), 0.0f);
+            writeIndex = 0;
+        }
     };
 
-    double sampleRate = 48000.0;
-    int maxBlock = 256;
-    Settings target;
+    static ToneEQ::Coefficients designBandPass (double sampleRate, double frequencyHz, double q);
 
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampler;
+    double sampleRate = 48000.0;
+    Settings target;
     int latencySamples = 0;
 
-    juce::AudioBuffer<float> bandBuffer;
-    std::vector<float> secondWeight, thirdWeight;
+    std::array<std::array<Area, numAreas>, maxChannels> areas;
+    float shortAttack = 0.0f, shortRelease = 0.0f, longRise = 0.0f, longFall = 0.0f;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> amount;
-
-    Biquad bandHighPass, bandLowPass, outHighPass;
-    std::array<Followers, maxChannels> followers {};
-    float releaseCoeff = 0.0f, levelCoeff = 0.0f, msCoeff = 0.0f;
-    float floorLevel = 0.0f;
 
     bool active = false;
     int warmUpSamples = 0;
-    int tailSamples = 0;   // how long to keep running after the amount reaches 0
 };

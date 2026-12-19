@@ -1,62 +1,67 @@
 #include "Exciter.h"
 
 #include <cmath>
+#include <memory>
 
-float Exciter::secondWeightFor (float a) noexcept
+float Exciter::boostFor (float a) noexcept
 {
-    return Params::satExcite2ndAt100 * std::pow (juce::jlimit (0.0f, 100.0f, a) * 0.01f, Params::satExcite2ndCurve);
+    return Params::satExciteBoostAt100 * juce::jlimit (0.0f, 100.0f, a) * 0.01f;
 }
 
-float Exciter::thirdWeightFor (float a) noexcept
+ToneEQ::Coefficients Exciter::designBandPass (double rate, double frequencyHz, double q)
 {
-    const float f = juce::jlimit (0.0f, 1.0f, (a - Params::satExcite3rdFromPts) / (100.0f - Params::satExcite3rdFromPts));
-    return Params::satExcite3rdAt100 * f * f * (3.0f - 2.0f * f); // a smooth fade-in
+    // RBJ Audio EQ Cookbook band-pass with 0 dB peak gain.
+    const double w0 = juce::MathConstants<double>::twoPi * juce::jmin (frequencyHz, 0.45 * rate) / rate;
+    const double alpha = std::sin (w0) / (2.0 * q);
+    const double a0 = 1.0 + alpha;
+    ToneEQ::Coefficients c;
+    c.b0 = alpha / a0;
+    c.b1 = 0.0;
+    c.b2 = -alpha / a0;
+    c.a1 = -2.0 * std::cos (w0) / a0;
+    c.a2 = (1.0 - alpha) / a0;
+    return c;
 }
 
-void Exciter::prepare (double newSampleRate, int maxBlockSize)
+void Exciter::prepare (double newSampleRate, int /*maxBlockSize*/)
 {
     sampleRate = newSampleRate;
-    maxBlock = juce::jmax (1, maxBlockSize);
 
-    // Exactly the saturator's oversampling set-up, so the latency matches.
-    oversampler = std::make_unique<juce::dsp::Oversampling<float>> (
-        (size_t) maxChannels, (size_t) Params::satOversamplingOrder,
-        juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple,
-        true,   // maximum filter quality
-        true);  // whole-sample latency
-    oversampler->initProcessing ((size_t) maxBlock);
-    latencySamples = juce::roundToInt (oversampler->getLatencyInSamples());
+    // The saturator's latency comes from its oversampling filters; an
+    // identical (unused) set-up gives exactly the same number, so the
+    // boost lines up with the saturator output whatever the sample rate.
+    {
+        juce::dsp::Oversampling<float> sameAsSaturator (
+            (size_t) maxChannels, (size_t) Params::satOversamplingOrder,
+            juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple,
+            true,   // maximum filter quality
+            true);  // whole-sample latency
+        latencySamples = juce::roundToInt (sameAsSaturator.getLatencyInSamples());
+    }
 
-    bandBuffer.setSize (maxChannels, maxBlock);
-    secondWeight.assign ((size_t) maxBlock, 0.0f);
-    thirdWeight.assign ((size_t) maxBlock, 0.0f);
+    const double centres[numAreas] = { Params::satExciteLowHz, Params::satExciteHighHz };
+    for (auto& channel : areas)
+        for (int a = 0; a < numAreas; ++a)
+        {
+            channel[(size_t) a].bandPass.c = designBandPass (sampleRate, centres[a], Params::satExciteQ);
+            channel[(size_t) a].delay.assign ((size_t) juce::jmax (1, latencySamples), 0.0f);
+        }
+
+    auto coeffFor = [this] (double seconds) { return (float) std::exp (-1.0 / (seconds * sampleRate)); };
+    shortAttack  = coeffFor (0.005);
+    shortRelease = coeffFor (0.080);
+    longRise     = coeffFor (0.4);
+    longFall     = coeffFor (4.0);
     amount.reset (sampleRate, 0.03);
-
-    // The low-pass corner is kept below the Nyquist frequency at low rates.
-    const double topHz = juce::jmin ((double) Params::satExciterTopHz, 0.45 * sampleRate);
-    bandHighPass.c = ToneEQ::designHighPass (sampleRate, Params::satExciterHz, ToneEQ::butterworth2Q);
-    bandLowPass.c  = ToneEQ::designLowPass (sampleRate, topHz, ToneEQ::butterworth2Q);
-    outHighPass.c  = ToneEQ::designHighPass (sampleRate, Params::satExciterHz, ToneEQ::butterworth2Q);
-
-    const double oversampledRate = sampleRate * (double) (1 << Params::satOversamplingOrder);
-    auto coeffFor = [oversampledRate] (double seconds) { return (float) std::exp (-1.0 / (seconds * oversampledRate)); };
-    releaseCoeff = coeffFor (0.001 * Params::satExciteReleaseMs);
-    levelCoeff   = coeffFor (0.0004);   // two stages of 0.4 ms
-    msCoeff      = coeffFor (0.0015);   // two stages of 1.5 ms
-    floorLevel   = juce::Decibels::decibelsToGain (Params::satExciteFloorDb);
 
     reset();
 }
 
 void Exciter::clearState() noexcept
 {
-    if (oversampler != nullptr)
-        oversampler->reset();
-
-    bandHighPass.clear();
-    bandLowPass.clear();
-    outHighPass.clear();
-    followers = {};
+    for (auto& channel : areas)
+        for (auto& area : channel)
+            area.clear();
 }
 
 void Exciter::reset()
@@ -70,26 +75,13 @@ void Exciter::reset()
 void Exciter::process (const float* const* input, float* const* output, int numChannels, int numSamples) noexcept
 {
     numChannels = juce::jmin (numChannels, maxChannels);
-
-    for (int start = 0; start < numSamples; start += maxBlock)
-    {
-        const int count = juce::jmin (maxBlock, numSamples - start);
-        const float* in[maxChannels] = { input[0] + start, numChannels > 1 ? input[1] + start : nullptr };
-        float* out[maxChannels] = { output[0] + start, numChannels > 1 ? output[1] + start : nullptr };
-        processPart (in, out, numChannels, count);
-    }
-}
-
-void Exciter::processPart (const float* const* input, float* const* output, int numChannels, int numSamples) noexcept
-{
     const bool wanted = target.on && target.amount > 0.0f;
 
     if (! active && wanted)
     {
-        // Start from clean filters, and add nothing until the oversampler's
-        // filters have filled with real signal and the band filters and
-        // level followers have settled (5 ms more): fading in over the
-        // band's own start-up would excite it into a faint tick.
+        // Start from clean filters, and add nothing until the delay lines
+        // hold real signal and the band filters and followers have settled
+        // (5 ms more), so the boost fades in on steady sound.
         active = true;
         clearState();
         amount.setCurrentAndTargetValue (0.0f);
@@ -100,6 +92,7 @@ void Exciter::processPart (const float* const* input, float* const* output, int 
         return; // nothing added: the output stays exactly as it was
 
     amount.setTargetValue (wanted ? juce::jlimit (0.0f, 100.0f, target.amount) : 0.0f);
+    const int length = juce::jmax (1, latencySamples);
 
     for (int i = 0; i < numSamples; ++i)
     {
@@ -109,88 +102,46 @@ void Exciter::processPart (const float* const* input, float* const* output, int 
         else
             a = amount.getNextValue();
 
-        secondWeight[(size_t) i] = secondWeightFor (a);
-        thirdWeight[(size_t) i]  = thirdWeightFor (a);
-    }
+        const float boost = boostFor (a);
 
-    // 1. The focus band of the voice, before saturation.
-    for (int ch = 0; ch < numChannels; ++ch)
-    {
-        auto* b = bandBuffer.getWritePointer (ch);
-        for (int i = 0; i < numSamples; ++i)
-            b[i] = bandLowPass.run (ch, bandHighPass.run (ch, input[ch][i]));
-    }
-
-    // 2 and 3. Follow the band's level and make the overtones, at 4x.
-    juce::dsp::AudioBlock<float> block (bandBuffer.getArrayOfWritePointers(), (size_t) numChannels, (size_t) numSamples);
-    auto up = oversampler->processSamplesUp (block);
-    const int factor = 1 << Params::satOversamplingOrder;
-
-    for (size_t ch = 0; ch < up.getNumChannels(); ++ch)
-    {
-        auto* data = up.getChannelPointer (ch);
-        auto f = followers[ch];
-
-        for (int j = 0; j < (int) up.getNumSamples(); ++j)
+        for (int ch = 0; ch < numChannels; ++ch)
         {
-            const float x = data[j];
+            const float x = input[ch][i];
+            float added = 0.0f;
 
-            // Level: peak with instant attack, then smoothed twice so it has
-            // no sharp corners (they would make aliasing).
-            f.peak   = juce::jmax (std::abs (x), f.peak * releaseCoeff);
-            f.level1 = f.peak   + levelCoeff * (f.level1 - f.peak);
-            f.level2 = f.level1 + levelCoeff * (f.level2 - f.level1);
-            const float e = f.level2;
-
-            if (e <= 1.0e-12f)
+            for (auto& area : areas[(size_t) ch])
             {
-                f = {};                 // silence: no denormals
-                data[j] = 0.0f;
-                continue;
+                // The area, before saturation, and its levels.
+                const float band = area.bandPass.run (x);
+                const float power = band * band;
+                area.shortLevel = power + (power > area.shortLevel ? shortAttack : shortRelease) * (area.shortLevel - power);
+                area.longLevel  = area.shortLevel + (area.shortLevel > area.longLevel ? longRise : longFall)
+                                                    * (area.longLevel - area.shortLevel);
+                if (area.longLevel < 1.0e-20f)
+                {
+                    area.shortLevel = area.longLevel = 0.0f; // silence: no denormals
+                }
+
+                // Ease off when the area is louder than its own average.
+                float ease = 1.0f;
+                if (area.shortLevel > area.longLevel && area.longLevel > 0.0f)
+                    ease = juce::jmax (Params::satExciteMinEase,
+                                       std::pow (area.longLevel / area.shortLevel, 0.5f * Params::satExciteEaseRatio));
+
+                // The area as it was `latency` samples ago lines up with the
+                // saturator output; the followers above are that much ahead.
+                const float delayed = area.delay[(size_t) area.writeIndex];
+                area.delay[(size_t) area.writeIndex] = band;
+                if (++area.writeIndex >= length)
+                    area.writeIndex = 0;
+
+                added += ease * delayed;
             }
 
-            // u peaks near 1 / headroom, so it stays clear of the clamp on
-            // steady sound (the clamp is only for a sudden onset).
-            const float u = juce::jlimit (-1.5f, 1.5f, x / (headroom * e));
-            const float u2 = u * u;
-            f.ms1 = u2    + msCoeff * (f.ms1 - u2);
-            f.ms2 = f.ms1 + msCoeff * (f.ms2 - f.ms1);
-            const float ms = f.ms2;
-
-            // Self-cancelling Chebyshev forms: with ms the mean of u^2, a
-            // tone of any amplitude r gives exactly -r^2 cos(2t) and
-            // -r^3 sin(3t): no DC and no copy of the tone itself.
-            const float t2 = 2.0f * (u2 - ms);
-            const float t3 = u * (4.0f * u2 - 6.0f * ms);
-            const float follow = e * e * e / (e * e + floorLevel * floorLevel); // e, eased off below the floor
-            const size_t base = (size_t) (j / factor);
-            data[j] = follow * (secondWeight[base] * headroom2 * t2 + thirdWeight[base] * headroom3 * t3);
+            output[ch][i] += boost * added;
         }
-
-        followers[ch] = f;
     }
 
-    oversampler->processSamplesDown (block);
-
-    // 4. Remove the slow part and anything low, then add onto the Saturate output.
-    for (int ch = 0; ch < numChannels; ++ch)
-    {
-        const auto* h = bandBuffer.getReadPointer (ch);
-        for (int i = 0; i < numSamples; ++i)
-            output[ch][i] += outHighPass.run (ch, h[i]);
-    }
-
-    // Once the amount has glided to 0, keep running until the oversampling
-    // and output filters have played out what is still inside them, so the
-    // last overtones fade instead of being cut off.
     if (! wanted && ! amount.isSmoothing() && amount.getCurrentValue() <= 0.0f && warmUpSamples == 0)
-    {
-        tailSamples -= numSamples;
-        if (tailSamples <= 0)
-            active = false;
-    }
-    else
-    {
-        tailSamples = 2 * latencySamples + 256;
-    }
+        active = false;
 }

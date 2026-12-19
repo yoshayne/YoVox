@@ -748,9 +748,10 @@ SaturateStudioView::SaturateStudioView (YoVoxAudioProcessor& p) : processor (p)
         { &Params::satDrive, "Drive", "How hard the voice drives the curve (up to +24 dB). The level stays about the same." },
         { &Params::satTone, "Tone", "50 = neutral. Lower = darker, higher = brighter (a 3 kHz shelf on the saturated signal, up to 6 dB)." },
         { &Params::satMix, "Mix", "Blend of the saturated and the clean voice (parallel saturation)." },
-        { &Params::satExcite, "Excite", "Adds clean new overtones to the top of the voice (3 to 9 kHz) for air and presence, "
-                                        "the same amount on quiet and loud words: the 2nd overtone (air), and from 30% the 3rd "
-                                        "(presence). Independent of Type, Tone and Mix; works with Drive at 0. 0 = off." } }};
+        { &Params::satExcite, "Excite", "A clean presence enhancer: a smooth lift of the High Mid and Presence areas "
+                                        "(EQ bands 3 and 4, 2 to 7 kHz; up to about +6 dB), with no added harmonics. Each area "
+                                        "eases off when it gets louder than usual. Independent of Type, Tone and Mix; works "
+                                        "with Drive at 0. 0 = off." } }};
 
     for (size_t i = 0; i < specs.size(); ++i)
     {

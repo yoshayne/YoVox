@@ -441,26 +441,24 @@ static const juce::StringArray compStyleDescriptions {
     constexpr float satToneMaxDb = 6.0f;        // tone shelf range at the ends
     constexpr float satToneShelfHz = 3000.0f;
     constexpr float satMixDefault = 100.0f;
-    // Exciter (its own Excite knob in Saturate; see dsp/Exciter.h). Rebuilt
-    // after M12c at Shayne's request (2026-12-18): the old even-curve exciter
-    // only woke up on loud peaks. The new one takes the satExciterHz to
-    // satExciterTopHz part of the voice, follows its level so the overtones
-    // stay in the same proportion on quiet and loud words, and adds exact
-    // 2nd (air) and 3rd (presence) overtones with no copy of the band itself.
-    // Excite 0..100 scales both; the 3rd joins in from satExcite3rdFromPts.
-    // A voice's top band holds many partials at once, so it reaches the
-    // overtone curves less fully than a pure tone: the weights are set by
-    // measuring on a real vocal (DSP_NOTES), not on a tone.
-    // Default 0 = off (bit-exact).
+    // Exciter (its own Excite knob in Saturate; see dsp/Exciter.h). Changed
+    // twice after M12c at Shayne's request (2026-12-18/19): the first even-curve
+    // exciter only woke up on loud peaks, and the overtone version that
+    // replaced it sounded distorted. It is now a clean presence enhancer with
+    // no added harmonics: two smooth parallel boosts in the areas of EQ band 3
+    // (High Mid) and band 4 (Presence), each easing off when its area gets
+    // loud, so it adds clarity without harshness. Default 0 = off (bit-exact).
     constexpr float satExciteDefault = 0.0f;
-    constexpr float satExciterHz = 3000.0f;        // focus band, low edge (and the output high-pass)
-    constexpr float satExciterTopHz = 9000.0f;     // focus band, high edge
-    constexpr float satExcite2ndAt100 = 0.90f;     // 2nd overtone, relative to the band's peak level, at Excite 100
-    constexpr float satExcite3rdAt100 = 0.45f;     // 3rd overtone, relative to the band's peak level, at Excite 100
-    constexpr float satExcite2ndCurve = 0.60f;     // 2nd weight = (Excite/100)^0.6, so low settings already lift
-    constexpr float satExcite3rdFromPts = 30.0f;   // the 3rd fades in from 30 to 100
-    constexpr float satExciteFloorDb = -70.0f;     // band levels well below this are left alone (hiss)
-    constexpr float satExciteReleaseMs = 20.0f;    // level follower release
+    constexpr float satExciteLowHz = 2500.0f;      // centre of the first area (EQ band 3's default)
+    constexpr float satExciteHighHz = 5500.0f;     // centre of the second area (EQ band 4's default)
+    constexpr float satExciteQ = 1.0f;             // width of both areas
+    constexpr float satExciteBoostAt100 = 0.80f;   // added level at Excite 100: a smooth +5.5..+6 dB plateau, 2 to 7 kHz
+    // Each area is a band-pass added in parallel, which is exactly a peaking
+    // "bell" (Regalia-Mitra form: 1 + k * (1 - allpass) / 2): it can only add,
+    // never dip, anywhere. Nothing is put in front of the band-passes (a
+    // high-pass there shifted their phase and made a 2.7 dB dip at 700 Hz).
+    constexpr float satExciteEaseRatio = 0.5f;     // how strongly a loud moment eases the boost off
+    constexpr float satExciteMinEase = 0.35f;      // the boost never drops below 35% of its setting
     constexpr int satOversamplingOrder = 2;     // 2^2 = 4x oversampling (fixed in v1)
 
     // --- Space: reverb, delay, ducking (SPEC_DSP.md 1.7, 6.8) ----------------

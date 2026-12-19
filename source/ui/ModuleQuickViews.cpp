@@ -286,9 +286,9 @@ SaturateQuickView::SaturateQuickView (YoVoxAudioProcessor& p) : processor (p)
 
     ControlStyle::knob (*this, exciteKnob, exciteLabel, "Excite", 90);
     exciteKnob.setTextValueSuffix (" %");
-    exciteKnob.setTooltip ("Adds clean new overtones to the top of the voice (3 to 9 kHz) for air and presence, "
-                           "the same amount on quiet and loud words. Low settings add air; higher ones add presence too. "
-                           "Works with any Type, or on its own with Drive at 0. 0 = off.");
+    exciteKnob.setTooltip ("Brings the voice forward: a clean, smooth lift of the High Mid and Presence areas "
+                           "(where EQ bands 3 and 4 work, 2 to 7 kHz), with no distortion. It eases off on loud, "
+                           "pushed words so it never gets harsh. Works with any Type, or on its own with Drive at 0. 0 = off.");
     exciteAttachment = ControlStyle::attach (processor.apvts, Params::satExcite, exciteKnob);
 
     ControlStyle::combo (*this, typeBox, Params::satTypeChoices);

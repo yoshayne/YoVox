@@ -8,12 +8,12 @@
 #include <cmath>
 #include <vector>
 
-// Exciter (its own Excite knob in Saturate, added after M8, rebuilt after
-// M12c): adds only new overtones to the top of the voice, in the same
-// proportion on quiet and loud words; the voice itself, and everything below
-// the band, are untouched; very quiet hiss is left alone; Excite 0 is
-// bit-exact; no aliasing; the latency is the saturator's, so the plugin's
-// latency does not change.
+// Exciter (its own Excite knob in Saturate, added after M8; since 2026-12-19
+// a clean presence enhancer): lifts the areas of EQ band 3 (High Mid) and
+// band 4 (Presence) with no new harmonics at all, the same on quiet and loud
+// steady singing, easing off on loud moments; the lows are untouched;
+// Excite 0 is bit-exact; no clicks; the latency is the saturator's, so the
+// plugin's latency does not change.
 namespace
 {
     constexpr double sr = 48000.0;
@@ -29,6 +29,14 @@ namespace
     }
 
     double dbOf (double x) { return 20.0 * std::log10 (juce::jmax (1.0e-12, x)); }
+
+    double rmsOf (const std::vector<float>& v, int from, int to)
+    {
+        double sum = 0.0;
+        for (int i = from; i < to; ++i)
+            sum += (double) v[(size_t) i] * v[(size_t) i];
+        return std::sqrt (sum / juce::jmax (1, to - from));
+    }
 
     // Magnitude spectrum of the last 2^14 samples (Blackman-Harris window).
     std::vector<float> spectrum (const std::vector<float>& signal)
@@ -74,6 +82,16 @@ namespace
             ex.process (pre, ch, 2, count);
         }
         return left;
+    }
+
+    // How much louder a steady tone comes out with the Exciter than without
+    // (Drive 0, so the saturator is clean), in dB.
+    double liftDb (double hz, float amplitude, float excite)
+    {
+        const auto in = sine (hz, amplitude, 3 * fftSize);
+        const auto with = runSaturateStage (in, 0.0f, excite), without = runSaturateStage (in, 0.0f, 0.0f);
+        const int n = (int) in.size();
+        return dbOf (rmsOf (with, n - fftSize, n) / rmsOf (without, n - fftSize, n));
     }
 
     template <typename ParamType, typename Value>
@@ -137,102 +155,84 @@ public:
             }
         }
 
-        beginTest ("It adds new overtones to the top of the voice, more as Excite goes up, without changing the note itself");
+        beginTest ("It lifts the High Mid (band 3) and Presence (band 4) areas, more as Excite goes up");
         {
-            const int bin = 1365; // 3999 Hz
-            const auto in = sine (bin * sr / fftSize, 0.1f, 3 * fftSize);
-            const auto inSpec = spectrum (in);
-            double previous = -200.0;
-
-            for (float excite : { 20.0f, 50.0f, 100.0f })
+            for (double hz : { (double) Params::satExciteLowHz, (double) Params::satExciteHighHz })
             {
-                const auto spec = spectrum (runSaturateStage (in, 0.0f, excite));
-                const double second = dbOf (spec[(size_t) (2 * bin)] / spec[(size_t) bin]);
-                const double change = dbOf (spec[(size_t) bin] / inSpec[(size_t) bin]);
-                logMessage ("  4 kHz tone, Excite " + juce::String (excite, 0) + ": 2nd harmonic " + juce::String (second, 1)
-                            + " dB below the tone; the tone itself changed " + juce::String (change, 2) + " dB");
-                expectGreaterThan (second, previous + 3.0, "more Excite, more harmonics");
-                expectWithinAbsoluteError (change, 0.0, 0.5, "the note itself stays at its level");
-                previous = second;
+                double previous = 0.0;
+                for (float excite : { 25.0f, 50.0f, 100.0f })
+                {
+                    const double lift = liftDb (hz, 0.1f, excite);
+                    logMessage ("  " + juce::String (hz, 0) + " Hz tone, Excite " + juce::String (excite, 0)
+                                + ": " + juce::String (lift, 2) + " dB louder");
+                    expectGreaterThan (lift, previous + 1.0, "more Excite, more lift");
+                    previous = lift;
+                }
+                expectWithinAbsoluteError (previous, 6.0, 1.5, "about +6 dB at Excite 100");
             }
-
-            expectGreaterThan (previous, -30.0, "Excite 100 adds clearly audible harmonics");
         }
 
-        beginTest ("The 3rd overtone joins in only from Excite 30 up; low settings are pure air (2nd overtone)");
+        beginTest ("Clean: no new harmonics at all, even at Excite 100 on a loud tone");
         {
-            const int bin = 1365; // 3999 Hz
-            const auto in = sine (bin * sr / fftSize, 0.1f, 3 * fftSize);
-            double thirdAt20 = 0.0, thirdAt100 = 0.0;
-            for (float excite : { 20.0f, 100.0f })
-            {
-                const auto spec = spectrum (runSaturateStage (in, 0.0f, excite));
-                const double third = dbOf (spec[(size_t) (3 * bin)] / spec[(size_t) bin]);
-                logMessage ("  4 kHz tone, Excite " + juce::String (excite, 0) + ": 3rd overtone " + juce::String (third, 1) + " dB below the tone");
-                (excite < 50.0f ? thirdAt20 : thirdAt100) = third;
-            }
-            expectLessThan (thirdAt20, -50.0, "Excite 20: no 3rd overtone");
-            expectGreaterThan (thirdAt100, -20.0, "Excite 100: a clear 3rd overtone");
-        }
-
-        beginTest ("Same sparkle on quiet and loud words: the overtones keep their share 40 dB down; quiet hiss is left alone");
-        {
-            const int bin = 1365; // 3999 Hz
-            auto secondShare = [&] (float amplitude)
-            {
-                const auto in = sine (bin * sr / fftSize, amplitude, 3 * fftSize);
-                const auto spec = spectrum (runSaturateStage (in, 0.0f, 60.0f));
-                return dbOf (spec[(size_t) (2 * bin)] / spec[(size_t) bin]);
-            };
-
-            const double loud = secondShare (0.3f), quiet = secondShare (0.003f), hiss = secondShare (0.0001f);
-            logMessage ("  2nd overtone share at Excite 60: loud tone " + juce::String (loud, 1) + " dB, 40 dB quieter "
-                        + juce::String (quiet, 1) + " dB, 70 dB quieter (hiss level) " + juce::String (hiss, 1) + " dB");
-            expectWithinAbsoluteError (quiet, loud, 1.0, "a word 40 dB quieter gets the same share of overtones");
-            expectLessThan (hiss, loud - 8.0, "hiss-level signals get much less");
-        }
-
-        beginTest ("Below its band the voice is untouched (a 200 Hz tone at Excite 100)");
-        {
-            const int bin = 68; // 199 Hz
-            const auto in = sine (bin * sr / fftSize, 0.25f, 3 * fftSize);
-            const auto inSpec = spectrum (in), outSpec = spectrum (runSaturateStage (in, 0.0f, 100.0f));
-            const double change = dbOf (outSpec[(size_t) bin] / inSpec[(size_t) bin]);
+            const int bin = 853; // 2499 Hz
+            const auto in = sine (bin * sr / fftSize, 0.3f, 3 * fftSize);
+            const auto spec = spectrum (runSaturateStage (in, 0.0f, 100.0f));
             double loudest = -200.0;
-            for (int h = 2; h <= 20; ++h)
-                loudest = juce::jmax (loudest, dbOf (outSpec[(size_t) (h * bin)] / outSpec[(size_t) bin]));
-
-            logMessage ("  200 Hz tone: level change " + juce::String (change, 3) + " dB, loudest added harmonic "
-                        + juce::String (loudest, 1) + " dB");
-            expectWithinAbsoluteError (change, 0.0, 0.05);
-            expectLessThan (loudest, -60.0);
+            for (int h = 2; h <= 9; ++h)
+                if (h * bin < fftSize / 2)
+                    loudest = juce::jmax (loudest, dbOf (spec[(size_t) (h * bin)] / spec[(size_t) bin]));
+            logMessage ("  2.5 kHz tone at Excite 100: loudest harmonic " + juce::String (loudest, 1) + " dB below the tone");
+            expectLessThan (loudest, -90.0);
         }
 
-        beginTest ("No aliasing: a 7 kHz tone at Excite 100 makes only true harmonics (4x oversampling)");
+        beginTest ("It only ever adds: no dip anywhere from 100 Hz to 16 kHz at Excite 100 (so it never sounds hollow)");
         {
-            const int bin = 2389; // 6999 Hz
-            const auto spec = spectrum (runSaturateStage (sine (bin * sr / fftSize, 0.25f, 3 * fftSize), 0.0f, 100.0f));
-            const int lowBin = (int) std::ceil (20.0 * fftSize / sr), highBin = (int) (20000.0 * fftSize / sr);
-            double worst = 0.0;
-            for (int b = lowBin; b <= highBin; ++b)
+            double lowest = 100.0, lowestHz = 0.0;
+            for (double hz : { 100.0, 250.0, 400.0, 600.0, 800.0, 1000.0, 1300.0, 1600.0, 2000.0, 3200.0, 4000.0,
+                               7000.0, 9000.0, 12000.0, 16000.0 })
             {
-                bool nearHarmonic = false;
-                for (int h = bin; h < fftSize / 2; h += bin)
-                    nearHarmonic = nearHarmonic || std::abs (b - h) <= 6;
-                if (! nearHarmonic)
-                    worst = juce::jmax (worst, (double) spec[(size_t) b]);
+                const double lift = liftDb (hz, 0.1f, 100.0f);
+                if (lift < lowest) { lowest = lift; lowestHz = hz; }
             }
-            const double alias = dbOf (worst / spec[(size_t) bin]);
-            logMessage ("  worst alias " + juce::String (alias, 1) + " dB below the tone");
-            expectLessThan (alias, -60.0);
+            logMessage ("  smallest lift " + juce::String (lowest, 3) + " dB, at " + juce::String (lowestHz, 0) + " Hz");
+            expectGreaterThan (lowest, -0.05);
+        }
+
+        beginTest ("The lows are untouched (a 200 Hz tone at Excite 100)");
+        {
+            const double lift = liftDb (200.0, 0.25f, 100.0f);
+            logMessage ("  200 Hz tone: " + juce::String (lift, 3) + " dB");
+            expectWithinAbsoluteError (lift, 0.0, 0.2);
+        }
+
+        beginTest ("The same lift on quiet and loud steady singing (40 dB apart)");
+        {
+            const double loud = liftDb (Params::satExciteHighHz, 0.3f, 60.0f), quiet = liftDb (Params::satExciteHighHz, 0.003f, 60.0f);
+            logMessage ("  5.5 kHz at Excite 60: loud tone " + juce::String (loud, 2) + " dB, 40 dB quieter " + juce::String (quiet, 2) + " dB");
+            expectWithinAbsoluteError (quiet, loud, 0.1);
+        }
+
+        beginTest ("It eases off on a sudden loud moment, so a pushed word does not get harsh");
+        {
+            // 1.5 s at a normal level, then 150 ms 20 dB louder.
+            const int normal = (int) (1.5 * sr), burst = (int) (0.15 * sr);
+            auto in = sine (Params::satExciteHighHz, 0.03f, normal + burst);
+            for (int i = normal; i < normal + burst; ++i)
+                in[(size_t) i] *= 10.0f;
+
+            const auto with = runSaturateStage (in, 0.0f, 100.0f), without = runSaturateStage (in, 0.0f, 0.0f);
+            const int quarter = (int) (0.05 * sr);
+            const double steadyLift = dbOf (rmsOf (with, normal - quarter, normal) / rmsOf (without, normal - quarter, normal));
+            const double burstLift  = dbOf (rmsOf (with, normal + 2 * quarter, normal + burst) / rmsOf (without, normal + 2 * quarter, normal + burst));
+            logMessage ("  lift at the normal level " + juce::String (steadyLift, 2) + " dB, on the loud moment " + juce::String (burstLift, 2) + " dB");
+            expectGreaterThan (steadyLift - burstLift, 1.0, "less lift on the loud moment");
+            expectGreaterThan (burstLift, 1.0, "but still some");
         }
 
         beginTest ("Turning Excite up and down, and on and off, never clicks; any block size gives the same result");
         {
-            // A 3.5 kHz tone and its 2nd and 3rd overtones (7 and 10.5 kHz)
-            // have nothing near 18 kHz; a click is broadband and would
-            // show there. Drive 0, so the saturator adds no overtones of its
-            // own. Compare with Excite held at 100 the whole time.
+            // A 3.5 kHz tone has nothing near 18 kHz; a click is broadband
+            // and would show there. Drive 0, so the saturator is clean.
             auto run = [] (bool moving)
             {
                 Saturator sat;
@@ -256,8 +256,7 @@ public:
                     ex.process (pre, ch, 2, 256);
                 }
 
-                // Four high-pass stages at 18 kHz (8th order), so the 10.5 kHz
-                // overtone itself is 40 dB down and cannot hide a click.
+                // Four high-pass stages at 18 kHz (8th order).
                 juce::dsp::IIR::Filter<float> hp[4];
                 for (auto& f : hp)
                     f.coefficients = juce::dsp::IIR::Coefficients<float>::makeHighPass (sr, 18000.0f);
